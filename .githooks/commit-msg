@@ -1,0 +1,5 @@
+#!/bin/sh
+# Validate the commit message against Conventional Commits 1.0.0.
+# Installed by `npm run prepare` (scripts/install-git-hooks.mjs), which points
+# core.hooksPath at this tracked directory so a fresh clone self-installs.
+exec npx --no-install commitlint --edit "$1"
