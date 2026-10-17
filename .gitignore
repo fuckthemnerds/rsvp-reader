@@ -1,0 +1,30 @@
+# deps
+node_modules/
+
+# build output
+dist/
+dist-ssr/
+*.local
+
+# Tauri
+src-tauri/target/
+src-tauri/gen/
+src-tauri/gen-*/
+
+# test / QA
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+
+# agent / editor state
+.omo/
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# logs
+*.log
+npm-debug.log*
