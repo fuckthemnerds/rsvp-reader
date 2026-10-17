@@ -114,7 +114,7 @@ Bionic prefix (bold +200 weight on leading 35% of letters), Hybrid ORP+Bionic, U
 
 ### Cadence controller
 ```
-T_base  = (W / 60000) × n_chunk        // ms
+T_base  = (60000 / W) × n_chunk        // ms
 T_frame = T_base × R(k) × (1 + α·max(0, L_avg − 6) + β_punct + γ_para)
 ```
 | Term | Value | Meaning |
