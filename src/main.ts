@@ -6,7 +6,8 @@ import type { Chunk, SourceLocator } from './engine/types';
 import { HIGHLIGHT_MODES, type HighlightMode } from './engine/types';
 import { DEFAULT_WPM, stepWpm } from './engine/wpm';
 import { createViewport } from './ui/viewport';
-
+import { createTypographyStudio } from './ui/typography';
+import { createPauseView } from './ui/pause-view';
 const root = document.querySelector<HTMLDivElement>('#app');
 if (root === null) {
   throw new Error('mount point #app is missing from index.html');
@@ -30,12 +31,12 @@ const paragraphs: readonly { text: string; locator: SourceLocator }[] = SAMPLE_P
 );
 
 const viewport = createViewport(doc);
-
+const typography = createTypographyStudio(viewport);
 let wordsPerChunk = 3;
 let highlightMode: HighlightMode = 'orp';
 let chunks: readonly Chunk[] = [];
 let player: Player | undefined;
-
+let pauseView: ReturnType<typeof createPauseView> | undefined;
 const stage = doc.createElement('div');
 stage.className = 'stage';
 root.append(stage);
@@ -54,17 +55,46 @@ controls.className = 'controls';
 controls.append(wpmLabel, progressLabel, playButton);
 root.append(controls);
 
-viewport.element.className = 'viewport-host';
-stage.append(viewport.element);
+const topBar = doc.createElement('div');
+topBar.className = 'top-bar';
+const pageOnPauseLabel = doc.createElement('label');
+const pageOnPauseSwitch = doc.createElement('input');
+pageOnPauseSwitch.type = 'checkbox';
+pageOnPauseLabel.append('Show Full Page on Pause ', pageOnPauseSwitch);
+const typographyButton = doc.createElement('button');
+typographyButton.type = 'button';
+typographyButton.textContent = 'Typography';
+const pagePeekButton = doc.createElement('button');
+pagePeekButton.type = 'button';
+pagePeekButton.textContent = 'Page';
+topBar.append(pageOnPauseLabel, typographyButton, pagePeekButton);
+root.prepend(topBar);
 
+pageOnPauseSwitch.addEventListener('change', () => {
+  pauseView?.setAutoMode(pageOnPauseSwitch.checked);
+});
+typographyButton.addEventListener('click', () => {
+  typography.toggle();
+});
+pagePeekButton.addEventListener('click', () => {
+  pauseView?.toggle();
+});
+viewport.element.classList.add('viewport-host');
+stage.append(viewport.element);
 function render(state: PlayerState): void {
   if (state.chunk !== undefined) viewport.render(state.chunk, state.highlightMode);
+  const count = typography.getContextLineCount();
+  const index = state.chunkIndex;
+  const previousChunks =
+    index > 0 ? chunks.slice(Math.max(0, index - count), index) : [];
+  const nextChunks =
+    index >= 0 ? chunks.slice(index + 1, index + 1 + count) : [];
+  typography.setContextChunks(previousChunks, nextChunks);
   wpmLabel.textContent = `${state.wpm} WPM`;
   progressLabel.textContent =
     state.chunkIndex < 0 ? '0 / 0' : `${state.chunkIndex + 1} / ${chunks.length}`;
   playButton.textContent = state.playing ? 'Pause' : 'Play';
 }
-
 function rebuild(): void {
   player?.destroy();
   const tokens = tokenizeParagraphs(paragraphs);
@@ -76,10 +106,12 @@ function rebuild(): void {
     highlightMode,
     onFrame: render,
   });
+  pauseView?.setPlayer(player);
+  pauseView?.setParagraphs(paragraphs);
+  pauseView?.setChunks(chunks);
   player.subscribe(render);
   render(player.getState());
 }
-
 function cycleHighlightMode(): void {
   const index = HIGHLIGHT_MODES.indexOf(highlightMode);
   const next = HIGHLIGHT_MODES[(index + 1) % HIGHLIGHT_MODES.length];
@@ -144,9 +176,22 @@ window.addEventListener('keydown', (event) => {
         void doc.exitFullscreen();
       }
       break;
-    default:
+    case 'v':
+    case 'V':
+      pauseView?.toggle();
       break;
-  }
+    default:
+      break;  }
 });
-
 rebuild();
+
+if (player === undefined) {
+  throw new Error('player failed to initialize');
+}
+pauseView = createPauseView(player, viewport);
+pauseView.setParagraphs(paragraphs);
+pauseView.setChunks(chunks);
+pauseView.setAutoMode(pageOnPauseSwitch.checked);
+
+root.append(typography.element);
+root.append(pauseView.element);
