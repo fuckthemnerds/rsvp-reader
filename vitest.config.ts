@@ -9,7 +9,6 @@ export default defineConfig({
           environment: 'node',
           include: ['tests/**/*.test.ts'],
           exclude: ['tests/ingest/**'],
-          passWithNoTests: true,
         },
       },
       {
@@ -17,7 +16,6 @@ export default defineConfig({
           name: 'ingest',
           environment: 'jsdom',
           include: ['tests/ingest/**/*.test.ts'],
-          passWithNoTests: true,
         },
       },
     ],

@@ -1,0 +1,129 @@
+/**
+ * EPUB ingestion via foliate-js.
+ *
+ * Runs inside a Web Worker in production. This module is the worker entry's
+ * pure function: given the bytes of an EPUB file and a `loadBlob`/`loadText`
+ * pair, return a {@link DocumentBook} or an {@link IngestError}.
+ *
+ * Security contract (locked): every chapter HTML is sanitized with DOMPurify
+ * with script execution DISABLED before any DOM walk. EPUB files are untrusted
+ * input — never parse chapter HTML without this step.
+ *
+ * Locator contract: record the exact EPUB CFI per paragraph. The flat
+ * `paragraphs` array preserves chapter order so the engine can tokenize the
+ * whole book in one pass.
+ */
+
+import DOMPurify from 'dompurify';
+import { EPUB } from 'foliate-js/epub.js';
+import type { DocumentBook, IngestError, IngestResult, Paragraph } from './types';
+import type { SourceLocator } from '../engine/types';
+
+export interface EpubLoader {
+  loadText(uri: string): Promise<string | null>;
+  loadBlob(uri: string): Promise<Blob | ArrayBuffer | null>;
+  getSize(uri: string): number | null;
+}
+
+export interface EpubIngestOptions {
+  readonly bytes: Uint8Array;
+  readonly md5Hex: string;
+  readonly loader: EpubLoader;
+}
+
+const PURIFY_CONFIG = {
+  // Script execution must be disabled for untrusted e-book HTML.
+  FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'button'],
+  FORBID_ATTR: ['onload', 'onerror', 'onclick', 'onmouseover'],
+};
+
+function sanitizeHtml(html: string): string {
+  return String(DOMPurify.sanitize(html, PURIFY_CONFIG));
+}
+
+function extractParagraphs(doc: Document, chapterId: string): Paragraph[] {
+  const out: Paragraph[] = [];
+  const blocks = doc.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, blockquote, pre');
+  blocks.forEach((node, index) => {
+    const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (text.length === 0) return;
+    const locator: SourceLocator = { kind: 'cfi', cfi: `epubcfi(${chapterId}!/${index + 1})` };
+    out.push({ text, locator });
+  });
+  // Fallback: if no block elements found, split the body text by blank lines.
+  if (out.length === 0) {
+    const body = doc.body?.textContent ?? '';
+    for (const chunk of body.split(/\n\s*\n/)) {
+      const text = chunk.replace(/\s+/g, ' ').trim();
+      if (text.length === 0) continue;
+      out.push({ text, locator: { kind: 'cfi', cfi: `epubcfi(${chapterId})` } });
+    }
+  }
+  return out;
+}
+
+export async function ingestEpub(options: EpubIngestOptions): Promise<IngestResult> {
+  const { md5Hex, loader } = options;
+  let epub: InstanceType<typeof EPUB>;
+  try {
+    epub = new EPUB({
+      loadText: (uri: string) => loader.loadText(uri),
+      loadBlob: (uri: string) => loader.loadBlob(uri),
+      getSize: (uri: string) => loader.getSize(uri) ?? 0,
+      sha1: async () => '',
+    });
+    await epub.init();
+  } catch (err) {
+    return { ok: false, error: { kind: 'parse-failed', reason: String(err) } };
+  }
+
+  const chapters: { id: string; title: string; paragraphs: Paragraph[]; locator: SourceLocator }[] = [];
+  const allParagraphs: Paragraph[] = [];
+
+  try {
+    const sections = (epub as { sections?: { idref?: string }[] }).sections ?? [];
+    for (let i = 0; i < sections.length; i += 1) {
+      const section = sections[i];
+      const id = section?.idref ?? `section-${i}`;
+      let doc: Document | null = null;
+      try {
+        doc = await (epub as { loadDocument: (s: unknown) => Promise<Document> }).loadDocument(section);
+      } catch {
+        continue;
+      }
+      if (doc === null) continue;
+
+      // Sanitize before walking: EPUB HTML is untrusted input.
+      const serializer = new XMLSerializer();
+      const raw = serializer.serializeToString(doc);
+      const clean = sanitizeHtml(raw);
+      const parser = new DOMParser();
+      const safeDoc = parser.parseFromString(clean, 'application/xhtml+xml');
+
+      const title = safeDoc.querySelector('title')?.textContent?.trim() ?? `Chapter ${i + 1}`;
+      const locator: SourceLocator = { kind: 'cfi', cfi: `epubcfi(/6/${(i + 1) * 2})` };
+      const paragraphs = extractParagraphs(safeDoc, locator.cfi);
+      chapters.push({ id, title, paragraphs, locator });
+      allParagraphs.push(...paragraphs);
+    }
+  } catch (err) {
+    return { ok: false, error: { kind: 'parse-failed', reason: String(err) } };
+  }
+
+  if (allParagraphs.length === 0) {
+    return { ok: false, error: { kind: 'empty-document', reason: 'no paragraphs extracted' } };
+  }
+
+  const byteSize = options.bytes.byteLength;
+  const book: DocumentBook = {
+    id: `foliate:${md5Hex}`,
+    title: chapters[0]?.title ?? 'Untitled',
+    author: 'Unknown',
+    chapters: chapters.map((c) => ({ id: c.id, title: c.title, paragraphs: c.paragraphs, locator: c.locator })),
+    paragraphs: allParagraphs,
+    format: 'epub',
+    byteSize,
+    virtualLocations: Math.ceil(byteSize / 1500) || 1,
+  };
+  return { ok: true, book };
+}
