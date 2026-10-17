@@ -87,7 +87,14 @@ export async function ingestEpub(options: EpubIngestOptions): Promise<IngestResu
       const id = section?.idref ?? `section-${i}`;
       let doc: Document | null = null;
       try {
-        doc = await (epub as { loadDocument: (s: unknown) => Promise<Document> }).loadDocument(section);
+        const sec = section as { createDocument?: () => Promise<Document>; loadDocument?: (s: unknown) => Promise<Document> };
+        if (typeof sec.createDocument === "function") {
+          doc = await sec.createDocument();
+        } else if (typeof sec.loadDocument === "function") {
+          doc = await sec.loadDocument(section);
+        } else {
+          continue;
+        }
       } catch {
         continue;
       }
@@ -98,7 +105,8 @@ export async function ingestEpub(options: EpubIngestOptions): Promise<IngestResu
       const raw = serializer.serializeToString(doc);
       const clean = sanitizeHtml(raw);
       const parser = new DOMParser();
-      const safeDoc = parser.parseFromString(clean, 'application/xhtml+xml');
+      const wrapped = clean.includes('<html') ? clean : '<html xmlns="http://www.w3.org/1999/xhtml"><body>' + clean + '</body></html>';
+      const safeDoc = parser.parseFromString(wrapped, 'application/xhtml+xml');
 
       const title = safeDoc.querySelector('title')?.textContent?.trim() ?? `Chapter ${i + 1}`;
       const locator: SourceLocator = { kind: 'cfi', cfi: `epubcfi(/6/${(i + 1) * 2})` };
