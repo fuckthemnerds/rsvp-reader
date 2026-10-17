@@ -218,7 +218,7 @@ function medianFontSize(items: readonly PdfTextItem[]): number {
 
 interface Line { text: string; y: number; }
 
-function groupLines(items: readonly PdfTextItem[], lineHeight: number): Line[] {
+export function groupLines(items: readonly PdfTextItem[], lineHeight: number): Line[] {
   const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
   const lines: Line[] = [];
   let current = '';
@@ -243,7 +243,7 @@ function groupLines(items: readonly PdfTextItem[], lineHeight: number): Line[] {
   return lines;
 }
 
-function linesToParagraphs(lines: readonly Line[], lineHeight: number): string[] {
+export function linesToParagraphs(lines: readonly Line[], lineHeight: number): string[] {
   const paragraphs: string[] = [];
   let current = '';
   let prevY = lines[0]?.y ?? 0;
