@@ -32,6 +32,30 @@ are on. Token/chunk code indexes arrays constantly, so expect to handle `undefin
 
 ---
 
+## Commits
+
+[Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/), **machine-enforced**:
+
+```
+<type>[optional scope]: <description>
+
+[optional body]
+
+[optional footers]
+```
+
+A tracked `commit-msg` hook rejects non-conforming messages. It lives in `.githooks/`, not
+`.git/hooks/`, and `npm run prepare` points `core.hooksPath` at it — so run `npm install` after a
+fresh clone or the hook is inert. Bypass only with `git commit --no-verify` (state why in the body).
+
+Types in use: `feat`, `fix`, `refactor`, `perf`, `test`, `build`, `docs`, `chore`. Use a noun scope
+when the change is confined to one area, e.g. `feat(engine):` / `chore(deps):`. Breaking changes use
+`!` after the scope **and** a `BREAKING CHANGE:` footer. `feat` → minor, `fix` → patch.
+
+One logical change per commit — the spec's whole value is machine-readable history.
+
+---
+
 ## Stack decision (locked)
 
 **Tauri v2 + TypeScript + Vite.** Fork of `sami-29/speeedy` (MIT, TypeScript PWA) as the engine base.
