@@ -14,7 +14,11 @@ pub fn run() {
             greet,
             fetch_url,
             hash_file_md5,
-            check_android_intent
+            check_android_intent,
+            sync_read,
+            sync_write,
+            sync_delete,
+            sync_list
         ])
         .setup(|_app| {
             #[cfg(debug_assertions)]
@@ -89,3 +93,38 @@ fn check_android_intent() -> Result<Option<String>, String> {
 use std::fs;
 use md5;
 use reqwest;
+
+#[tauri::command]
+fn sync_read(path: String) -> Result<String, String> {
+    fs::read_to_string(&path).map_err(|e| format!("Failed to read sync file: {}", e))
+}
+
+#[tauri::command]
+fn sync_write(path: String, content: String) -> Result<(), String> {
+    // Ensure parent directory exists
+    if let Some(parent) = std::path::Path::new(&path).parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create dir: {}", e))?;
+    }
+    fs::write(&path, content).map_err(|e| format!("Failed to write sync file: {}", e))
+}
+
+#[tauri::command]
+fn sync_delete(path: String) -> Result<(), String> {
+    fs::remove_file(&path).map_err(|e| format!("Failed to delete sync file: {}", e))
+}
+
+#[tauri::command]
+fn sync_list(dir: String) -> Result<Vec<String>, String> {
+    let entries = fs::read_dir(&dir).map_err(|e| format!("Failed to read dir: {}", e))?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Dir entry error: {}", e))?;
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) == Some("json") {
+            if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
+                files.push(name.to_string());
+            }
+        }
+    }
+    Ok(files)
+}
