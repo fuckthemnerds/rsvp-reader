@@ -1,0 +1,47 @@
+{
+  description = "RSVP Reader dev shell";
+
+  inputs = {
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    flake-utils.url = "github:numtide/flake-utils";
+  };
+
+  outputs = { self, nixpkgs, flake-utils }:
+    flake-utils.lib.eachDefaultSystem (system:
+      let
+        pkgsUnfree = import nixpkgs {
+          inherit system;
+          config = { allowUnfree = true; android_sdk.accept_license = true; };
+        };
+        libraryPath = "${pkgsUnfree.stdenv.cc.cc.lib}/lib:${pkgsUnfree.glib}/lib:${pkgsUnfree.pango}/lib:${pkgsUnfree.atk}/lib:${pkgsUnfree.gtk4}/lib:${pkgsUnfree.webkitgtk_4_1}/lib:${pkgsUnfree.cairo}/lib:${pkgsUnfree.librsvg}/lib:${pkgsUnfree.libappindicator}/lib:${pkgsUnfree.freetype}/lib:${pkgsUnfree.harfbuzz}/lib:${pkgsUnfree.libpng}/lib:${pkgsUnfree.zlib}/lib:${pkgsUnfree.libjpeg}/lib:${pkgsUnfree.fontconfig}/lib:${pkgsUnfree.libx11}/lib:${pkgsUnfree.libxcb}/lib:${pkgsUnfree.libxkbcommon}/lib:${pkgsUnfree.libdrm}/lib:${pkgsUnfree.mesa}/lib:${pkgsUnfree.libglvnd}/lib:${pkgsUnfree.alsa-lib}/lib:${pkgsUnfree.at-spi2-core}/lib:${pkgsUnfree.at-spi2-atk}/lib:${pkgsUnfree.librsvg}/lib";
+        ldLibraryPath = "${libraryPath}:${pkgsUnfree.glib}/lib:${pkgsUnfree.dbus}/lib";
+        pkgConfigPath = "${pkgsUnfree.glib}/lib/pkgconfig:${pkgsUnfree.pango}/lib/pkgconfig:${pkgsUnfree.atk}/lib/pkgconfig:${pkgsUnfree.gtk4}/lib/pkgconfig:${pkgsUnfree.webkitgtk_4_1}/lib/pkgconfig:${pkgsUnfree.cairo}/lib/pkgconfig:${pkgsUnfree.librsvg}/lib/pkgconfig:${pkgsUnfree.libappindicator}/lib/pkgconfig:${pkgsUnfree.freetype}/lib/pkgconfig:${pkgsUnfree.harfbuzz}/lib/pkgconfig:${pkgsUnfree.libpng}/lib/pkgconfig:${pkgsUnfree.libdrm}/lib/pkgconfig:${pkgsUnfree.mesa}/lib/pkgconfig:${pkgsUnfree.libglvnd}/lib/pkgconfig:${pkgsUnfree.libx11}/lib/pkgconfig:${pkgsUnfree.libxcb}/lib/pkgconfig:${pkgsUnfree.libxkbcommon}/lib/pkgconfig:${pkgsUnfree.alsa-lib}/lib/pkgconfig:${pkgsUnfree.at-spi2-core}/lib/pkgconfig:${pkgsUnfree.at-spi2-atk}/lib/pkgconfig:${pkgsUnfree.fontconfig}/lib/pkgconfig";
+        androidSdk = pkgsUnfree.androidsdk;
+        androidHome = "${androidSdk}";
+        androidNdkHome = "${androidSdk}/ndk/26.1.10909125";
+        javaHome = "${pkgsUnfree.jdk}";
+      in {
+        devShells = {
+          default = pkgsUnfree.mkShell {
+            buildInputs = with pkgsUnfree; [
+              rustc cargo pkg-config openssl webkitgtk_4_1 gtk4 libappindicator librsvg dbus glib pango atk cairo freetype harfbuzz libpng libjpeg zlib fontconfig libx11 libxcb libxkbcommon libdrm mesa libglvnd alsa-lib at-spi2-core at-spi2-atk android-tools jdk gnumake gcc clang cmake unzip curl wget androidsdk
+            ];
+
+            SHELL_HOOK = ''
+              export PKG_CONFIG_PATH="${pkgConfigPath}"
+              export OPENSSL_DIR="${pkgsUnfree.openssl.dev}/"
+              export OPENSSL_LIB_DIR="${pkgsUnfree.openssl.dev}/lib"
+              export OPENSSL_INCLUDE_DIR="${pkgsUnfree.openssl.dev}/include"
+              export LIBRARY_PATH="${libraryPath}"
+              export LD_LIBRARY_PATH="${ldLibraryPath}"
+              export ANDROID_HOME="${androidHome}"
+              export ANDROID_NDK_HOME="${androidNdkHome}"
+              export JAVA_HOME="${javaHome}"
+              export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/tools:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_NDK_HOME:$PATH"
+              export RUSTUP_TOOLCHAIN="stable"
+              export CARGO_TARGET_DIR="src-tauri/target"
+            '';
+          };
+        };
+      });
+}

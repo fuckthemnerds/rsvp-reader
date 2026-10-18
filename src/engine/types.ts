@@ -12,7 +12,8 @@
  */
 export type SourceLocator =
   | { readonly kind: 'cfi'; readonly cfi: string }
-  | { readonly kind: 'pdf'; readonly page: number; readonly charOffset: number };
+  | { readonly kind: 'pdf'; readonly page: number; readonly charOffset: number }
+  | { readonly kind: 'web-clip'; readonly url: string; readonly charOffset: number };
 
 /**
  * Trailing punctuation class of a token, which drives both the chunk boundary
