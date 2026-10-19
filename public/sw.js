@@ -2,7 +2,7 @@
  * RSVP Reader offline Service Worker.
  */
 
-const CACHE_NAME = 'rsvp-reader-v1';
+const CACHE_NAME = 'rsvp-reader-v2';
 const PRECACHE = ['/', '/index.html', '/manifest.webmanifest', '/icon.png'];
 
 self.addEventListener('install', (event) => {
@@ -24,21 +24,16 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  // Network first: always get the latest version, fall back to cache when offline
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request)
-        .then((response) => {
-          if (!response || response.status !== 200 || response.type !== 'basic') {
-            return response;
-          }
-          const responseToCache = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
-          return response;
-        })
-        .catch(() => cached || new Response('Offline', { status: 503 }));
-    }),
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request).then((cached) => cached || new Response('Offline', { status: 503 }))),
   );
 });
