@@ -20,7 +20,7 @@ pub fn run() {
             sync_delete,
             sync_list
         ])
-        .setup(|_app| {
+        .setup(|app| {
             #[cfg(debug_assertions)]
             {
                 let window = app.get_webview_window("main").unwrap();

@@ -33,13 +33,14 @@ fn detect_nvidia_on_wayland() -> bool {
 }
 
 fn apply_nvidia_guard() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|arg| arg == "--disable-dmabuf") {
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
+
     if detect_nvidia_on_wayland() {
         // Prevent Wayland Protocol Error 71 with proprietary NVIDIA on WebKitGTK > 2.44
         unsafe { std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1") };
-        // Optional fallback for dmabuf issues
-        if std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").is_err() {
-            unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "0") };
-        }
     } else {
         // Pure AMD sessions: leave untouched (full DMABUF accel, no XWayland)
     }
