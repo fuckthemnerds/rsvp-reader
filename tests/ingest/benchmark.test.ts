@@ -7,7 +7,7 @@ import {
   groupLines,
   isScannedPage,
   linesToParagraphs,
-  type TextItem,
+  type PdfTextItem,
 } from '../../src/ingest/pdf';
 
 describe('Phase 2 Ingestion Benchmark Gate', () => {
@@ -98,7 +98,7 @@ describe('Phase 2 Ingestion Benchmark Gate', () => {
     const W = 595;
 
     // Generate typical 2-column page layout with 60 lines per page across 2 columns
-    const pageItems: TextItem[] = [];
+    const pageItems: PdfTextItem[] = [];
     for (let line = 0; line < 30; line += 1) {
       const y = 60 + line * 24;
       // Col 1
