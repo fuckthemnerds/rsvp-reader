@@ -20,15 +20,16 @@ export interface PauseViewHandle {
   destroy(): void;
 }
 const PAUSE_CSS = [
-  '.rsvp-pause-view { position: fixed; inset: 0; z-index: 25; display: none; background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(2px); }',
+  '.rsvp-pause-view { position: fixed; inset: 0; z-index: 50; display: none; background: rgba(0, 0, 0, 0.75); }',
   '.rsvp-pause-view.is-open { display: block; }',
-  '.rsvp-pause-view .rsvp-pause-panel { position: absolute; inset: 2rem; overflow: auto; padding: 1.5rem; border-radius: 16px; background: rgba(18, 18, 22, 0.98); color: #e6e6e6; font-family: system-ui, sans-serif; }',
-  '.rsvp-pause-view .rsvp-pause-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }',
-  '.rsvp-pause-view .rsvp-pause-close { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 1.2rem; }',
-  '.rsvp-pause-view .rsvp-pause-paragraph { margin: 0 0 1rem; line-height: 1.6; }',
-  '.rsvp-pause-view .rsvp-pause-word { cursor: pointer; padding: 0 0.05em; border-radius: 4px; }',
-  '.rsvp-pause-view .rsvp-pause-word:hover { background: rgba(255, 255, 255, 0.12); }',
-  '.rsvp-pause-view .rsvp-pause-word.is-active { background: rgba(122, 162, 247, 0.35); color: #fff; }',
+  '.rsvp-pause-view .rsvp-pause-panel { position: absolute; inset: 3rem; overflow: auto; padding: 2rem; border-radius: 0; background: #262626; color: #f4f4f4; border: 1px solid #393939; font-family: "IBM Plex Sans", system-ui, sans-serif; box-shadow: 0 16px 32px rgba(0, 0, 0, 0.6); }',
+  '.rsvp-pause-view .rsvp-pause-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; padding-bottom: 0.75rem; border-bottom: 1px solid #393939; font-size: 16px; font-weight: 600; }',
+  '.rsvp-pause-view .rsvp-pause-close { width: 32px; height: 32px; border: 0; background: transparent; color: #c6c6c6; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; }',
+  '.rsvp-pause-view .rsvp-pause-close:hover { background: #353535; color: #ffffff; }',
+  '.rsvp-pause-view .rsvp-pause-paragraph { margin: 0 0 1.25rem; line-height: 1.7; font-size: 15px; }',
+  '.rsvp-pause-view .rsvp-pause-word { cursor: pointer; padding: 1px 3px; border-radius: 0; transition: background 0.1s; }',
+  '.rsvp-pause-view .rsvp-pause-word:hover { background: #393939; }',
+  '.rsvp-pause-view .rsvp-pause-word.is-active { background: #0f62fe; color: #ffffff; }',
 ].join('\n');
 
 function injectStyle(doc: Document): void {

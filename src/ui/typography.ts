@@ -29,6 +29,9 @@ export interface TypographyStudio {
   destroy(): void;
 }
 const FONT_STACKS: Readonly<Record<string, string>> = {
+  'iA Writer Quattro': '"iA Writer Quattro", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  'IBM Plex Sans': '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  'IBM Plex Mono': '"IBM Plex Mono", "Menlo", "DejaVu Sans Mono", monospace',
   Merriweather: '"Merriweather", Georgia, "Times New Roman", serif',
   C059: '"C059", "Century Schoolbook", Georgia, serif',
   Inglobal: '"Inglobal", "Helvetica Neue", Arial, sans-serif',
@@ -38,6 +41,8 @@ const FONT_STACKS: Readonly<Record<string, string>> = {
 };
 
 const PRESETS: Readonly<Record<string, { readonly bg: string; readonly fg: string; readonly accent: string }>> = {
+  'IBM Carbon (g100)': { bg: '#161616', fg: '#f4f4f4', accent: '#0f62fe' },
+  'IBM Carbon (g10)': { bg: '#f4f4f4', fg: '#161616', accent: '#0f62fe' },
   'Pure Dark OLED': { bg: '#000000', fg: '#e6e6e6', accent: '#7aa2f7' },
   'Warm Espresso': { bg: '#1e1a17', fg: '#e8dcc8', accent: '#d4a373' },
   'Solarized Dark': { bg: '#002b36', fg: '#839496', accent: '#268bd2' },
@@ -60,7 +65,10 @@ const TYPOGRAPHY_CSS = [
   '.rsvp-typography-studio.is-open { display: block; }',
   '.rsvp-typography-studio h2 { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 600; }',
   '.rsvp-typography-studio label { display: block; margin: 0.6rem 0 0.25rem; font-size: 0.78rem; opacity: 0.8; }',
-  '.rsvp-typography-studio input, .rsvp-typography-studio select { width: 100%; box-sizing: border-box; }',
+  '.rsvp-typography-studio input, .rsvp-typography-studio select { width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); color: #fff; border-radius: 8px; padding: 0.35rem 0.5rem; font-family: inherit; font-size: 0.82rem; outline: none; }',
+  '.rsvp-typography-studio input:focus, .rsvp-typography-studio select:focus { border-color: #60a5fa; }',
+  '.rsvp-typography-studio select option { background: #161821; color: #fff; }',
+  '.rsvp-typography-studio input[type="range"] { accent-color: #60a5fa; height: 5px; padding: 0; cursor: pointer; }',
   '.rsvp-typography-studio .rsvp-typo-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }',
   '.rsvp-typography-studio button.rsvp-preset { flex: 1 1 45%; padding: 0.45rem; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; background: rgba(255,255,255,0.06); color: inherit; cursor: pointer; font-size: 0.78rem; }',
   '.rsvp-typography-studio button.rsvp-preset:hover { background: rgba(255,255,255,0.12); }',
@@ -139,7 +147,7 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
     option.textContent = family;
     fontFamilySelect.append(option);
   }
-  fontFamilySelect.value = 'Inter';
+  fontFamilySelect.value = 'iA Writer Quattro';
   element.append(fontFamilyLabel, fontFamilySelect);
 
   const customFontInput = doc.createElement('input');
@@ -336,7 +344,15 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   function applyPreset(name: string): void {
     const preset = PRESETS[name];
     if (preset === undefined) return;
-    root.style.backgroundColor = preset.bg;
+    const docEl = doc.documentElement;
+    docEl.style.setProperty('--rsvp-bg', preset.bg);
+    docEl.style.setProperty('--rsvp-fg', preset.fg);
+    docEl.style.setProperty('--rsvp-accent', preset.accent);
+    if (doc.body) {
+      doc.body.style.backgroundColor = preset.bg;
+      doc.body.style.color = preset.fg;
+    }
+    root.style.backgroundColor = 'transparent';
     root.style.color = preset.fg;
     setRootVar('--rsvp-accent', preset.accent);
   }
@@ -358,14 +374,14 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   }
 
   // Initial defaults.
-  setFontFamily('Inter');
+  setFontFamily('iA Writer Quattro');
   setWeight(400);
   setFontSize(48);
   setLetterSpacing(0);
   setReticleOffset(0);
   setContextLines(1);
   setIrlenOverlay('none');
-  applyPreset('Pure Dark OLED');
+  applyPreset('IBM Carbon (g100)');
 
   return {
     element,

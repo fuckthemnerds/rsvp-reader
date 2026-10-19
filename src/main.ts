@@ -1,3 +1,4 @@
+import './styles/app.css';
 import { buildChunks } from './engine/chunk';
 import { createPlayer, createRealClock } from './engine/player';
 import type { Player, PlayerState } from './engine/player';
@@ -56,35 +57,142 @@ let pauseView: ReturnType<typeof createPauseView> | undefined;
 let sessionStartTime = 0;
 let sessionStartWordIndex = 0;
 
-const stage = doc.createElement('div');
+const stage = doc.createElement('main');
 stage.className = 'stage';
 root.append(stage);
+
+function toggleFullscreen(): void {
+  if (!doc.fullscreenElement) {
+    doc.documentElement.requestFullscreen().catch(() => {});
+  } else {
+    doc.exitFullscreen().catch(() => {});
+  }
+}
+
+// Controls HUD
+const controlsWrapper = doc.createElement('div');
+controlsWrapper.className = 'controls-wrapper';
+
+const controls = doc.createElement('div');
+controls.className = 'controls';
 
 const bookTitleLabel = doc.createElement('div');
 bookTitleLabel.className = 'book-title';
 bookTitleLabel.textContent = currentBookTitle;
+bookTitleLabel.title = currentBookTitle;
+
+// Speed Controls Group
+const wpmControlGroup = doc.createElement('div');
+wpmControlGroup.className = 'wpm-control-group';
+
+const wpmMinusBtn = doc.createElement('button');
+wpmMinusBtn.type = 'button';
+wpmMinusBtn.className = 'wpm-step-btn';
+wpmMinusBtn.textContent = '−';
+wpmMinusBtn.title = 'Decrease speed by 10 WPM (Down Arrow)';
+wpmMinusBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (player !== undefined) {
+    const next = stepWpm(player.getState().wpm, -1);
+    currentWpm = next;
+    player.setWpm(next);
+  }
+});
 
 const wpmLabel = doc.createElement('button');
 wpmLabel.className = 'wpm-readout';
 wpmLabel.type = 'button';
+wpmLabel.title = 'Click to type exact WPM';
+
+const wpmPlusBtn = doc.createElement('button');
+wpmPlusBtn.type = 'button';
+wpmPlusBtn.className = 'wpm-step-btn';
+wpmPlusBtn.textContent = '+';
+wpmPlusBtn.title = 'Increase speed by 10 WPM (Up Arrow)';
+wpmPlusBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (player !== undefined) {
+    const next = stepWpm(player.getState().wpm, 1);
+    currentWpm = next;
+    player.setWpm(next);
+  }
+});
+
+wpmControlGroup.append(wpmMinusBtn, wpmLabel, wpmPlusBtn);
+
+// Badge controls
+const badgeGroup = doc.createElement('div');
+badgeGroup.className = 'badge-group';
+
+const chunkPill = doc.createElement('button');
+chunkPill.type = 'button';
+chunkPill.className = 'rsvp-pill-badge';
+chunkPill.textContent = `${wordsPerChunk}w`;
+chunkPill.title = 'Chunk size: click to cycle 1-7 words (or [ / ])';
+chunkPill.addEventListener('click', () => {
+  wordsPerChunk = wordsPerChunk >= 7 ? 1 : wordsPerChunk + 1;
+  chunkPill.textContent = `${wordsPerChunk}w`;
+  rebuild(player?.getState().chunkIndex ?? 0);
+});
+
+const modePill = doc.createElement('button');
+modePill.type = 'button';
+modePill.className = 'rsvp-pill-badge';
+modePill.textContent = highlightMode.toUpperCase();
+modePill.title = 'Highlight mode: click to cycle (or H)';
+modePill.addEventListener('click', () => {
+  cycleHighlightMode();
+  modePill.textContent = highlightMode.toUpperCase();
+});
+
+badgeGroup.append(chunkPill, modePill);
+
+// Progress section
+const progressSection = doc.createElement('div');
+progressSection.className = 'progress-section';
+
 const progressLabel = doc.createElement('div');
 progressLabel.className = 'progress';
+
+const progressTrack = doc.createElement('div');
+progressTrack.className = 'progress-track';
+const progressFill = doc.createElement('div');
+progressFill.className = 'progress-fill';
+progressTrack.append(progressFill);
+progressSection.append(progressLabel, progressTrack);
+
 const playButton = doc.createElement('button');
 playButton.className = 'play-toggle';
 playButton.type = 'button';
 
-const controls = doc.createElement('div');
-controls.className = 'controls';
-controls.append(bookTitleLabel, wpmLabel, progressLabel, playButton);
-root.append(controls);
+controls.append(bookTitleLabel, wpmControlGroup, badgeGroup, progressSection, playButton);
 
-const topBar = doc.createElement('div');
+// Keyboard hints legend
+const keyboardHints = doc.createElement('div');
+keyboardHints.className = 'keyboard-hints';
+keyboardHints.innerHTML = '<span><kbd>Space</kbd> Play</span><span><kbd>↑</kbd><kbd>↓</kbd> ±10 WPM</span><span><kbd>[</kbd><kbd>]</kbd> Chunk</span><span><kbd>H</kbd> Mode</span><span><kbd>V</kbd> Page</span><span><kbd>F</kbd> Focus</span>';
+
+controlsWrapper.append(controls, keyboardHints);
+root.append(controlsWrapper);
+
+// Top Navigation Bar
+const topBar = doc.createElement('header');
 topBar.className = 'top-bar';
+
+const topBarLeft = doc.createElement('div');
+topBarLeft.className = 'top-bar-left';
+
+const brand = doc.createElement('div');
+brand.className = 'app-brand';
+brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
 
 const libraryBtn = doc.createElement('button');
 libraryBtn.type = 'button';
 libraryBtn.className = 'rsvp-top-btn';
-libraryBtn.textContent = 'Library';
+libraryBtn.textContent = '📚 Library';
+
+const clipGroup = doc.createElement('div');
+clipGroup.className = 'rsvp-clip-group';
 
 const urlInput = doc.createElement('input');
 urlInput.type = 'url';
@@ -93,25 +201,45 @@ urlInput.placeholder = 'Paste URL to scrape & read…';
 
 const urlBtn = doc.createElement('button');
 urlBtn.type = 'button';
-urlBtn.className = 'rsvp-top-btn';
+urlBtn.className = 'rsvp-clip-btn';
 urlBtn.textContent = 'Clip';
 
+clipGroup.append(urlInput, urlBtn);
+topBarLeft.append(brand, libraryBtn, clipGroup);
+
+const topBarRight = doc.createElement('div');
+topBarRight.className = 'top-bar-right';
+
 const pageOnPauseLabel = doc.createElement('label');
+pageOnPauseLabel.className = 'rsvp-toggle-label';
+const pageOnPauseSwitchWrap = doc.createElement('span');
+pageOnPauseSwitchWrap.className = 'rsvp-toggle-switch';
 const pageOnPauseSwitch = doc.createElement('input');
 pageOnPauseSwitch.type = 'checkbox';
-pageOnPauseLabel.append('Full Page on Pause ', pageOnPauseSwitch);
-
-const typographyButton = doc.createElement('button');
-typographyButton.type = 'button';
-typographyButton.className = 'rsvp-top-btn';
-typographyButton.textContent = 'Typography';
+const pageOnPauseSlider = doc.createElement('span');
+pageOnPauseSlider.className = 'rsvp-toggle-slider';
+pageOnPauseSwitchWrap.append(pageOnPauseSwitch, pageOnPauseSlider);
+pageOnPauseLabel.append('Page on Pause', pageOnPauseSwitchWrap);
 
 const pagePeekButton = doc.createElement('button');
 pagePeekButton.type = 'button';
 pagePeekButton.className = 'rsvp-top-btn';
-pagePeekButton.textContent = 'Page';
+pagePeekButton.textContent = '📖 Context (V)';
 
-topBar.append(libraryBtn, urlInput, urlBtn, pageOnPauseLabel, typographyButton, pagePeekButton);
+const typographyButton = doc.createElement('button');
+typographyButton.type = 'button';
+typographyButton.className = 'rsvp-top-btn';
+typographyButton.textContent = 'Aa Typography';
+
+const fullscreenButton = doc.createElement('button');
+fullscreenButton.type = 'button';
+fullscreenButton.className = 'rsvp-top-btn';
+fullscreenButton.textContent = '⛶';
+fullscreenButton.title = 'Toggle Fullscreen (F)';
+fullscreenButton.addEventListener('click', toggleFullscreen);
+
+topBarRight.append(pageOnPauseLabel, pagePeekButton, typographyButton, fullscreenButton);
+topBar.append(topBarLeft, topBarRight);
 root.prepend(topBar);
 
 viewport.element.classList.add('viewport-host');
@@ -134,6 +262,7 @@ function handleSessionEnd(state: PlayerState): void {
 }
 
 function render(state: PlayerState): void {
+  doc.body.classList.toggle('is-reading', state.playing);
   if (state.chunk !== undefined) viewport.render(state.chunk, state.highlightMode);
   const count = typography.getContextLineCount();
   const index = state.chunkIndex;
@@ -143,9 +272,13 @@ function render(state: PlayerState): void {
     index >= 0 ? chunks.slice(index + 1, index + 1 + count) : [];
   typography.setContextChunks(previousChunks, nextChunks);
   wpmLabel.textContent = `${state.wpm} WPM`;
+  const pct = chunks.length > 0 && index >= 0 ? Math.round(((index + 1) / chunks.length) * 100) : 0;
+  progressFill.style.width = `${pct}%`;
   progressLabel.textContent =
-    state.chunkIndex < 0 ? '0 / 0' : `${state.chunkIndex + 1} / ${chunks.length}`;
+    state.chunkIndex < 0 ? '0 / 0' : `${state.chunkIndex + 1} / ${chunks.length} (${pct}%)`;
   playButton.textContent = state.playing ? 'Pause' : 'Play';
+  chunkPill.textContent = `${wordsPerChunk}w`;
+  modePill.textContent = state.highlightMode.toUpperCase();
 
   // Progress and sync updates on state change
   if (index >= 0 && state.chunk) {
