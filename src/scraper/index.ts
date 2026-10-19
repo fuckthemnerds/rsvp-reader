@@ -77,3 +77,40 @@ export async function ingestRustHttp(html: string, url: string): Promise<WebClip
   };
   return processWebClip(clip);
 }
+
+/**
+ * Fetch and ingest a URL using native Tauri HTTP if available, or fetch().
+ */
+export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
+  let html: string;
+  try {
+    const mod = await import('@tauri-apps/api/core').catch(() => null);
+    if (mod && typeof mod.invoke === 'function') {
+      html = await mod.invoke<string>('fetch_url', { url });
+    } else {
+      const response = await fetch(url);
+      html = await response.text();
+    }
+  } catch (err) {
+    return { ok: false, error: { kind: 'readability-failed', reason: `Failed to fetch URL: ${String(err)}` } };
+  }
+  return ingestRustHttp(html, url);
+}
+
+/**
+ * Check for pending Android Share Intent on app startup or resume.
+ */
+export async function checkAndroidShareIntent(): Promise<WebClipResult | null> {
+  try {
+    const mod = await import('@tauri-apps/api/core').catch(() => null);
+    if (!mod || typeof mod.invoke !== 'function') return null;
+    const textOrUrl = await mod.invoke<string | null>('check_android_intent');
+    if (!textOrUrl || textOrUrl.trim().length === 0) return null;
+    if (textOrUrl.startsWith('http://') || textOrUrl.startsWith('https://')) {
+      return fetchAndIngestUrl(textOrUrl);
+    }
+    return ingestAndroidShare({ text: textOrUrl });
+  } catch {
+    return null;
+  }
+}

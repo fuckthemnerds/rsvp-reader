@@ -5,10 +5,41 @@
  * `@mozilla/readability` package (MIT) with a JSDOM document.
  */
 
-import { JSDOM } from 'jsdom';
 import { Readability } from '@mozilla/readability';
 import DOMPurify from 'dompurify';
 import type { ReadabilityResult } from './types';
+
+function sanitizeHtml(html: string): string {
+  const purifyConfig = {
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'style'],
+    FORBID_ATTR: ['onload', 'onerror', 'onclick', 'onmouseover', 'style'],
+  };
+  if (typeof DOMPurify === 'function' && typeof window !== 'undefined') {
+    const p = (DOMPurify as unknown as (w: Window) => { sanitize: (s: string, cfg: unknown) => string })(window);
+    return String(p.sanitize(html, purifyConfig));
+  }
+  return String(DOMPurify.sanitize(html, purifyConfig));
+}
+
+function parseHtmlDoc(html: string, url?: string): Document {
+  if (typeof DOMParser !== 'undefined') {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    if (url && doc.head) {
+      const base = doc.createElement('base');
+      base.href = url;
+      doc.head.appendChild(base);
+    }
+    return doc;
+  }
+  // Node fallback without DOMParser
+  const req = typeof require !== 'undefined' ? require : undefined;
+  if (req) {
+    const { JSDOM } = req('jsdom') as { JSDOM: new (h: string, opts?: { url?: string }) => { window: { document: Document } } };
+    return new JSDOM(html, url ? { url } : undefined).window.document;
+  }
+  throw new Error('DOMParser is not available');
+}
 
 /**
  * Run Mozilla Readability on raw HTML.
@@ -21,18 +52,11 @@ export async function runReadability(
   html: string,
   url: string,
 ): Promise<ReadabilityResult> {
-  const dom = new JSDOM(html, { url });
-  const document = dom.window.document;
+  const cleanHtml = sanitizeHtml(html);
 
-  // Sanitize before Readability: strip scripts, iframes, etc.
-  const purifyConfig = {
-    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'style'],
-    FORBID_ATTR: ['onload', 'onerror', 'onclick', 'onmouseover', 'style'],
-  };
-  const cleanHtml = DOMPurify.sanitize(html, purifyConfig);
-
-  const cleanDom = new JSDOM(cleanHtml, { url });
-  const reader = new Readability(cleanDom.window.document, {
+  const cleanDoc = parseHtmlDoc(cleanHtml, url);
+  const fallbackH1 = cleanDoc.querySelector('h1')?.textContent?.trim() || null;
+  const reader = new Readability(cleanDoc, {
     charThreshold: 50,
     classesToPreserve: ['highlight', 'code', 'pre'],
   });
@@ -42,8 +66,12 @@ export async function runReadability(
     throw new Error('Readability produced no usable content');
   }
 
+  const title = (article.title && article.title.trim() !== '')
+    ? article.title.trim()
+    : (fallbackH1 || 'Untitled');
+
   return {
-    title: article.title ?? 'Untitled',
+    title,
     byline: article.byline ?? null,
     content: article.content ?? '',
     textContent: article.textContent ?? '',
@@ -62,16 +90,16 @@ export async function runReadability(
 export function splitIntoParagraphs(
   content: string,
 ): { readonly text: string; readonly charOffset: number }[] {
-  const dom = new JSDOM(content);
-  const document = dom.window.document;
+  const document = parseHtmlDoc(content);
 
   // Walk text nodes in order, group by block elements
   const paragraphs: { text: string; charOffset: number }[] = [];
   let charOffset = 0;
 
+  const showTextFilter = typeof NodeFilter !== 'undefined' ? NodeFilter.SHOW_TEXT : 4;
   const walker = document.createTreeWalker(
     document.body,
-    NodeFilter.SHOW_TEXT,
+    showTextFilter,
     null,
   );
 

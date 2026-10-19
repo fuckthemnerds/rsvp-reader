@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import {
+  getBrowserExtensionFiles,
+  ingestAndroidShare,
+  ingestWebClip,
+  runReadability,
+  splitIntoParagraphs,
+} from '../src/scraper/index';
+
+const SAMPLE_HTML = `
+<!DOCTYPE html>
+<html>
+<head><title>The Science of RSVP Speed Reading</title></head>
+<body>
+  <header><nav><a href="/">Home</a></nav></header>
+  <article>
+    <h1>The Science of RSVP Speed Reading</h1>
+    <p class="byline">By Dr. Jane Doe</p>
+    <p>Rapid Serial Visual Presentation presents words sequentially at a single focal point, eliminating the time lost during saccadic eye movements.</p>
+    <p>By keeping the optimal recognition point anchored at a reticle line, cognitive load is significantly reduced for the reader.</p>
+    <p>Punctuation pauses grant consolidation time, allowing full comprehension even at speeds surpassing six hundred words per minute.</p>
+  </article>
+  <footer><p>Copyright 2026</p></footer>
+</body>
+</html>
+`;
+
+describe('Mozilla Readability parser', () => {
+  it('extracts clean title and article paragraphs from noisy HTML', async () => {
+    const result = await runReadability(SAMPLE_HTML, 'https://example.com/rsvp');
+    expect(result.title).toContain('The Science of RSVP Speed Reading');
+    expect(result.textContent).toContain('Rapid Serial Visual Presentation');
+    expect(result.textContent).not.toContain('Home');
+  });
+
+  it('splits article content into block paragraphs with offsets', async () => {
+    const readability = await runReadability(SAMPLE_HTML, 'https://example.com/rsvp');
+    const paragraphs = splitIntoParagraphs(readability.content);
+    expect(paragraphs.length).toBeGreaterThanOrEqual(2);
+    expect(paragraphs[0]?.text).toContain('Rapid Serial Visual Presentation');
+    expect(paragraphs[0]?.charOffset).toBe(0);
+  });
+});
+
+describe('Web clip processor', () => {
+  it('converts raw HTML clip into a valid WebClipBook', async () => {
+    const result = await ingestWebClip({
+      html: SAMPLE_HTML,
+      url: 'https://example.com/rsvp',
+      timestamp: Date.now(),
+      route: 'webview',
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const book = result.book;
+    expect(book.format).toBe('web');
+    expect(book.id.startsWith('foliate:')).toBe(true);
+    expect(book.title).toContain('The Science of RSVP Speed Reading');
+    expect(book.paragraphs.length).toBeGreaterThanOrEqual(2);
+    expect(book.virtualLocations).toBeGreaterThanOrEqual(1);
+    expect(book.paragraphs[0]?.locator.kind).toBe('web-clip');
+  });
+
+  it('processes Android text/plain share into a readable book', async () => {
+    const sharedText =
+      'This is an article shared from a browser on Android. It has multiple sentences explaining RSVP speed reading technology.';
+    const result = await ingestAndroidShare({ text: sharedText });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.book.paragraphs[0]?.text).toContain('This is an article shared');
+  });
+});
+
+describe('Browser extension files', () => {
+  it('generates a valid Manifest V3 structure', () => {
+    const files = getBrowserExtensionFiles();
+    expect(files['manifest.json']).toBeDefined();
+    expect(files['background.js']).toBeDefined();
+    expect(files['popup.html']).toBeDefined();
+
+    const manifest = JSON.parse(files['manifest.json'] ?? '{}') as { manifest_version: number; name: string };
+    expect(manifest.manifest_version).toBe(3);
+    expect(manifest.name).toBe('RSVP Reader Clipper');
+  });
+});

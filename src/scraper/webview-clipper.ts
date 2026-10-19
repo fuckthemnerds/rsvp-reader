@@ -11,6 +11,7 @@ import { runReadability, splitIntoParagraphs } from './readability';
 import type { SourceLocator } from '../engine/types';
 import { VIRTUAL_LOCATION_BYTES, virtualLocationCount, bookIdFromMd5 } from '../ingest/types';
 import { strToU8 } from 'fflate';
+import { md5 } from '../utils/md5';
 
 /**
  * Clip the current WebView document.
@@ -60,7 +61,7 @@ export async function processWebClip(clip: RawClip): Promise<WebClipResult> {
     };
 
     const byteSize = strToU8(clip.html).length;
-    const md5Hex = await computeMd5(clip.html);
+    const md5Hex = computeMd5(clip.html);
 
     const book: WebClipBook = {
       id: bookIdFromMd5(md5Hex),
@@ -80,11 +81,8 @@ export async function processWebClip(clip: RawClip): Promise<WebClipResult> {
 }
 
 /** Compute MD5 hash of a string (for book ID). */
-async function computeMd5(input: string): Promise<string> {
-  const data = strToU8(input);
-  const hashBuffer = await crypto.subtle.digest('MD5', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+function computeMd5(input: string): string {
+  return md5(input);
 }
 
 /** WebView clipper UI component factory. */
