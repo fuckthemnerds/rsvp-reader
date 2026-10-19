@@ -140,8 +140,41 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
     fontFamilySelect.append(option);
   }
   fontFamilySelect.value = 'Inter';
-  fontFamilySelect.addEventListener('change', () => setFontFamily(fontFamilySelect.value));
   element.append(fontFamilyLabel, fontFamilySelect);
+
+  const customFontInput = doc.createElement('input');
+  customFontInput.type = 'file';
+  customFontInput.accept = '.ttf,.otf,.woff2,font/ttf,font/otf,font/woff2';
+  customFontInput.style.display = 'none';
+  customFontInput.addEventListener('change', async () => {
+    const file = customFontInput.files?.[0];
+    if (file && typeof FontFace !== 'undefined') {
+      try {
+        const familyName = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const buffer = await file.arrayBuffer();
+        const face = new FontFace(familyName, buffer);
+        await face.load();
+        doc.fonts?.add(face);
+        const opt = doc.createElement('option');
+        opt.value = familyName;
+        opt.textContent = `${familyName} (local)`;
+        fontFamilySelect.append(opt);
+        fontFamilySelect.value = familyName;
+        root.style.fontFamily = `"${familyName}", sans-serif`;
+      } catch (err) {
+        alert(`Failed to load font: ${String(err)}`);
+      }
+    }
+  });
+
+  const customFontBtn = doc.createElement('button');
+  customFontBtn.className = 'rsvp-preset';
+  customFontBtn.type = 'button';
+  customFontBtn.style.marginTop = '0.35rem';
+  customFontBtn.style.width = '100%';
+  customFontBtn.textContent = '+ Load Local Font (.ttf, .otf, .woff2)';
+  customFontBtn.addEventListener('click', () => customFontInput.click());
+  element.append(customFontBtn, customFontInput);
 
   const weightLabel = doc.createElement('label');
   weightLabel.textContent = 'Font weight';
@@ -238,14 +271,19 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
 
   function setFontFamily(name: string): void {
     const stack = FONT_STACKS[name];
-    if (stack === undefined) return;
-    root.style.fontFamily = stack;
+    if (stack !== undefined) {
+      root.style.fontFamily = stack;
+    } else {
+      root.style.fontFamily = `"${name}", system-ui, sans-serif`;
+    }
   }
 
   function setWeight(n: number): void {
     weight = clampWeight(n);
     weightInput.value = String(weight);
     setRootVar('--rsvp-weight', String(weight));
+    root.style.fontWeight = String(weight);
+    root.style.fontVariationSettings = `'wght' ${weight}`;
   }
 
   function setFontSize(px: number): void {
