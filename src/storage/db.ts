@@ -1,0 +1,261 @@
+/**
+ * IndexedDB storage layer for the RSVP Reader library.
+ *
+ * Stores full DocumentBooks, reading progress, and catalog metadata.
+ * Zero external dependencies: works in any modern browser, PWA,
+ * Tauri desktop WebKit, and Android WebView.
+ */
+
+import type { DocumentBook } from '../ingest/types';
+import type { SourceLocator } from '../engine/types';
+
+export interface BookSummary {
+  readonly id: string;
+  readonly title: string;
+  readonly author: string;
+  readonly format: DocumentBook['format'];
+  readonly byteSize: number;
+  readonly virtualLocations: number;
+  readonly addedAt: number;
+  readonly lastReadAt: number;
+}
+
+export interface ReadingProgressRecord {
+  readonly bookId: string;
+  readonly chunkIndex: number;
+  readonly tokenIndex: number;
+  readonly locator: SourceLocator;
+  readonly wpm: number;
+  readonly lastReadAt: number;
+}
+
+export interface StoredBookRecord extends DocumentBook {
+  readonly addedAt: number;
+  readonly lastReadAt: number;
+}
+
+const DB_NAME = 'rsvp-reader-db';
+const DB_VERSION = 1;
+const BOOKS_STORE = 'books';
+const PROGRESS_STORE = 'progress';
+
+let dbInstance: IDBDatabase | null = null;
+
+export async function getDb(): Promise<IDBDatabase> {
+  if (dbInstance !== null) return dbInstance;
+
+  return new Promise((resolve, reject) => {
+    // In Node test environments where indexedDB is not polyfilled, handle gracefully
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB is not available in this environment'));
+      return;
+    }
+
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(BOOKS_STORE)) {
+        const bookStore = db.createObjectStore(BOOKS_STORE, { keyPath: 'id' });
+        bookStore.createIndex('lastReadAt', 'lastReadAt', { unique: false });
+        bookStore.createIndex('addedAt', 'addedAt', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(PROGRESS_STORE)) {
+        db.createObjectStore(PROGRESS_STORE, { keyPath: 'bookId' });
+      }
+    };
+
+    request.onsuccess = () => {
+      dbInstance = request.result;
+      resolve(dbInstance);
+    };
+
+    request.onerror = () => {
+      reject(request.error);
+    };
+  });
+}
+
+/** Save or update a book in IndexedDB. */
+export async function saveBook(book: DocumentBook): Promise<void> {
+  const db = await getDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([BOOKS_STORE], 'readwrite');
+    const store = tx.objectStore(BOOKS_STORE);
+
+    const now = Date.now();
+    const getReq = store.get(book.id);
+
+    getReq.onsuccess = () => {
+      const existing = getReq.result as StoredBookRecord | undefined;
+      const record: StoredBookRecord = {
+        ...book,
+        addedAt: existing?.addedAt ?? now,
+        lastReadAt: now,
+      };
+      const putReq = store.put(record);
+      putReq.onsuccess = () => resolve();
+      putReq.onerror = () => reject(putReq.error);
+    };
+
+    getReq.onerror = () => reject(getReq.error);
+  });
+}
+
+/** Retrieve a book by its foliate:<md5> ID. */
+export async function getBook(id: string): Promise<StoredBookRecord | null> {
+  const db = await getDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([BOOKS_STORE], 'readonly');
+    const store = tx.objectStore(BOOKS_STORE);
+    const req = store.get(id);
+    req.onsuccess = () => resolve((req.result as StoredBookRecord) ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** List all books in the library ordered by last read (most recent first). */
+export async function listBooks(): Promise<BookSummary[]> {
+  const db = await getDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([BOOKS_STORE], 'readonly');
+    const store = tx.objectStore(BOOKS_STORE);
+    const req = store.getAll();
+
+    req.onsuccess = () => {
+      const records = (req.result as StoredBookRecord[]) ?? [];
+      const summaries: BookSummary[] = records
+        .map((r) => ({
+          id: r.id,
+          title: r.title,
+          author: r.author,
+          format: r.format,
+          byteSize: r.byteSize,
+          virtualLocations: r.virtualLocations,
+          addedAt: r.addedAt,
+          lastReadAt: r.lastReadAt,
+        }))
+        .sort((a, b) => b.lastReadAt - a.lastReadAt);
+      resolve(summaries);
+    };
+
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Delete a book and its progress from IndexedDB. */
+export async function deleteBook(id: string): Promise<void> {
+  const db = await getDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([BOOKS_STORE, PROGRESS_STORE], 'readwrite');
+    tx.objectStore(BOOKS_STORE).delete(id);
+    tx.objectStore(PROGRESS_STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Save reading progress for a book. */
+export async function saveProgress(progress: ReadingProgressRecord): Promise<void> {
+  const db = await getDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([PROGRESS_STORE, BOOKS_STORE], 'readwrite');
+    const progStore = tx.objectStore(PROGRESS_STORE);
+    const bookStore = tx.objectStore(BOOKS_STORE);
+
+    progStore.put(progress);
+
+    // Update lastReadAt on the book record as well
+    const bookReq = bookStore.get(progress.bookId);
+    bookReq.onsuccess = () => {
+      const book = bookReq.result as StoredBookRecord | undefined;
+      if (book) {
+        bookStore.put({ ...book, lastReadAt: progress.lastReadAt });
+      }
+    };
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Get reading progress for a book. */
+export async function getProgress(bookId: string): Promise<ReadingProgressRecord | null> {
+  const db = await getDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([PROGRESS_STORE], 'readonly');
+    const req = tx.objectStore(PROGRESS_STORE).get(bookId);
+    req.onsuccess = () => resolve((req.result as ReadingProgressRecord) ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Export entire library and progress to a single JSON backup. */
+export async function exportBackup(): Promise<string> {
+  const db = await getDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([BOOKS_STORE, PROGRESS_STORE], 'readonly');
+    const booksReq = tx.objectStore(BOOKS_STORE).getAll();
+    const progressReq = tx.objectStore(PROGRESS_STORE).getAll();
+
+    let books: StoredBookRecord[] = [];
+    let progress: ReadingProgressRecord[] = [];
+    let remaining = 2;
+
+    const checkDone = () => {
+      remaining -= 1;
+      if (remaining === 0) {
+        const payload = {
+          version: 1,
+          exportedAt: Date.now(),
+          books,
+          progress,
+        };
+        resolve(JSON.stringify(payload, null, 2));
+      }
+    };
+
+    booksReq.onsuccess = () => {
+      books = (booksReq.result as StoredBookRecord[]) ?? [];
+      checkDone();
+    };
+
+    progressReq.onsuccess = () => {
+      progress = (progressReq.result as ReadingProgressRecord[]) ?? [];
+      checkDone();
+    };
+
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Import a JSON backup into the library. */
+export async function importBackup(jsonString: string): Promise<{ importedBooks: number; importedProgress: number }> {
+  const parsed = JSON.parse(jsonString) as {
+    books?: StoredBookRecord[];
+    progress?: ReadingProgressRecord[];
+  };
+
+  const db = await getDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([BOOKS_STORE, PROGRESS_STORE], 'readwrite');
+    const bookStore = tx.objectStore(BOOKS_STORE);
+    const progStore = tx.objectStore(PROGRESS_STORE);
+
+    let bookCount = 0;
+    let progCount = 0;
+
+    for (const b of parsed.books ?? []) {
+      bookStore.put(b);
+      bookCount += 1;
+    }
+
+    for (const p of parsed.progress ?? []) {
+      progStore.put(p);
+      progCount += 1;
+    }
+
+    tx.oncomplete = () => resolve({ importedBooks: bookCount, importedProgress: progCount });
+    tx.onerror = () => reject(tx.error);
+  });
+}
