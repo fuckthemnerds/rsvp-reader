@@ -19,6 +19,7 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import type { DocumentBook, IngestError, IngestResult, Paragraph } from './types';
 import type { SourceLocator } from '../engine/types';
+import { ingestScannedPage, renderPageToCanvas } from './ocr';
 
 export interface PdfTextItem {
   readonly text: string;
@@ -175,13 +176,56 @@ export async function ingestPdfSelectable(
           fontSize: Math.abs(it.transform[0] ?? 12),
         }));
 
-      const filtered = dropHeadersFooters(items, viewport.height);
-      const { items: ordered } = assignColumns(filtered, viewport.width);
+      const totalChars = items.reduce((acc, it) => acc + it.text.trim().length, 0);
+      let pageParagraphs: string[] = [];
 
-      // Group into lines by y, then paragraphs by vertical gap (>1.5 line heights).
-      const lineHeight = medianFontSize(ordered) * 1.2 || 14;
-      const lines = groupLines(ordered, lineHeight);
-      const pageParagraphs = linesToParagraphs(lines, lineHeight);
+      if (totalChars < 15) {
+        let hasImage = false;
+        try {
+          const ops = await page.getOperatorList();
+          hasImage = ops.fnArray.some(
+            (fn) =>
+              fn === pdfjsLib.OPS.paintImageXObject ||
+              fn === pdfjsLib.OPS.paintInlineImageXObject ||
+              fn === pdfjsLib.OPS.paintImageMaskXObject,
+          );
+        } catch {
+          // ignore operator list errors in test stubs
+        }
+
+        if (isScannedPage(totalChars, hasImage)) {
+          try {
+            const canvas = renderPageToCanvas(page, 300);
+            const ocrResult = await ingestScannedPage(md5Hex, pageNum, canvas);
+            if (ocrResult.text.trim().length > 0) {
+              const ocrItems: PdfTextItem[] = ocrResult.lines.map((l) => ({
+                text: l.text,
+                x: l.bbox.x0,
+                y: l.bbox.y0,
+                width: l.bbox.x1 - l.bbox.x0,
+                height: l.bbox.y1 - l.bbox.y0,
+                fontSize: Math.max(12, l.bbox.y1 - l.bbox.y0),
+              }));
+              const ocrFiltered = dropHeadersFooters(ocrItems, viewport.height);
+              const { items: ocrOrdered } = assignColumns(ocrFiltered, viewport.width);
+              const lineHeight = medianFontSize(ocrOrdered) * 1.2 || 14;
+              const lines = groupLines(ocrOrdered, lineHeight);
+              pageParagraphs = linesToParagraphs(lines, lineHeight);
+            }
+          } catch {
+            // fallback to selectable text
+          }
+        }
+      }
+
+      if (pageParagraphs.length === 0) {
+        const filtered = dropHeadersFooters(items, viewport.height);
+        const { items: ordered } = assignColumns(filtered, viewport.width);
+        const lineHeight = medianFontSize(ordered) * 1.2 || 14;
+        const lines = groupLines(ordered, lineHeight);
+        pageParagraphs = linesToParagraphs(lines, lineHeight);
+      }
+
       for (const text of pageParagraphs) {
         if (text.trim().length === 0) continue;
         const locator: SourceLocator = { kind: 'pdf', page: pageNum, charOffset: 0 };

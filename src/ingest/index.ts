@@ -5,17 +5,19 @@
  * {@link DocumentBook}. Web-clip and direct-text paths plug in here later.
  */
 
-import { ingestEpub } from './epub';
+import { ingestEpub, createFflateEpubLoader } from './epub';
 import { ingestPdfSelectable } from './pdf';
 import type { EpubLoader } from './epub';
+import { bookIdFromMd5 } from './types';
 import type { DocumentBook, IngestError, IngestResult } from './types';
+import type { SourceLocator } from '../engine/types';
 
 export interface IngestInput {
   readonly bytes: Uint8Array;
   readonly md5Hex: string;
   readonly mime: string;
   readonly filename: string;
-  readonly epubLoader?: EpubLoader;
+  readonly epubLoader?: EpubLoader | undefined;
 }
 
 export async function ingest(input: IngestInput): Promise<IngestResult> {
@@ -32,4 +34,5 @@ export async function ingest(input: IngestInput): Promise<IngestResult> {
   return { ok: false, error: { kind: 'unsupported-format', mime: input.mime } };
 }
 
+export { createFflateEpubLoader };
 export type { DocumentBook, IngestError, IngestResult };

@@ -16,6 +16,7 @@
 
 import DOMPurify from 'dompurify';
 import { EPUB } from 'foliate-js/epub.js';
+import { strFromU8, unzipSync } from 'fflate';
 import type { DocumentBook, IngestError, IngestResult, Paragraph } from './types';
 import type { SourceLocator } from '../engine/types';
 
@@ -23,6 +24,37 @@ export interface EpubLoader {
   loadText(uri: string): Promise<string | null>;
   loadBlob(uri: string): Promise<Blob | ArrayBuffer | null>;
   getSize(uri: string): number | null;
+}
+
+/** Create an in-memory EpubLoader using fflate. */
+export function createFflateEpubLoader(bytes: Uint8Array): EpubLoader {
+  const files = unzipSync(bytes);
+  const fileMap = new Map<string, Uint8Array>();
+  for (const [key, val] of Object.entries(files)) {
+    fileMap.set(key, val);
+    fileMap.set(key.replace(/^\//, ''), val);
+    fileMap.set('/' + key.replace(/^\//, ''), val);
+  }
+
+  function findFile(uri: string): Uint8Array | undefined {
+    const clean = decodeURI(uri).replace(/^(\.+[/\\])+/, '');
+    return fileMap.get(clean) ?? fileMap.get('/' + clean) ?? fileMap.get(clean.replace(/^\//, ''));
+  }
+
+  return {
+    loadText: async (uri: string) => {
+      const data = findFile(uri);
+      return data ? strFromU8(data) : null;
+    },
+    loadBlob: async (uri: string) => {
+      const data = findFile(uri);
+      return data ? new Blob([data.buffer as ArrayBuffer]) : null;
+    },
+    getSize: (uri: string) => {
+      const data = findFile(uri);
+      return data ? data.length : null;
+    },
+  };
 }
 
 export interface EpubIngestOptions {
