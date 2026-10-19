@@ -6,9 +6,12 @@
 
 import type { SyncState, SyncResult, SyncTransportImpl } from './types';
 
-/** Dynamically load Tauri invoke. Returns null if not available (web build). */
+/** Dynamically load Tauri invoke. Returns null if not running in Tauri (web/tests). */
 async function getInvoke(): Promise<typeof import('@tauri-apps/api/core').invoke | null> {
   try {
+    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window || '__TAURI_IPC__' in window)) {
+      return null;
+    }
     const mod = await import('@tauri-apps/api/core');
     return mod.invoke;
   } catch {
@@ -46,6 +49,7 @@ export class LocalSyncTransport implements SyncTransportImpl {
     if (!invoke) {
       // Web fallback: try localStorage
       try {
+        if (typeof localStorage === 'undefined') return { ok: false, error: { kind: 'not-found', bookId } };
         const key = `rsvp-sync-${this.filePath(bookId)}`;
         const content = localStorage.getItem(key);
         if (!content) return { ok: false, error: { kind: 'not-found', bookId } };
@@ -56,7 +60,7 @@ export class LocalSyncTransport implements SyncTransportImpl {
       }
     }
     try {
-      const content = await invoke<string>('read_text_file', { path: this.filePath(bookId) });
+      const content = await invoke<string>('sync_read', { path: this.filePath(bookId) });
       const state = JSON.parse(content) as SyncState;
       return { ok: true, state };
     } catch (err) {
@@ -80,6 +84,9 @@ export class LocalSyncTransport implements SyncTransportImpl {
     if (!invoke) {
       // Web fallback: localStorage
       try {
+        if (typeof localStorage === 'undefined') {
+          return { ok: false, error: { kind: 'io-error', reason: 'localStorage not available' } };
+        }
         const key = `rsvp-sync-${this.filePath(state.bookId)}`;
         localStorage.setItem(key, json);
         return { ok: true, state };
@@ -88,7 +95,7 @@ export class LocalSyncTransport implements SyncTransportImpl {
       }
     }
     try {
-      await invoke('write_text_file', { path: this.filePath(state.bookId), content: json });
+      await invoke('sync_write', { path: this.filePath(state.bookId), content: json });
       return { ok: true, state };
     } catch (err) {
       return { ok: false, error: { kind: 'io-error', reason: String(err) } };
@@ -100,15 +107,17 @@ export class LocalSyncTransport implements SyncTransportImpl {
     const invoke = await this.ensureInvoke();
     if (!invoke) {
       try {
-        const key = `rsvp-sync-${this.filePath(bookId)}`;
-        localStorage.removeItem(key);
+        if (typeof localStorage !== 'undefined') {
+          const key = `rsvp-sync-${this.filePath(bookId)}`;
+          localStorage.removeItem(key);
+        }
       } catch {
         // ignore
       }
       return;
     }
     try {
-      await invoke('remove_file', { path: this.filePath(bookId) });
+      await invoke('sync_delete', { path: this.filePath(bookId) });
     } catch {
       // ignore
     }
@@ -120,12 +129,14 @@ export class LocalSyncTransport implements SyncTransportImpl {
     if (!invoke) {
       // Web fallback: scan localStorage
       try {
+        if (typeof localStorage === 'undefined') return [];
         const prefix = 'rsvp-sync-';
         const results: string[] = [];
         for (let i = 0; i < localStorage.length; i++) {
           const key = localStorage.key(i);
           if (key?.startsWith(prefix)) {
-            const md5 = key.slice(prefix.length).replace('.json', '');
+            const raw = key.slice(prefix.length).replace('.json', '');
+            const md5 = raw.replace(/^.*\//, '');
             results.push(`foliate:${md5}`);
           }
         }
@@ -135,7 +146,7 @@ export class LocalSyncTransport implements SyncTransportImpl {
       }
     }
     try {
-      const entries = await invoke<string[]>('read_dir', { path: this.basePath });
+      const entries = await invoke<string[]>('sync_list', { dir: this.basePath });
       return entries.filter((e) => e.endsWith('.json')).map((e) => `foliate:${e.slice(0, -5)}`);
     } catch {
       return [];
