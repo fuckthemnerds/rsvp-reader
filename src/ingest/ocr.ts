@@ -64,20 +64,28 @@ export async function ingestScannedPage(
   return result;
 }
 
-export function renderPageToCanvas(
-  _page: unknown,
+export async function renderPageToCanvas(
+  page: unknown,
   targetDpi: number = 300,
-): HTMLCanvasElement | OffscreenCanvas {
-  // Caller supplies a real PDF.js page; this helper documents the contract:
-  // render at 300 DPI into an offscreen canvas. Implementation lives in the
-  // worker where DOM access exists.
+): Promise<HTMLCanvasElement | OffscreenCanvas> {
   const scale = targetDpi / 72;
-  void scale;
+  const p = page as {
+    getViewport: (opts: { scale: number }) => { width: number; height: number };
+    render: (params: { canvasContext: unknown; viewport: { width: number; height: number } }) => { promise: Promise<void> };
+  };
+  const viewport = p.getViewport({ scale });
+  let canvas: HTMLCanvasElement | OffscreenCanvas;
   if (typeof OffscreenCanvas !== 'undefined') {
-    return new OffscreenCanvas(1, 1);
+    canvas = new OffscreenCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+  } else {
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(viewport.width);
+    c.height = Math.ceil(viewport.height);
+    canvas = c;
   }
-  const c = document.createElement('canvas');
-  return c;
+  const ctx = (canvas as { getContext: (t: string) => unknown }).getContext('2d');
+  await p.render({ canvasContext: ctx, viewport }).promise;
+  return canvas;
 }
 
 export type { IngestResult };
