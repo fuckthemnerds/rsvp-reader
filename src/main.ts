@@ -297,8 +297,23 @@ function render(state: PlayerState): void {
   wpmLabel.textContent = `${state.wpm} WPM`;
   const pct = chunks.length > 0 && index >= 0 ? Math.round(((index + 1) / chunks.length) * 100) : 0;
   progressFill.style.width = `${pct}%`;
+
+  const remainingWords = Math.max(0, chunks.length - (index + 1)) * wordsPerChunk;
+  const wpm = state.wpm > 0 ? state.wpm : DEFAULT_WPM;
+  const remainingMinutes = remainingWords / wpm;
+  let timeLeftStr: string;
+  if (remainingMinutes < 1) {
+    timeLeftStr = '< 1 min left';
+  } else if (remainingMinutes < 60) {
+    timeLeftStr = `${Math.ceil(remainingMinutes)} min left`;
+  } else {
+    timeLeftStr = `${Math.floor(remainingMinutes / 60)}h ${Math.round(remainingMinutes % 60)}m left`;
+  }
+
   progressLabel.textContent =
-    state.chunkIndex < 0 ? '0 / 0' : `${state.chunkIndex + 1} / ${chunks.length} (${pct}%)`;
+    state.chunkIndex < 0
+      ? '0 / 0'
+      : `${pct}% • ${timeLeftStr} (${state.chunkIndex + 1}/${chunks.length})`;
 
   chunkPill.textContent = `${wordsPerChunk}w`;
   modePill.textContent = state.highlightMode.toUpperCase();

@@ -208,4 +208,105 @@ describe('attachTouchControls (Hold-to-Read)', () => {
 
     handle.destroy();
   });
+
+  it('triggers onTogglePlay on clean pointer tap', () => {
+    const el = createMockEventTarget() as unknown as HTMLElement;
+    const onTogglePlay = vi.fn();
+    const onStepWpm = vi.fn();
+    const onNextChunk = vi.fn();
+    const onPrevChunk = vi.fn();
+    const onRestartParagraph = vi.fn();
+
+    const handle = attachTouchControls(el, {
+      onTogglePlay,
+      onStepWpm,
+      onNextChunk,
+      onPrevChunk,
+      onRestartParagraph,
+    });
+
+    // Pointer down at (100, 100)
+    el.dispatchEvent({
+      type: 'pointerdown',
+      isPrimary: true,
+      clientX: 100,
+      clientY: 100,
+      target: el,
+      preventDefault: vi.fn(),
+    } as any);
+
+    // Pointer up at (108, 105) (small movement < 24px and immediate)
+    fakeWindow.dispatchEvent({
+      type: 'pointerup',
+      isPrimary: true,
+      clientX: 108,
+      clientY: 105,
+    });
+
+    expect(onTogglePlay).toHaveBeenCalledTimes(1);
+    expect(onStepWpm).not.toHaveBeenCalled();
+    expect(onNextChunk).not.toHaveBeenCalled();
+    expect(onPrevChunk).not.toHaveBeenCalled();
+
+    handle.destroy();
+  });
+
+  it('does not trigger onTogglePlay when performing a swipe gesture', () => {
+    const el = createMockEventTarget() as unknown as HTMLElement;
+    const onTogglePlay = vi.fn();
+    const onStepWpm = vi.fn();
+    const onNextChunk = vi.fn();
+    const onPrevChunk = vi.fn();
+    const onRestartParagraph = vi.fn();
+
+    const handle = attachTouchControls(el, {
+      onTogglePlay,
+      onStepWpm,
+      onNextChunk,
+      onPrevChunk,
+      onRestartParagraph,
+    });
+
+    // Vertical swipe
+    el.dispatchEvent({
+      type: 'pointerdown',
+      isPrimary: true,
+      clientX: 100,
+      clientY: 200,
+      target: el,
+      preventDefault: vi.fn(),
+    } as any);
+
+    fakeWindow.dispatchEvent({
+      type: 'pointerup',
+      isPrimary: true,
+      clientX: 100,
+      clientY: 100,
+    });
+
+    expect(onTogglePlay).not.toHaveBeenCalled();
+    expect(onStepWpm).toHaveBeenCalledWith(1);
+
+    // Horizontal swipe
+    el.dispatchEvent({
+      type: 'pointerdown',
+      isPrimary: true,
+      clientX: 200,
+      clientY: 100,
+      target: el,
+      preventDefault: vi.fn(),
+    } as any);
+
+    fakeWindow.dispatchEvent({
+      type: 'pointerup',
+      isPrimary: true,
+      clientX: 100,
+      clientY: 100,
+    });
+
+    expect(onTogglePlay).not.toHaveBeenCalled();
+    expect(onNextChunk).toHaveBeenCalledTimes(1);
+
+    handle.destroy();
+  });
 });
