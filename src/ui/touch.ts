@@ -1,21 +1,22 @@
 /**
- * Touch and mobile gesture controller for RSVP reader.
+ * Touch and pointer gesture controller for RSVP reader.
  *
- * Implements the locked Android / mobile input map:
- * - Tap center: toggle play/pause
+ * Implements the hold-to-read interaction model:
+ * - Press down (screen / touch / pointer): start reading immediately
+ * - Release (lift finger / release button): pause reading immediately
  * - Swipe up/down: WPM ±10
  * - Swipe left/right: scrub prev/next chunk
- * - Double tap left/right edges: scrub backward/forward
- * - Triple tap left edge: restart paragraph
- * - Wheel on viewport: WPM ±10
+ * - Wheel: WPM ±10
  */
 
 export interface TouchControllerOptions {
-  readonly onTogglePlay: () => void;
+  readonly onStartHold: () => void;
+  readonly onEndHold: () => void;
   readonly onStepWpm: (delta: number) => void;
   readonly onNextChunk: () => void;
   readonly onPrevChunk: () => void;
   readonly onRestartParagraph: () => void;
+  readonly onTogglePlay?: () => void;
 }
 
 export interface TouchControllerHandle {
@@ -26,100 +27,76 @@ export function attachTouchControls(
   element: HTMLElement,
   options: TouchControllerOptions,
 ): TouchControllerHandle {
-  let touchStartX = 0;
-  let touchStartY = 0;
-  let touchStartTime = 0;
-  let tapCountLeft = 0;
-  let lastTapTime = 0;
-  let tapTimer: ReturnType<typeof setTimeout> | null = null;
+  let startX = 0;
+  let startY = 0;
+  let startTime = 0;
+  let isHolding = false;
 
-  const MIN_SWIPE_DISTANCE = 40;
-  const MAX_SWIPE_TIME = 400;
+  const MIN_SWIPE_DISTANCE = 48;
+  const MAX_SWIPE_TIME = 450;
 
-  const onTouchStart = (e: TouchEvent) => {
-    if (e.touches.length !== 1) return;
-    const touch = e.touches[0];
-    if (!touch) return;
-    touchStartX = touch.clientX;
-    touchStartY = touch.clientY;
-    touchStartTime = Date.now();
+  const handleStart = (clientX: number, clientY: number) => {
+    startX = clientX;
+    startY = clientY;
+    startTime = Date.now();
+    isHolding = true;
+    options.onStartHold();
   };
 
-  const onTouchEnd = (e: TouchEvent) => {
-    if (e.changedTouches.length !== 1) return;
-    const touch = e.changedTouches[0];
-    if (!touch) return;
+  const handleEnd = (clientX: number, clientY: number) => {
+    if (!isHolding) return;
+    isHolding = false;
+    options.onEndHold();
 
-    const deltaX = touch.clientX - touchStartX;
-    const deltaY = touch.clientY - touchStartY;
-    const deltaTime = Date.now() - touchStartTime;
+    const deltaX = clientX - startX;
+    const deltaY = clientY - startY;
+    const deltaTime = Date.now() - startTime;
     const absX = Math.abs(deltaX);
     const absY = Math.abs(deltaY);
 
-    // Check for swipe
+    // If gesture was a distinct swipe, trigger swipe actions
     if (deltaTime <= MAX_SWIPE_TIME && (absX >= MIN_SWIPE_DISTANCE || absY >= MIN_SWIPE_DISTANCE)) {
       if (absY > absX) {
         // Vertical swipe: Up = +10 WPM, Down = -10 WPM
-        if (deltaY < 0) {
-          options.onStepWpm(1);
-        } else {
-          options.onStepWpm(-1);
-        }
+        options.onStepWpm(deltaY < 0 ? 1 : -1);
       } else {
-        // Horizontal swipe: Left = next, Right = prev
+        // Horizontal swipe: Left = next chunk, Right = previous chunk
         if (deltaX < 0) {
           options.onNextChunk();
         } else {
           options.onPrevChunk();
         }
       }
+    }
+  };
+
+  const handleCancel = () => {
+    if (isHolding) {
+      isHolding = false;
+      options.onEndHold();
+    }
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    // Only primary button / primary touch point
+    if (!e.isPrimary) return;
+    // Don't intercept clicks on buttons or form controls inside the element
+    const target = e.target as HTMLElement | null;
+    if (target && typeof target.closest === 'function' && target.closest('button, input, select, textarea, a, label')) {
       return;
     }
+    e.preventDefault();
+    handleStart(e.clientX, e.clientY);
+  };
 
-    // Tap handling (small motion)
-    if (absX < 15 && absY < 15 && deltaTime < 300) {
-      const rect = element.getBoundingClientRect();
-      const relativeX = (touch.clientX - rect.left) / rect.width;
-      const now = Date.now();
+  const onPointerUp = (e: PointerEvent) => {
+    if (!e.isPrimary) return;
+    handleEnd(e.clientX, e.clientY);
+  };
 
-      if (relativeX < 0.25) {
-        // Left edge tap
-        if (now - lastTapTime < 350) {
-          tapCountLeft += 1;
-        } else {
-          tapCountLeft = 1;
-        }
-        lastTapTime = now;
-
-        if (tapTimer) clearTimeout(tapTimer);
-        tapTimer = setTimeout(() => {
-          if (tapCountLeft === 3) {
-            options.onRestartParagraph();
-          } else if (tapCountLeft === 2) {
-            options.onPrevChunk();
-          } else if (tapCountLeft === 1) {
-            options.onTogglePlay();
-          }
-          tapCountLeft = 0;
-        }, 360);
-      } else if (relativeX > 0.75) {
-        // Right edge tap (double tap = next chunk)
-        if (now - lastTapTime < 350) {
-          if (tapTimer) clearTimeout(tapTimer);
-          options.onNextChunk();
-          lastTapTime = 0;
-        } else {
-          lastTapTime = now;
-          tapTimer = setTimeout(() => {
-            options.onTogglePlay();
-            lastTapTime = 0;
-          }, 360);
-        }
-      } else {
-        // Center tap: toggle play
-        options.onTogglePlay();
-      }
-    }
+  const onPointerCancel = (e: PointerEvent) => {
+    if (!e.isPrimary) return;
+    handleCancel();
   };
 
   const onWheel = (e: WheelEvent) => {
@@ -131,16 +108,29 @@ export function attachTouchControls(
     }
   };
 
-  element.addEventListener('touchstart', onTouchStart, { passive: true });
-  element.addEventListener('touchend', onTouchEnd, { passive: true });
+  const onContextMenu = (e: MouseEvent) => {
+    // Prevent long-press context menu on touch devices
+    e.preventDefault();
+  };
+
+  const win = typeof window !== 'undefined'
+    ? window
+    : (element.ownerDocument?.defaultView ?? (typeof globalThis !== 'undefined' ? (globalThis as unknown as Window) : undefined));
+
+  element.addEventListener('pointerdown', onPointerDown);
+  win?.addEventListener('pointerup', onPointerUp);
+  win?.addEventListener('pointercancel', onPointerCancel);
   element.addEventListener('wheel', onWheel, { passive: false });
+  element.addEventListener('contextmenu', onContextMenu);
 
   return {
     destroy: () => {
-      element.removeEventListener('touchstart', onTouchStart);
-      element.removeEventListener('touchend', onTouchEnd);
+      element.removeEventListener('pointerdown', onPointerDown);
+      win?.removeEventListener('pointerup', onPointerUp);
+      win?.removeEventListener('pointercancel', onPointerCancel);
       element.removeEventListener('wheel', onWheel);
-      if (tapTimer) clearTimeout(tapTimer);
+      element.removeEventListener('contextmenu', onContextMenu);
+      handleCancel();
     },
   };
 }

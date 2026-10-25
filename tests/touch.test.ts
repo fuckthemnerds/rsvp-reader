@@ -1,0 +1,211 @@
+/**
+ * Tests for the hold-to-read touch and pointer controller.
+ */
+
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { attachTouchControls } from '../src/ui/touch';
+
+function createMockEventTarget() {
+  const listeners: Record<string, ((e: any) => void)[]> = {};
+
+  return {
+    addEventListener: (type: string, listener: (e: any) => void) => {
+      if (!listeners[type]) listeners[type] = [];
+      listeners[type]?.push(listener);
+    },
+    removeEventListener: (type: string, listener: (e: any) => void) => {
+      if (listeners[type]) {
+        listeners[type] = listeners[type]!.filter((l) => l !== listener);
+      }
+    },
+    dispatchEvent: (event: any) => {
+      const type = event.type;
+      for (const listener of listeners[type] ?? []) {
+        listener(event);
+      }
+      return true;
+    },
+  };
+}
+
+describe('attachTouchControls (Hold-to-Read)', () => {
+  let fakeWindow: any;
+  let originalWindow: any;
+
+  beforeEach(() => {
+    fakeWindow = createMockEventTarget();
+    originalWindow = (globalThis as any).window;
+    (globalThis as any).window = fakeWindow;
+  });
+
+  afterEach(() => {
+    (globalThis as any).window = originalWindow;
+  });
+
+  it('triggers onStartHold on pointerdown and onEndHold on pointerup', () => {
+    const el = createMockEventTarget() as unknown as HTMLElement;
+    const onStartHold = vi.fn();
+    const onEndHold = vi.fn();
+    const onStepWpm = vi.fn();
+    const onNextChunk = vi.fn();
+    const onPrevChunk = vi.fn();
+    const onRestartParagraph = vi.fn();
+
+    const handle = attachTouchControls(el, {
+      onStartHold,
+      onEndHold,
+      onStepWpm,
+      onNextChunk,
+      onPrevChunk,
+      onRestartParagraph,
+    });
+
+    // Pointer down on element
+    el.dispatchEvent({
+      type: 'pointerdown',
+      isPrimary: true,
+      clientX: 100,
+      clientY: 100,
+      target: el,
+      preventDefault: vi.fn(),
+    } as any);
+
+    expect(onStartHold).toHaveBeenCalledTimes(1);
+    expect(onEndHold).toHaveBeenCalledTimes(0);
+
+    // Pointer up on window
+    fakeWindow.dispatchEvent({
+      type: 'pointerup',
+      isPrimary: true,
+      clientX: 100,
+      clientY: 100,
+    });
+
+    expect(onEndHold).toHaveBeenCalledTimes(1);
+
+    handle.destroy();
+  });
+
+  it('triggers onStepWpm on vertical swipe gesture', () => {
+    const el = createMockEventTarget() as unknown as HTMLElement;
+    const onStartHold = vi.fn();
+    const onEndHold = vi.fn();
+    const onStepWpm = vi.fn();
+    const onNextChunk = vi.fn();
+    const onPrevChunk = vi.fn();
+    const onRestartParagraph = vi.fn();
+
+    const handle = attachTouchControls(el, {
+      onStartHold,
+      onEndHold,
+      onStepWpm,
+      onNextChunk,
+      onPrevChunk,
+      onRestartParagraph,
+    });
+
+    // Pointer down at Y=200
+    el.dispatchEvent({
+      type: 'pointerdown',
+      isPrimary: true,
+      clientX: 100,
+      clientY: 200,
+      target: el,
+      preventDefault: vi.fn(),
+    } as any);
+
+    // Pointer up at Y=100 (swiped up > 48px)
+    fakeWindow.dispatchEvent({
+      type: 'pointerup',
+      isPrimary: true,
+      clientX: 100,
+      clientY: 100,
+    });
+
+    expect(onStartHold).toHaveBeenCalledTimes(1);
+    expect(onEndHold).toHaveBeenCalledTimes(1);
+    expect(onStepWpm).toHaveBeenCalledWith(1); // Swipe up = +10 WPM
+
+    handle.destroy();
+  });
+
+  it('triggers horizontal navigation on horizontal swipe gesture', () => {
+    const el = createMockEventTarget() as unknown as HTMLElement;
+    const onStartHold = vi.fn();
+    const onEndHold = vi.fn();
+    const onStepWpm = vi.fn();
+    const onNextChunk = vi.fn();
+    const onPrevChunk = vi.fn();
+    const onRestartParagraph = vi.fn();
+
+    const handle = attachTouchControls(el, {
+      onStartHold,
+      onEndHold,
+      onStepWpm,
+      onNextChunk,
+      onPrevChunk,
+      onRestartParagraph,
+    });
+
+    // Pointer down at X=200
+    el.dispatchEvent({
+      type: 'pointerdown',
+      isPrimary: true,
+      clientX: 200,
+      clientY: 100,
+      target: el,
+      preventDefault: vi.fn(),
+    } as any);
+
+    // Pointer up at X=100 (swiped left > 48px -> next chunk)
+    fakeWindow.dispatchEvent({
+      type: 'pointerup',
+      isPrimary: true,
+      clientX: 100,
+      clientY: 100,
+    });
+
+    expect(onNextChunk).toHaveBeenCalledTimes(1);
+
+    handle.destroy();
+  });
+
+  it('triggers onEndHold on pointercancel', () => {
+    const el = createMockEventTarget() as unknown as HTMLElement;
+    const onStartHold = vi.fn();
+    const onEndHold = vi.fn();
+    const onStepWpm = vi.fn();
+    const onNextChunk = vi.fn();
+    const onPrevChunk = vi.fn();
+    const onRestartParagraph = vi.fn();
+
+    const handle = attachTouchControls(el, {
+      onStartHold,
+      onEndHold,
+      onStepWpm,
+      onNextChunk,
+      onPrevChunk,
+      onRestartParagraph,
+    });
+
+    el.dispatchEvent({
+      type: 'pointerdown',
+      isPrimary: true,
+      clientX: 100,
+      clientY: 100,
+      target: el,
+      preventDefault: vi.fn(),
+    } as any);
+
+    expect(onStartHold).toHaveBeenCalledTimes(1);
+
+    fakeWindow.dispatchEvent({
+      type: 'pointercancel',
+      isPrimary: true,
+    });
+
+    expect(onEndHold).toHaveBeenCalledTimes(1);
+
+    handle.destroy();
+  });
+});
