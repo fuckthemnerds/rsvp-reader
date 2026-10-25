@@ -48,12 +48,11 @@ export class GoogleDriveSyncTransport {
     return `${md5}.json`;
   }
 
-  /** Find or create file in app folder. */
-  private async findOrCreateFileId(bookId: string): Promise<string> {
+  /** Find file in app folder; returns undefined if not found (no side effects). */
+  private async findFileId(bookId: string): Promise<string | undefined> {
     if (this.fileIdCache.has(bookId)) return this.fileIdCache.get(bookId)!;
 
     const name = this.fileName(bookId);
-    // Search app folder for file
     const search: DriveFileList = await this.api<DriveFileList>(
       `/files?q=name='${name}'+and+'appDataFolder'+in+parents+and+trashed=false&spaces=appDataFolder&fields=files(id,name)`,
       { method: 'GET' },
@@ -65,8 +64,15 @@ export class GoogleDriveSyncTransport {
       this.fileIdCache.set(bookId, firstFile.id);
       return firstFile.id;
     }
+    return undefined;
+  }
 
-    // Create new file in app folder
+  /** Find or create file in app folder. */
+  private async findOrCreateFileId(bookId: string): Promise<string> {
+    const existing = await this.findFileId(bookId);
+    if (existing) return existing;
+
+    const name = this.fileName(bookId);
     const created = await this.api<{ id: string }>(
       '/files',
       {
@@ -84,11 +90,22 @@ export class GoogleDriveSyncTransport {
 
   async read(bookId: string): Promise<SyncResult> {
     try {
-      const fileId = await this.findOrCreateFileId(bookId);
-      const content = await this.api<string>(
-        `/files/${fileId}?alt=media`,
-        { method: 'GET', headers: { 'Content-Type': 'application/json' } },
-      );
+      const fileId = await this.findFileId(bookId);
+      if (!fileId) {
+        return { ok: false, error: { kind: 'not-found', bookId } };
+      }
+      const mediaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+        method: 'GET',
+        headers: { 'Authorization': `Bearer ${this.accessToken}` },
+      });
+      if (!mediaRes.ok) {
+        if (mediaRes.status === 404) return { ok: false, error: { kind: 'not-found', bookId } };
+        throw new Error(`Drive API ${mediaRes.status}: ${mediaRes.statusText}`);
+      }
+      const content = await mediaRes.text();
+      if (content.trim().length === 0) {
+        return { ok: false, error: { kind: 'not-found', bookId } };
+      }
       const state = JSON.parse(content) as SyncState;
       return { ok: true, state };
     } catch (err) {

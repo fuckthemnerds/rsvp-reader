@@ -91,13 +91,16 @@ export class WebDavSyncTransport {
       // Parse displayname for .json files
       const parser = new DOMParser();
       const doc = parser.parseFromString(xml, 'application/xml');
+      const displayNames = doc.getElementsByTagNameNS('DAV:', 'displayname');
       const names: string[] = [];
-      doc.querySelectorAll('d\\:displayname, displayname').forEach((node) => {
+      for (let i = 0; i < displayNames.length; i += 1) {
+        const node = displayNames.item(i);
+        if (!node) continue;
         const name = node.textContent?.trim();
         if (name?.endsWith('.json') && name !== 'index.json') {
           names.push(`foliate:${name.slice(0, -5)}`);
         }
-      });
+      }
       return names;
     } catch {
       return [];

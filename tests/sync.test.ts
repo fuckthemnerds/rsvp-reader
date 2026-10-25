@@ -122,6 +122,21 @@ describe('Local sync transport', () => {
 });
 
 describe('SyncEngine', () => {
+  const mem = new Map<string, string>();
+  const mockLocalStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => mem.set(k, v),
+    removeItem: (k: string) => mem.delete(k),
+    clear: () => mem.clear(),
+    get length() { return mem.size; },
+    key: (i: number) => Array.from(mem.keys())[i] ?? null,
+  };
+
+  beforeEach(() => {
+    (globalThis as unknown as { localStorage: typeof mockLocalStorage }).localStorage = mockLocalStorage;
+    mem.clear();
+  });
+
   it('manages reading positions, bookmarks, and WPM', () => {
     const engine = createSyncEngine();
     const initial = engine.createInitialState('foliate:book1', { kind: 'cfi', cfi: '/6/2' }, 320);
@@ -147,5 +162,15 @@ describe('SyncEngine', () => {
     const bookmarkId = withBookmark.bookmarks[0]?.id ?? '';
     const withoutBookmark = engine.removeBookmark(withBookmark, bookmarkId);
     expect(withoutBookmark.bookmarks).toHaveLength(0);
+  });
+
+  it('flush persists latest state even without pending timer', async () => {
+    const engine = createSyncEngine({ autoSync: false });
+    const state = engine.createInitialState('foliate:flushbook', { kind: 'cfi', cfi: '/6/2' }, 300);
+    engine.queueSave(state);
+    await engine.flush('foliate:flushbook');
+    const transport = createLocalTransport('');
+    const read = await transport.read('foliate:flushbook');
+    expect(read.ok).toBe(true);
   });
 });

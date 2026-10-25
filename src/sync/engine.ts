@@ -40,6 +40,10 @@ export class SyncEngine {
   private syncDebounceMs: number;
   private pendingSync = new Map<string, ReturnType<typeof setTimeout>>();
   private lastKnownState = new Map<string, SyncState>();
+  private latestState = new Map<string, SyncState>();
+  private syncStatus: 'idle' | 'syncing' | 'success' | 'error' = 'idle';
+  private lastError: SyncError | null = null;
+  private lastFailedState: SyncState | null = null;
 
   constructor(config: Partial<SyncConfig> = {}) {
     this.autoSync = config.autoSync ?? DEFAULT_SYNC_CONFIG.autoSync;
@@ -88,12 +92,17 @@ export class SyncEngine {
   /** Load sync state for a book. */
   async load(bookId: string): Promise<SyncResult> {
     const result = await this.transport.read(bookId);
-    if (result.ok) this.lastKnownState.set(bookId, result.state);
+    if (result.ok) {
+      this.lastKnownState.set(bookId, result.state);
+      this.latestState.set(bookId, result.state);
+    }
     return result;
   }
 
   /** Save sync state for a book (with conflict detection). */
   async save(state: SyncState): Promise<SyncResult> {
+    this.syncStatus = 'syncing';
+    this.lastError = null;
     // Load remote to check for conflicts
     const remote = await this.transport.read(state.bookId);
     if (remote.ok) {
@@ -101,18 +110,32 @@ export class SyncEngine {
       if (local && this.hasConflict(local, remote.state, state)) {
         // Last-write-wins based on lastModified
         if (remote.state.lastModified >= state.lastModified) {
-          return { ok: false, error: { kind: 'conflict', local: state, remote: remote.state } };
+          const err: SyncError = { kind: 'conflict', local: state, remote: remote.state };
+          this.syncStatus = 'error';
+          this.lastError = err;
+          this.lastFailedState = state;
+          return { ok: false, error: err };
         }
       }
     }
 
+    this.latestState.set(state.bookId, state);
     const result = await this.transport.write(state);
-    if (result.ok) this.lastKnownState.set(state.bookId, state);
+    if (result.ok) {
+      this.lastKnownState.set(state.bookId, state);
+      this.syncStatus = 'success';
+      this.lastFailedState = null;
+    } else {
+      this.syncStatus = 'error';
+      if (!result.ok) this.lastError = result.error;
+      this.lastFailedState = state;
+    }
     return result;
   }
 
   /** Queue an auto-save (debounced). */
   queueSave(state: SyncState): void {
+    this.latestState.set(state.bookId, state);
     if (!this.autoSync) return;
     const existing = this.pendingSync.get(state.bookId);
     if (existing) clearTimeout(existing);
@@ -125,23 +148,28 @@ export class SyncEngine {
 
   /** Force immediate save (e.g., on close). */
   async flush(bookId?: string): Promise<void> {
-    if (bookId) {
-      const timeout = this.pendingSync.get(bookId);
+    const ids = bookId ? [bookId] : Array.from(this.latestState.keys());
+    for (const id of ids) {
+      const timeout = this.pendingSync.get(id);
       if (timeout) {
         clearTimeout(timeout);
-        this.pendingSync.delete(bookId);
-        const state = this.lastKnownState.get(bookId);
-        if (state) await this.save(state);
+        this.pendingSync.delete(id);
       }
-    } else {
-      // Flush all
-      for (const [id, timeout] of this.pendingSync) {
-        clearTimeout(timeout);
-        const state = this.lastKnownState.get(id);
-        if (state) await this.save(state);
-      }
-      this.pendingSync.clear();
+      const state = this.latestState.get(id) ?? this.lastKnownState.get(id);
+      if (state) await this.save(state);
     }
+    if (!bookId) this.pendingSync.clear();
+  }
+
+  /** Get current sync status. */
+  getStatus(): { status: 'idle' | 'syncing' | 'success' | 'error'; error: SyncError | null } {
+    return { status: this.syncStatus, error: this.lastError };
+  }
+
+  /** Retry the last failed sync operation. */
+  async retry(): Promise<SyncResult | null> {
+    if (this.lastFailedState === null) return null;
+    return this.save(this.lastFailedState);
   }
 
   /** Delete sync state for a book. */
@@ -150,6 +178,7 @@ export class SyncEngine {
     if (timeout) clearTimeout(timeout);
     this.pendingSync.delete(bookId);
     this.lastKnownState.delete(bookId);
+    this.latestState.delete(bookId);
     await this.transport.delete(bookId);
   }
 
