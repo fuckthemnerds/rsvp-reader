@@ -11,10 +11,19 @@ import { createTypographyStudio } from './ui/typography';
 import { createPauseView } from './ui/pause-view';
 import { createLibraryDrawer } from './ui/library-drawer';
 import { attachTouchControls } from './ui/touch';
+import {
+  iconLibrary,
+  iconContext,
+  iconTypography,
+  iconFullscreen,
+  iconFullscreenExit,
+  iconSubtract,
+  iconAdd,
+} from './ui/icons';
 import { createFflateEpubLoader, ingest } from './ingest/index';
 import type { DocumentBook } from './ingest/types';
 import { hashDocument } from './utils/md5';
-import { getBook, getProgress, listBooks, saveBook, saveProgress, type StoredBookRecord } from './storage/db';
+import { getBook, getProgress, saveBook, saveProgress, type StoredBookRecord, listBooks } from './storage/db';
 import { createSyncEngine, type SyncState } from './sync/index';
 import { checkAndroidShareIntent, fetchAndIngestUrl } from './scraper/index';
 import { recordReadingSession } from './storage/analytics';
@@ -56,11 +65,21 @@ let pauseView: ReturnType<typeof createPauseView> | undefined;
 
 let sessionStartTime = 0;
 let sessionStartWordIndex = 0;
+let isSpaceHeld = false;
 
 const stage = doc.createElement('main');
 stage.className = 'stage';
 root.append(stage);
 
+viewport.element.classList.add('viewport-host');
+stage.append(viewport.element);
+
+const holdCue = doc.createElement('div');
+holdCue.className = 'hold-cue';
+holdCue.innerHTML = 'Hold <kbd>Space</kbd> or press screen to read';
+stage.append(holdCue);
+
+// Fullscreen Toggle Helper
 function toggleFullscreen(): void {
   if (!doc.fullscreenElement) {
     doc.documentElement.requestFullscreen().catch(() => {});
@@ -69,27 +88,102 @@ function toggleFullscreen(): void {
   }
 }
 
-// Controls HUD
+// ==========================================================================
+// Carbon UI Shell Header (.top-bar)
+// ==========================================================================
+const topBar = doc.createElement('header');
+topBar.className = 'top-bar';
+
+const topBarLeft = doc.createElement('div');
+topBarLeft.className = 'top-bar-left';
+
+const brand = doc.createElement('div');
+brand.className = 'app-brand';
+brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
+
+const divider = doc.createElement('span');
+divider.className = 'top-bar-divider';
+divider.textContent = '/';
+
+const headerBookTitle = doc.createElement('span');
+headerBookTitle.className = 'header-book-title';
+headerBookTitle.textContent = currentBookTitle;
+headerBookTitle.title = currentBookTitle;
+
+topBarLeft.append(brand, divider, headerBookTitle);
+
+const topBarRight = doc.createElement('div');
+topBarRight.className = 'top-bar-right';
+
+// Context View Button (V)
+const pagePeekButton = doc.createElement('button');
+pagePeekButton.type = 'button';
+pagePeekButton.className = 'rsvp-top-btn';
+pagePeekButton.title = 'Toggle chapter context view (V)';
+pagePeekButton.append(iconContext(), doc.createTextNode(' Context'));
+pagePeekButton.addEventListener('click', () => {
+  pauseView?.toggle();
+});
+
+// Library Button
+const libraryBtn = doc.createElement('button');
+libraryBtn.type = 'button';
+libraryBtn.className = 'rsvp-top-btn';
+libraryBtn.title = 'Open book library & import';
+libraryBtn.append(iconLibrary(), doc.createTextNode(' Library'));
+
+// Typography / Settings Button
+const typographyButton = doc.createElement('button');
+typographyButton.type = 'button';
+typographyButton.className = 'rsvp-top-btn';
+typographyButton.title = 'Typography & visual preferences';
+typographyButton.append(iconTypography(), doc.createTextNode(' Display'));
+typographyButton.addEventListener('click', () => {
+  typography.toggle();
+});
+
+// Fullscreen Button
+const fullscreenButton = doc.createElement('button');
+fullscreenButton.type = 'button';
+fullscreenButton.className = 'rsvp-top-btn';
+fullscreenButton.title = 'Toggle Fullscreen (F)';
+fullscreenButton.append(iconFullscreen());
+fullscreenButton.addEventListener('click', toggleFullscreen);
+
+doc.addEventListener('fullscreenchange', () => {
+  fullscreenButton.innerHTML = '';
+  if (doc.fullscreenElement) {
+    fullscreenButton.append(iconFullscreenExit());
+  } else {
+    fullscreenButton.append(iconFullscreen());
+  }
+});
+
+topBarRight.append(pagePeekButton, libraryBtn, typographyButton, fullscreenButton);
+topBar.append(topBarLeft, topBarRight);
+root.prepend(topBar);
+
+// ==========================================================================
+// Controls HUD (.controls-wrapper)
+// ==========================================================================
 const controlsWrapper = doc.createElement('div');
 controlsWrapper.className = 'controls-wrapper';
 
 const controls = doc.createElement('div');
 controls.className = 'controls';
 
-const bookTitleLabel = doc.createElement('div');
-bookTitleLabel.className = 'book-title';
-bookTitleLabel.textContent = currentBookTitle;
-bookTitleLabel.title = currentBookTitle;
+const controlsLeft = doc.createElement('div');
+controlsLeft.className = 'controls-left';
 
-// Speed Controls Group
+// Speed Stepper Group (±10 WPM)
 const wpmControlGroup = doc.createElement('div');
 wpmControlGroup.className = 'wpm-control-group';
 
 const wpmMinusBtn = doc.createElement('button');
 wpmMinusBtn.type = 'button';
 wpmMinusBtn.className = 'wpm-step-btn';
-wpmMinusBtn.textContent = '−';
 wpmMinusBtn.title = 'Decrease speed by 10 WPM (Down Arrow)';
+wpmMinusBtn.append(iconSubtract());
 wpmMinusBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   if (player !== undefined) {
@@ -102,13 +196,13 @@ wpmMinusBtn.addEventListener('click', (e) => {
 const wpmLabel = doc.createElement('button');
 wpmLabel.className = 'wpm-readout';
 wpmLabel.type = 'button';
-wpmLabel.title = 'Click to type exact WPM';
+wpmLabel.title = 'Click to type exact WPM (50-1500)';
 
 const wpmPlusBtn = doc.createElement('button');
 wpmPlusBtn.type = 'button';
 wpmPlusBtn.className = 'wpm-step-btn';
-wpmPlusBtn.textContent = '+';
 wpmPlusBtn.title = 'Increase speed by 10 WPM (Up Arrow)';
+wpmPlusBtn.append(iconAdd());
 wpmPlusBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   if (player !== undefined) {
@@ -120,7 +214,7 @@ wpmPlusBtn.addEventListener('click', (e) => {
 
 wpmControlGroup.append(wpmMinusBtn, wpmLabel, wpmPlusBtn);
 
-// Badge controls
+// Badge controls (Chunk size & Highlight mode)
 const badgeGroup = doc.createElement('div');
 badgeGroup.className = 'badge-group';
 
@@ -146,6 +240,7 @@ modePill.addEventListener('click', () => {
 });
 
 badgeGroup.append(chunkPill, modePill);
+controlsLeft.append(wpmControlGroup, badgeGroup);
 
 // Progress section
 const progressSection = doc.createElement('div');
@@ -161,90 +256,35 @@ progressFill.className = 'progress-fill';
 progressTrack.append(progressFill);
 progressSection.append(progressLabel, progressTrack);
 
-const playButton = doc.createElement('button');
-playButton.className = 'play-toggle';
-playButton.type = 'button';
+// Tactile Hold-to-Read indicator / trigger button
+const holdBtn = doc.createElement('button');
+holdBtn.className = 'hold-trigger-btn';
+holdBtn.type = 'button';
+holdBtn.textContent = 'Hold to Read';
+holdBtn.title = 'Hold mouse button or Space to read';
 
-controls.append(bookTitleLabel, wpmControlGroup, badgeGroup, progressSection, playButton);
+const onHoldStart = (e: Event) => {
+  e.preventDefault();
+  player?.play();
+};
+const onHoldEnd = () => {
+  if (player?.getState().playing) {
+    player.pause();
+  }
+};
 
-// Keyboard hints legend
-const keyboardHints = doc.createElement('div');
-keyboardHints.className = 'keyboard-hints';
-keyboardHints.innerHTML = '<span><kbd>Space</kbd> Play</span><span><kbd>↑</kbd><kbd>↓</kbd> ±10 WPM</span><span><kbd>[</kbd><kbd>]</kbd> Chunk</span><span><kbd>H</kbd> Mode</span><span><kbd>V</kbd> Page</span><span><kbd>F</kbd> Focus</span>';
+holdBtn.addEventListener('pointerdown', onHoldStart);
+holdBtn.addEventListener('pointerup', onHoldEnd);
+holdBtn.addEventListener('pointercancel', onHoldEnd);
+holdBtn.addEventListener('pointerleave', onHoldEnd);
 
-controlsWrapper.append(controls, keyboardHints);
+controls.append(controlsLeft, progressSection, holdBtn);
+controlsWrapper.append(controls);
 root.append(controlsWrapper);
 
-// Top Navigation Bar
-const topBar = doc.createElement('header');
-topBar.className = 'top-bar';
-
-const topBarLeft = doc.createElement('div');
-topBarLeft.className = 'top-bar-left';
-
-const brand = doc.createElement('div');
-brand.className = 'app-brand';
-brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
-
-const libraryBtn = doc.createElement('button');
-libraryBtn.type = 'button';
-libraryBtn.className = 'rsvp-top-btn';
-libraryBtn.textContent = '📚 Library';
-
-const clipGroup = doc.createElement('div');
-clipGroup.className = 'rsvp-clip-group';
-
-const urlInput = doc.createElement('input');
-urlInput.type = 'url';
-urlInput.className = 'rsvp-url-input';
-urlInput.placeholder = 'Paste URL to scrape & read…';
-
-const urlBtn = doc.createElement('button');
-urlBtn.type = 'button';
-urlBtn.className = 'rsvp-clip-btn';
-urlBtn.textContent = 'Clip';
-
-clipGroup.append(urlInput, urlBtn);
-topBarLeft.append(brand, libraryBtn, clipGroup);
-
-const topBarRight = doc.createElement('div');
-topBarRight.className = 'top-bar-right';
-
-const pageOnPauseLabel = doc.createElement('label');
-pageOnPauseLabel.className = 'rsvp-toggle-label';
-const pageOnPauseSwitchWrap = doc.createElement('span');
-pageOnPauseSwitchWrap.className = 'rsvp-toggle-switch';
-const pageOnPauseSwitch = doc.createElement('input');
-pageOnPauseSwitch.type = 'checkbox';
-const pageOnPauseSlider = doc.createElement('span');
-pageOnPauseSlider.className = 'rsvp-toggle-slider';
-pageOnPauseSwitchWrap.append(pageOnPauseSwitch, pageOnPauseSlider);
-pageOnPauseLabel.append('Page on Pause', pageOnPauseSwitchWrap);
-
-const pagePeekButton = doc.createElement('button');
-pagePeekButton.type = 'button';
-pagePeekButton.className = 'rsvp-top-btn';
-pagePeekButton.textContent = '📖 Context (V)';
-
-const typographyButton = doc.createElement('button');
-typographyButton.type = 'button';
-typographyButton.className = 'rsvp-top-btn';
-typographyButton.textContent = 'Aa Typography';
-
-const fullscreenButton = doc.createElement('button');
-fullscreenButton.type = 'button';
-fullscreenButton.className = 'rsvp-top-btn';
-fullscreenButton.textContent = '⛶';
-fullscreenButton.title = 'Toggle Fullscreen (F)';
-fullscreenButton.addEventListener('click', toggleFullscreen);
-
-topBarRight.append(pageOnPauseLabel, pagePeekButton, typographyButton, fullscreenButton);
-topBar.append(topBarLeft, topBarRight);
-root.prepend(topBar);
-
-viewport.element.classList.add('viewport-host');
-stage.append(viewport.element);
-
+// ==========================================================================
+// Reading Session Analytics
+// ==========================================================================
 function handleSessionStart(state: PlayerState): void {
   sessionStartTime = Date.now();
   sessionStartWordIndex = state.chunkIndex >= 0 ? state.chunkIndex : 0;
@@ -261,9 +301,16 @@ function handleSessionEnd(state: PlayerState): void {
   }
 }
 
+// ==========================================================================
+// Render State Machine
+// ==========================================================================
 function render(state: PlayerState): void {
   doc.body.classList.toggle('is-reading', state.playing);
+  holdBtn.classList.toggle('is-active', state.playing);
+  holdBtn.textContent = state.playing ? 'Reading…' : 'Hold to Read';
+
   if (state.chunk !== undefined) viewport.render(state.chunk, state.highlightMode);
+
   const count = typography.getContextLineCount();
   const index = state.chunkIndex;
   const previousChunks =
@@ -271,12 +318,13 @@ function render(state: PlayerState): void {
   const nextChunks =
     index >= 0 ? chunks.slice(index + 1, index + 1 + count) : [];
   typography.setContextChunks(previousChunks, nextChunks);
+
   wpmLabel.textContent = `${state.wpm} WPM`;
   const pct = chunks.length > 0 && index >= 0 ? Math.round(((index + 1) / chunks.length) * 100) : 0;
   progressFill.style.width = `${pct}%`;
   progressLabel.textContent =
     state.chunkIndex < 0 ? '0 / 0' : `${state.chunkIndex + 1} / ${chunks.length} (${pct}%)`;
-  playButton.textContent = state.playing ? 'Pause' : 'Play';
+
   chunkPill.textContent = `${wordsPerChunk}w`;
   modePill.textContent = state.highlightMode.toUpperCase();
 
@@ -336,7 +384,8 @@ function rebuild(initialChunkIndex: number = 0): void {
 export async function loadDocumentBook(book: StoredBookRecord | DocumentBook, resumeChunkIndex?: number): Promise<void> {
   currentBookId = book.id;
   currentBookTitle = book.title;
-  bookTitleLabel.textContent = book.title;
+  headerBookTitle.textContent = book.title;
+  headerBookTitle.title = book.title;
   doc.title = `${book.title} — RSVP Reader`;
   paragraphs = book.paragraphs;
 
@@ -379,46 +428,25 @@ async function handleFileImport(file: File): Promise<void> {
   }
 }
 
+// Unified Library Drawer (With Web Clip URL intake)
 const libraryDrawer = createLibraryDrawer(doc, {
   onSelectBook: (book) => {
     void loadDocumentBook(book);
   },
   onImportFile: handleFileImport,
+  onClipUrl: async (url) => {
+    const res = await fetchAndIngestUrl(url);
+    if (res.ok) {
+      await saveBook(res.book);
+      await loadDocumentBook(res.book);
+    } else {
+      alert(`Failed to clip URL: ${res.error.reason}`);
+    }
+  },
 });
 
 libraryBtn.addEventListener('click', () => {
   void libraryDrawer.toggle();
-});
-
-urlBtn.addEventListener('click', async () => {
-  const url = urlInput.value.trim();
-  if (!url) return;
-  urlBtn.textContent = 'Fetching…';
-  const res = await fetchAndIngestUrl(url);
-  urlBtn.textContent = 'Clip';
-  if (res.ok) {
-    urlInput.value = '';
-    await saveBook(res.book);
-    await loadDocumentBook(res.book);
-  } else {
-    alert(`Failed to clip URL: ${res.error.reason}`);
-  }
-});
-
-urlInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') urlBtn.click();
-});
-
-pageOnPauseSwitch.addEventListener('change', () => {
-  pauseView?.setAutoMode(pageOnPauseSwitch.checked);
-});
-
-typographyButton.addEventListener('click', () => {
-  typography.toggle();
-});
-
-pagePeekButton.addEventListener('click', () => {
-  pauseView?.toggle();
 });
 
 function cycleHighlightMode(): void {
@@ -427,10 +455,6 @@ function cycleHighlightMode(): void {
   if (next === undefined) return;
   highlightMode = next;
   player?.setHighlightMode(next);
-}
-
-function togglePlay(): void {
-  player?.toggle();
 }
 
 wpmLabel.addEventListener('click', () => {
@@ -443,11 +467,16 @@ wpmLabel.addEventListener('click', () => {
   player?.setWpm(parsed);
 });
 
-playButton.addEventListener('click', togglePlay);
-
-// Attach mobile/touch gestures
-attachTouchControls(viewport.element, {
-  onTogglePlay: togglePlay,
+// ==========================================================================
+// Hold-to-Read Touch & Screen Controls
+// ==========================================================================
+attachTouchControls(stage, {
+  onStartHold: () => {
+    player?.play();
+  },
+  onEndHold: () => {
+    player?.pause();
+  },
   onStepWpm: (delta) => {
     if (player !== undefined) {
       const step: -1 | 1 = delta > 0 ? 1 : -1;
@@ -461,15 +490,24 @@ attachTouchControls(viewport.element, {
   onRestartParagraph: () => player?.restartParagraph(),
 });
 
+// ==========================================================================
+// Keyboard Controls (Hold Space to Read)
+// ==========================================================================
 window.addEventListener('keydown', (event) => {
   const target = event.target;
   if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
 
+  if (event.key === ' ') {
+    event.preventDefault();
+    if (event.repeat) return; // Ignore repeat events from holding space
+    if (!isSpaceHeld) {
+      isSpaceHeld = true;
+      player?.play();
+    }
+    return;
+  }
+
   switch (event.key) {
-    case ' ':
-      event.preventDefault();
-      togglePlay();
-      break;
     case 'ArrowUp':
       event.preventDefault();
       if (player !== undefined) {
@@ -485,6 +523,14 @@ window.addEventListener('keydown', (event) => {
         currentWpm = next;
         player.setWpm(next);
       }
+      break;
+    case 'ArrowLeft':
+      event.preventDefault();
+      player?.prev();
+      break;
+    case 'ArrowRight':
+      event.preventDefault();
+      player?.next();
       break;
     case '[':
       wordsPerChunk = Math.max(1, wordsPerChunk - 1);
@@ -504,11 +550,7 @@ window.addEventListener('keydown', (event) => {
       break;
     case 'f':
     case 'F':
-      if (doc.fullscreenElement === null) {
-        void doc.documentElement.requestFullscreen();
-      } else {
-        void doc.exitFullscreen();
-      }
+      toggleFullscreen();
       break;
     case 'v':
     case 'V':
@@ -516,6 +558,35 @@ window.addEventListener('keydown', (event) => {
       break;
     default:
       break;
+  }
+});
+
+window.addEventListener('keyup', (event) => {
+  if (event.key === ' ') {
+    event.preventDefault();
+    if (isSpaceHeld) {
+      isSpaceHeld = false;
+      player?.pause();
+    }
+  }
+});
+
+// ==========================================================================
+// Focus Loss & Visibility Change Guards
+// ==========================================================================
+const handleFocusLost = () => {
+  if (isSpaceHeld) {
+    isSpaceHeld = false;
+  }
+  if (player?.getState().playing) {
+    player.pause();
+  }
+};
+
+window.addEventListener('blur', handleFocusLost);
+doc.addEventListener('visibilitychange', () => {
+  if (doc.visibilityState !== 'visible') {
+    handleFocusLost();
   }
 });
 
@@ -532,13 +603,12 @@ if (player === undefined) {
 pauseView = createPauseView(player, viewport);
 pauseView.setParagraphs(paragraphs);
 pauseView.setChunks(chunks);
-pauseView.setAutoMode(pageOnPauseSwitch.checked);
 
 root.append(typography.element);
 root.append(pauseView.element);
 root.append(libraryDrawer.element);
 
-// Check if there are saved books in library to resume on launch
+// Resume last read book from IndexedDB or handle Android share intent
 void (async () => {
   try {
     const books = await listBooks();

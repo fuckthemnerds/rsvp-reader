@@ -1,6 +1,8 @@
 import type { Player, PlayerState } from '../engine/player';
 import type { Chunk } from '../engine/types';
 import type { ViewportHandle } from './viewport';
+import { iconClose } from './icons';
+
 export interface PauseViewHandle {
   readonly element: HTMLElement;
   toggle(): boolean;
@@ -18,26 +20,6 @@ export interface PauseViewHandle {
   setChapters(paragraphs: readonly { readonly text: string; readonly locator: unknown }[]): void;
   setPlayer(player: Player): void;
   destroy(): void;
-}
-const PAUSE_CSS = [
-  '.rsvp-pause-view { position: fixed; inset: 0; z-index: 50; display: none; background: rgba(0, 0, 0, 0.75); }',
-  '.rsvp-pause-view.is-open { display: block; }',
-  '.rsvp-pause-view .rsvp-pause-panel { position: absolute; inset: 3rem; overflow: auto; padding: 2rem; border-radius: 0; background: #262626; color: #f4f4f4; border: 1px solid #393939; font-family: "IBM Plex Sans", system-ui, sans-serif; box-shadow: 0 16px 32px rgba(0, 0, 0, 0.6); }',
-  '.rsvp-pause-view .rsvp-pause-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; padding-bottom: 0.75rem; border-bottom: 1px solid #393939; font-size: 16px; font-weight: 600; }',
-  '.rsvp-pause-view .rsvp-pause-close { width: 32px; height: 32px; border: 0; background: transparent; color: #c6c6c6; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; }',
-  '.rsvp-pause-view .rsvp-pause-close:hover { background: #353535; color: #ffffff; }',
-  '.rsvp-pause-view .rsvp-pause-paragraph { margin: 0 0 1.25rem; line-height: 1.7; font-size: 15px; }',
-  '.rsvp-pause-view .rsvp-pause-word { cursor: pointer; padding: 1px 3px; border-radius: 0; transition: background 0.1s; }',
-  '.rsvp-pause-view .rsvp-pause-word:hover { background: #393939; }',
-  '.rsvp-pause-view .rsvp-pause-word.is-active { background: #0f62fe; color: #ffffff; }',
-].join('\n');
-
-function injectStyle(doc: Document): void {
-  if (doc.querySelector('style[data-rsvp-pause-view]') !== null) return;
-  const style = doc.createElement('style');
-  style.setAttribute('data-rsvp-pause-view', '');
-  style.textContent = PAUSE_CSS;
-  (doc.head ?? doc.documentElement).append(style);
 }
 
 function sameLocator(a: unknown, b: unknown): boolean {
@@ -63,7 +45,6 @@ function normalizeParagraphs(value: readonly { readonly text: string; readonly l
 
 export function createPauseView(player: Player, viewport: ViewportHandle): PauseViewHandle {
   const doc = viewport.element.ownerDocument ?? document;
-  injectStyle(doc);
 
   let currentPlayer: Player = player;
   let autoMode = false;
@@ -74,21 +55,41 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
 
   const element = doc.createElement('div');
   element.className = 'rsvp-pause-view';
-  element.setAttribute('aria-label', 'Full page view');
+  element.setAttribute('aria-label', 'Full page context view');
 
   const panel = doc.createElement('div');
   panel.className = 'rsvp-pause-panel';
 
   const header = doc.createElement('div');
   header.className = 'rsvp-pause-header';
+
+  const titleGroup = doc.createElement('div');
+  titleGroup.className = 'rsvp-pause-title-group';
+
   const heading = doc.createElement('h2');
-  heading.textContent = 'Full page';
+  heading.textContent = 'Chapter Context';
+
+  const autoToggleLabel = doc.createElement('label');
+  autoToggleLabel.className = 'rsvp-pause-auto-toggle';
+  const autoCheckbox = doc.createElement('input');
+  autoCheckbox.type = 'checkbox';
+  autoCheckbox.checked = autoMode;
+  autoCheckbox.addEventListener('change', () => {
+    setAutoMode(autoCheckbox.checked);
+  });
+  autoToggleLabel.append(autoCheckbox, doc.createTextNode(' Show on Pause'));
+
+  titleGroup.append(heading, autoToggleLabel);
+
   const closeButton = doc.createElement('button');
   closeButton.className = 'rsvp-pause-close';
   closeButton.type = 'button';
-  closeButton.textContent = '×';
+  closeButton.title = 'Close context view (Esc or V)';
+  closeButton.setAttribute('aria-label', 'Close context view');
+  closeButton.append(iconClose());
   closeButton.addEventListener('click', () => closeView());
-  header.append(heading, closeButton);
+
+  header.append(titleGroup, closeButton);
 
   const content = doc.createElement('div');
   content.className = 'rsvp-pause-content';
@@ -96,7 +97,8 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   element.append(panel);
 
   function chunksForParagraph(paragraph: { text: string; locator: unknown }): Chunk[] {
-    return chunks.filter((chunk) => chunk.tokens.some((token: Chunk['tokens'][number]) => sameLocator(token.locator, paragraph.locator)));  }
+    return chunks.filter((chunk) => chunk.tokens.some((token: Chunk['tokens'][number]) => sameLocator(token.locator, paragraph.locator)));
+  }
 
   function render(state: PlayerState): void {
     content.textContent = '';
@@ -111,12 +113,16 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
       }
       for (const chunk of paragraphChunks) {
         const words = chunk.text.split(/\s+/u).filter((word: string) => word.length > 0);
-        for (const word of words) {          const span = doc.createElement('span');
+        for (const word of words) {
+          const span = doc.createElement('span');
           span.className = 'rsvp-pause-word';
           const chunkIndex = chunks.indexOf(chunk);
           if (chunkIndex === state.chunkIndex) span.classList.add('is-active');
           span.textContent = word;
-          span.addEventListener('click', () => seekPlayer(currentPlayer, chunkIndex >= 0 ? chunkIndex : 0));          paragraphElement.append(span, doc.createTextNode(' '));
+          span.addEventListener('click', () => {
+            seekPlayer(currentPlayer, chunkIndex >= 0 ? chunkIndex : 0);
+          });
+          paragraphElement.append(span, doc.createTextNode(' '));
         }
       }
       content.append(paragraphElement);
@@ -163,6 +169,7 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
 
   function setAutoMode(enabled: boolean): void {
     autoMode = enabled;
+    autoCheckbox.checked = enabled;
     if (!enabled) return;
     const state = currentPlayer.getState();
     if (!state.playing) openView();

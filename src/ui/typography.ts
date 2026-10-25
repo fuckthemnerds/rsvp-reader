@@ -1,5 +1,6 @@
 import type { Chunk } from '../engine/types';
 import type { ViewportHandle } from './viewport';
+import { iconClose, iconUpload } from './icons';
 
 export interface TypographyStudio {
   readonly element: HTMLElement;
@@ -28,6 +29,7 @@ export interface TypographyStudio {
   getContextLineCount(): number;
   destroy(): void;
 }
+
 const FONT_STACKS: Readonly<Record<string, string>> = {
   'iA Writer Quattro': '"iA Writer Quattro", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   'IBM Plex Sans': '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
@@ -41,14 +43,14 @@ const FONT_STACKS: Readonly<Record<string, string>> = {
 };
 
 const PRESETS: Readonly<Record<string, { readonly bg: string; readonly fg: string; readonly accent: string }>> = {
-  'IBM Carbon (g100)': { bg: '#161616', fg: '#f4f4f4', accent: '#0f62fe' },
-  'IBM Carbon (g10)': { bg: '#f4f4f4', fg: '#161616', accent: '#0f62fe' },
+  'Carbon (g100)': { bg: '#161616', fg: '#f4f4f4', accent: '#0f62fe' },
+  'Carbon (g10)': { bg: '#f4f4f4', fg: '#161616', accent: '#0f62fe' },
   'Pure Dark OLED': { bg: '#000000', fg: '#e6e6e6', accent: '#7aa2f7' },
   'Warm Espresso': { bg: '#1e1a17', fg: '#e8dcc8', accent: '#d4a373' },
   'Solarized Dark': { bg: '#002b36', fg: '#839496', accent: '#268bd2' },
   'Solarized Light': { bg: '#fdf6e3', fg: '#657b83', accent: '#268bd2' },
   'Sepia Paper': { bg: '#f4ecd8', fg: '#5b4636', accent: '#8b5a2b' },
-  'E-Ink High Contrast': { bg: '#ffffff', fg: '#000000', accent: '#000000' },
+  'E-Ink Contrast': { bg: '#ffffff', fg: '#000000', accent: '#000000' },
   Nord: { bg: '#2e3440', fg: '#d8dee9', accent: '#88c0d0' },
   Gruvbox: { bg: '#282828', fg: '#ebdbb2', accent: '#fabd2f' },
 };
@@ -60,37 +62,10 @@ const IRLLEN: Readonly<Record<string, string>> = {
   parchment: 'rgba(245, 222, 179, 0.15)',
 };
 
-const TYPOGRAPHY_CSS = [
-  '.rsvp-typography-studio { position: fixed; right: 1rem; top: 4.5rem; width: 340px; max-height: calc(100vh - 6rem); overflow: auto; padding: 1rem; border-radius: 14px; background: rgba(18, 18, 22, 0.97); color: #e6e6e6; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45); z-index: 30; display: none; font-family: system-ui, sans-serif; }',
-  '.rsvp-typography-studio.is-open { display: block; }',
-  '.rsvp-typography-studio h2 { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 600; }',
-  '.rsvp-typography-studio label { display: block; margin: 0.6rem 0 0.25rem; font-size: 0.78rem; opacity: 0.8; }',
-  '.rsvp-typography-studio input, .rsvp-typography-studio select { width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); color: #fff; border-radius: 8px; padding: 0.35rem 0.5rem; font-family: inherit; font-size: 0.82rem; outline: none; }',
-  '.rsvp-typography-studio input:focus, .rsvp-typography-studio select:focus { border-color: #60a5fa; }',
-  '.rsvp-typography-studio select option { background: #161821; color: #fff; }',
-  '.rsvp-typography-studio input[type="range"] { accent-color: #60a5fa; height: 5px; padding: 0; cursor: pointer; }',
-  '.rsvp-typography-studio .rsvp-typo-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }',
-  '.rsvp-typography-studio button.rsvp-preset { flex: 1 1 45%; padding: 0.45rem; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; background: rgba(255,255,255,0.06); color: inherit; cursor: pointer; font-size: 0.78rem; }',
-  '.rsvp-typography-studio button.rsvp-preset:hover { background: rgba(255,255,255,0.12); }',
-  '.rsvp-typography-studio .rsvp-typo-close { position: absolute; top: 0.6rem; right: 0.6rem; border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 1.1rem; }',
-  '.rsvp-context-lines { opacity: 0.22; text-align: center; width: 100%; margin: 0.35rem 0; white-space: pre-wrap; pointer-events: none; }',
-  '.rsvp-viewport::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; }',
-  '.rsvp-viewport.rsvp-irlen-peach::before { background: rgba(255, 218, 185, 0.15); }',
-  '.rsvp-viewport.rsvp-irlen-mint::before { background: rgba(152, 251, 152, 0.15); }',
-  '.rsvp-viewport.rsvp-irlen-parchment::before { background: rgba(245, 222, 179, 0.15); }',
-].join('\n');
-
-function injectStyle(doc: Document): void {
-  if (doc.querySelector('style[data-rsvp-typography]') !== null) return;
-  const style = doc.createElement('style');
-  style.setAttribute('data-rsvp-typography', '');
-  style.textContent = TYPOGRAPHY_CSS;
-  (doc.head ?? doc.documentElement).append(style);
-}
-
 function normalizeChunks(value: Chunk | readonly Chunk[] | null | undefined): Chunk[] {
   if (value === null || value === undefined) return [];
-  return Array.isArray(value) ? [...value] : [value as Chunk];}
+  return Array.isArray(value) ? [...value] : [value as Chunk];
+}
 
 function clampWeight(value: number): number {
   if (!Number.isFinite(value)) return 400;
@@ -105,7 +80,6 @@ function clampLines(value: number): number {
 
 export function createTypographyStudio(viewport: ViewportHandle): TypographyStudio {
   const doc = viewport.element.ownerDocument ?? document;
-  injectStyle(doc);
 
   const root = viewport.element;
   root.style.flexDirection = 'column';
@@ -113,11 +87,14 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   const contextAbove = doc.createElement('div');
   contextAbove.className = 'rsvp-context-lines rsvp-context-lines--above';
   contextAbove.style.opacity = '0.22';
+
   const contextBelow = doc.createElement('div');
   contextBelow.className = 'rsvp-context-lines rsvp-context-lines--below';
   contextBelow.style.opacity = '0.22';
+
   root.prepend(contextAbove);
   root.append(contextBelow);
+
   let open = false;
   let weight = 400;
   let contextLineCount = 1;
@@ -127,16 +104,31 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
 
   const element = doc.createElement('section');
   element.className = 'rsvp-typography-studio';
-  element.setAttribute('aria-label', 'Typography studio');
+  element.setAttribute('aria-label', 'Typography and settings studio');
 
-  const title = doc.createElement('h2');
-  title.textContent = 'Typography';
+  const header = doc.createElement('h2');
+  const headerTitle = doc.createElement('span');
+  headerTitle.textContent = 'Typography & Display';
+
   const close = doc.createElement('button');
   close.className = 'rsvp-typo-close';
   close.type = 'button';
-  close.textContent = '×';
+  close.title = 'Close typography settings';
+  close.setAttribute('aria-label', 'Close settings');
+  close.append(iconClose());
   close.addEventListener('click', () => closeStudio());
-  element.append(title, close);
+
+  header.append(headerTitle, close);
+  element.append(header);
+
+  // Group 1: Font & Typography
+  const typoGroup = doc.createElement('div');
+  typoGroup.className = 'rsvp-typo-group';
+
+  const typoGroupTitle = doc.createElement('div');
+  typoGroupTitle.className = 'rsvp-typo-group-title';
+  typoGroupTitle.textContent = 'FONT & WEIGHT';
+  typoGroup.append(typoGroupTitle);
 
   const fontFamilyLabel = doc.createElement('label');
   fontFamilyLabel.textContent = 'Font family';
@@ -148,7 +140,8 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
     fontFamilySelect.append(option);
   }
   fontFamilySelect.value = 'iA Writer Quattro';
-  element.append(fontFamilyLabel, fontFamilySelect);
+  fontFamilySelect.addEventListener('change', () => setFontFamily(fontFamilySelect.value));
+  typoGroup.append(fontFamilyLabel, fontFamilySelect);
 
   const customFontInput = doc.createElement('input');
   customFontInput.type = 'file';
@@ -176,37 +169,50 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   });
 
   const customFontBtn = doc.createElement('button');
-  customFontBtn.className = 'rsvp-preset';
+  customFontBtn.className = 'rsvp-typo-secondary-btn';
   customFontBtn.type = 'button';
-  customFontBtn.style.marginTop = '0.35rem';
-  customFontBtn.style.width = '100%';
-  customFontBtn.textContent = '+ Load Local Font (.ttf, .otf, .woff2)';
+  customFontBtn.append(iconUpload(), doc.createTextNode(' Load Local Font (.ttf, .otf, .woff2)'));
   customFontBtn.addEventListener('click', () => customFontInput.click());
-  element.append(customFontBtn, customFontInput);
+  typoGroup.append(customFontBtn, customFontInput);
 
+  const weightHeader = doc.createElement('div');
+  weightHeader.className = 'rsvp-slider-header';
   const weightLabel = doc.createElement('label');
-  weightLabel.textContent = 'Font weight';
+  weightLabel.textContent = 'Font weight (variable)';
+  const weightVal = doc.createElement('span');
+  weightVal.className = 'rsvp-slider-val';
+  weightVal.textContent = '400';
+  weightHeader.append(weightLabel, weightVal);
+
   const weightInput = doc.createElement('input');
   weightInput.type = 'range';
   weightInput.min = '300';
   weightInput.max = '800';
   weightInput.step = '25';
   weightInput.value = '400';
-  weightInput.addEventListener('input', () => setWeight(Number(weightInput.value)));
-  element.append(weightLabel, weightInput);
+  weightInput.addEventListener('input', () => {
+    weightVal.textContent = weightInput.value;
+    setWeight(Number(weightInput.value));
+  });
+  typoGroup.append(weightHeader, weightInput);
 
+  const sizeRow = doc.createElement('div');
+  sizeRow.className = 'rsvp-typo-row-2col';
+
+  const fontSizeGroup = doc.createElement('div');
   const fontSizeLabel = doc.createElement('label');
-  fontSizeLabel.textContent = 'Font size (px)';
+  fontSizeLabel.textContent = 'Size (px)';
   const fontSizeInput = doc.createElement('input');
   fontSizeInput.type = 'number';
   fontSizeInput.min = '12';
   fontSizeInput.max = '120';
   fontSizeInput.value = '48';
   fontSizeInput.addEventListener('input', () => setFontSize(Number(fontSizeInput.value)));
-  element.append(fontSizeLabel, fontSizeInput);
+  fontSizeGroup.append(fontSizeLabel, fontSizeInput);
 
+  const spacingGroup = doc.createElement('div');
   const letterSpacingLabel = doc.createElement('label');
-  letterSpacingLabel.textContent = 'Letter spacing (em)';
+  letterSpacingLabel.textContent = 'Spacing (em)';
   const letterSpacingInput = doc.createElement('input');
   letterSpacingInput.type = 'number';
   letterSpacingInput.min = '-0.1';
@@ -214,10 +220,27 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   letterSpacingInput.step = '0.01';
   letterSpacingInput.value = '0';
   letterSpacingInput.addEventListener('input', () => setLetterSpacing(Number(letterSpacingInput.value)));
-  element.append(letterSpacingLabel, letterSpacingInput);
+  spacingGroup.append(letterSpacingLabel, letterSpacingInput);
 
+  sizeRow.append(fontSizeGroup, spacingGroup);
+  typoGroup.append(sizeRow);
+  element.append(typoGroup);
+
+  // Group 2: RSVP Alignment & Context
+  const rsvpGroup = doc.createElement('div');
+  rsvpGroup.className = 'rsvp-typo-group';
+
+  const rsvpGroupTitle = doc.createElement('div');
+  rsvpGroupTitle.className = 'rsvp-typo-group-title';
+  rsvpGroupTitle.textContent = 'RSVP RETICLE & CONTEXT';
+  rsvpGroup.append(rsvpGroupTitle);
+
+  const reticleRow = doc.createElement('div');
+  reticleRow.className = 'rsvp-typo-row-2col';
+
+  const reticleSubGroup = doc.createElement('div');
   const reticleLabel = doc.createElement('label');
-  reticleLabel.textContent = 'ORP reticle offset (px)';
+  reticleLabel.textContent = 'Reticle offset (px)';
   const reticleInput = doc.createElement('input');
   reticleInput.type = 'number';
   reticleInput.min = '-40';
@@ -225,23 +248,37 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   reticleInput.step = '1';
   reticleInput.value = '0';
   reticleInput.addEventListener('input', () => setReticleOffset(Number(reticleInput.value)));
-  element.append(reticleLabel, reticleInput);
+  reticleSubGroup.append(reticleLabel, reticleInput);
 
+  const contextSubGroup = doc.createElement('div');
   const contextLabel = doc.createElement('label');
-  contextLabel.textContent = 'Dimmed context lines';
+  contextLabel.textContent = 'Dimmed context';
   const contextSelect = doc.createElement('select');
   for (const count of [1, 2, 3]) {
     const option = doc.createElement('option');
     option.value = String(count);
-    option.textContent = String(count);
+    option.textContent = `${count} lines`;
     contextSelect.append(option);
   }
   contextSelect.value = '1';
   contextSelect.addEventListener('change', () => setContextLines(Number(contextSelect.value)));
-  element.append(contextLabel, contextSelect);
+  contextSubGroup.append(contextLabel, contextSelect);
+
+  reticleRow.append(reticleSubGroup, contextSubGroup);
+  rsvpGroup.append(reticleRow);
+  element.append(rsvpGroup);
+
+  // Group 3: Themes & Irlen Overlays
+  const themeGroup = doc.createElement('div');
+  themeGroup.className = 'rsvp-typo-group';
+
+  const themeGroupTitle = doc.createElement('div');
+  themeGroupTitle.className = 'rsvp-typo-group-title';
+  themeGroupTitle.textContent = 'THEMES & TINTS';
+  themeGroup.append(themeGroupTitle);
 
   const irlenLabel = doc.createElement('label');
-  irlenLabel.textContent = 'Irlen overlay';
+  irlenLabel.textContent = 'Irlen reading tint overlay';
   const irlenSelect = doc.createElement('select');
   for (const name of ['none', 'peach', 'mint', 'parchment']) {
     const option = doc.createElement('option');
@@ -250,12 +287,12 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
     irlenSelect.append(option);
   }
   irlenSelect.addEventListener('change', () => setIrlenOverlay(irlenSelect.value));
-  element.append(irlenLabel, irlenSelect);
+  themeGroup.append(irlenLabel, irlenSelect);
 
   const presetLabel = doc.createElement('label');
-  presetLabel.textContent = 'Presets';
+  presetLabel.textContent = 'Color presets';
   const presetRow = doc.createElement('div');
-  presetRow.className = 'rsvp-typo-row';
+  presetRow.className = 'rsvp-typo-preset-grid';
   for (const name of Object.keys(PRESETS)) {
     const button = doc.createElement('button');
     button.className = 'rsvp-preset';
@@ -264,7 +301,8 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
     button.addEventListener('click', () => applyPreset(name));
     presetRow.append(button);
   }
-  element.append(presetLabel, presetRow);
+  themeGroup.append(presetLabel, presetRow);
+  element.append(themeGroup);
 
   function setRootVar(name: string, value: string): void {
     root.style.setProperty(name, value);
@@ -289,6 +327,7 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   function setWeight(n: number): void {
     weight = clampWeight(n);
     weightInput.value = String(weight);
+    weightVal.textContent = String(weight);
     setRootVar('--rsvp-weight', String(weight));
     root.style.fontWeight = String(weight);
     root.style.fontVariationSettings = `'wght' ${weight}`;
@@ -373,7 +412,7 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
     return open;
   }
 
-  // Initial defaults.
+  // Initial defaults
   setFontFamily('iA Writer Quattro');
   setWeight(400);
   setFontSize(48);
@@ -381,7 +420,7 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   setReticleOffset(0);
   setContextLines(1);
   setIrlenOverlay('none');
-  applyPreset('IBM Carbon (g100)');
+  applyPreset('Carbon (g100)');
 
   return {
     element,
@@ -415,5 +454,6 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
       contextAbove.remove();
       contextBelow.remove();
       element.remove();
-    },  };
+    },
+  };
 }
