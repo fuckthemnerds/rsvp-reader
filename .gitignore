@@ -21,6 +21,10 @@ blob-report/
 # agent / editor state
 .omo/
 .DS_Store
+
+# GSD planning docs (commit_docs: false)
+.planning/
+.opencode/
 .idea/
 .vscode/*
 !.vscode/extensions.json
