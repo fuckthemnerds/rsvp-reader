@@ -101,6 +101,30 @@ function sanitizeHtml(html: string): string {
   return out;
 }
 
+function titleFromMetadata(meta: unknown): string | undefined {
+  const t = (meta as { title?: unknown } | undefined)?.title;
+  if (typeof t === 'string' && t.trim().length > 0) return t.trim();
+  if (t && typeof t === 'object') {
+    const vals = Object.values(t as Record<string, unknown>).filter((v) => typeof v === 'string' && (v as string).trim().length > 0);
+    if (vals.length > 0) return String(vals[0]).trim();
+  }
+  return undefined;
+}
+
+function authorFromMetadata(meta: unknown): string | undefined {
+  const authors = (meta as { author?: unknown } | undefined)?.author;
+  const list = Array.isArray(authors) ? authors : authors ? [authors] : [];
+  for (const a of list) {
+    const name = (a as { name?: unknown } | undefined)?.name ?? a;
+    if (typeof name === 'string' && name.trim().length > 0) return name.trim();
+    if (name && typeof name === 'object') {
+      const vals = Object.values(name as Record<string, unknown>).filter((v) => typeof v === 'string' && (v as string).trim().length > 0);
+      if (vals.length > 0) return String(vals[0]).trim();
+    }
+  }
+  return undefined;
+}
+
 function extractParagraphs(doc: Document, chapterId: string): Paragraph[] {
   const out: Paragraph[] = [];
   const blocks = doc.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, blockquote, pre');
@@ -145,6 +169,12 @@ export async function ingestEpub(options: EpubIngestOptions): Promise<IngestResu
     for (let i = 0; i < sections.length; i += 1) {
       const section = sections[i];
       const id = section?.idref ?? `section-${i}`;
+      // Real CFI from foliate's section (fallback to a synthetic step if absent).
+      const sectionCfi = (section as { cfi?: unknown } | undefined)?.cfi;
+      const baseCfi = typeof sectionCfi === 'string' && sectionCfi.trim().length > 0
+        ? sectionCfi.trim()
+        : `/6/${(i + 1) * 2}`;
+
       let doc: Document | null = null;
       try {
         const sec = section as { createDocument?: () => Promise<Document>; loadDocument?: (s: unknown) => Promise<Document> };
@@ -169,8 +199,8 @@ export async function ingestEpub(options: EpubIngestOptions): Promise<IngestResu
       const safeDoc = parser.parseFromString(wrapped, 'application/xhtml+xml');
 
       const title = safeDoc.querySelector('title')?.textContent?.trim() ?? `Chapter ${i + 1}`;
-      const locator: SourceLocator = { kind: 'cfi', cfi: `epubcfi(/6/${(i + 1) * 2})` };
-      const paragraphs = extractParagraphs(safeDoc, locator.cfi);
+      const locator: SourceLocator = { kind: 'cfi', cfi: `epubcfi(${baseCfi})` };
+      const paragraphs = extractParagraphs(safeDoc, baseCfi);
       chapters.push({ id, title, paragraphs, locator });
       allParagraphs.push(...paragraphs);
     }
@@ -182,11 +212,15 @@ export async function ingestEpub(options: EpubIngestOptions): Promise<IngestResu
     return { ok: false, error: { kind: 'empty-document', reason: 'no paragraphs extracted' } };
   }
 
+  const epubMeta = (epub as { metadata?: unknown }).metadata;
+  const metaTitle = titleFromMetadata(epubMeta);
+  const metaAuthor = authorFromMetadata(epubMeta);
+
   const byteSize = options.bytes.byteLength;
   const book: DocumentBook = {
     id: `foliate:${md5Hex}`,
-    title: chapters[0]?.title ?? 'Untitled',
-    author: 'Unknown',
+    title: metaTitle ?? chapters[0]?.title ?? 'Untitled',
+    author: metaAuthor ?? 'Unknown',
     chapters: chapters.map((c) => ({ id: c.id, title: c.title, paragraphs: c.paragraphs, locator: c.locator })),
     paragraphs: allParagraphs,
     format: 'epub',
