@@ -377,7 +377,6 @@ function rebuild(initialChunkIndex: number = 0): void {
   pauseView?.setPlayer(player);
   pauseView?.setParagraphs(paragraphs);
   pauseView?.setChunks(chunks);
-  player.subscribe(render);
   render(player.getState());
 }
 

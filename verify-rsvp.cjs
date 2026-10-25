@@ -11,25 +11,19 @@ const { chromium } = require('playwright');
   await page.goto('http://localhost:5173/', { timeout: 30000 });
   await page.waitForTimeout(800);
 
-  const paused = await page.evaluate(() => {
-    const btn = document.querySelector('.play-toggle');
-    return btn ? btn.textContent?.trim() : null;
-  });
-  console.log('Initial button:', paused);
-  if (!paused?.includes('Play')) {
-    throw new Error(`Expected Play button initially, got ${paused}`);
+  const initiallyReading = await page.evaluate(() => document.body.classList.contains('is-reading'));
+  console.log('Initially reading:', initiallyReading);
+  if (initiallyReading) {
+    throw new Error('Expected not reading initially');
   }
 
   await page.keyboard.press('Space');
   await page.waitForTimeout(300);
 
-  const playing = await page.evaluate(() => {
-    const btn = document.querySelector('.play-toggle');
-    return btn ? btn.textContent?.trim() : null;
-  });
-  console.log('After Space:', playing);
-  if (!playing?.includes('Pause')) {
-    throw new Error(`Expected Pause button after playing, got ${playing}`);
+  const playing = await page.evaluate(() => document.body.classList.contains('is-reading'));
+  console.log('After Space reading:', playing);
+  if (!playing) {
+    throw new Error('Expected reading after Space');
   }
 
   const xs = [];
