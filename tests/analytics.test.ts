@@ -16,7 +16,8 @@ describe('Reading analytics', () => {
   };
 
   beforeEach(() => {
-    (globalThis as unknown as { localStorage: typeof mockLocalStorage }).localStorage = mockLocalStorage;
+    (globalThis as unknown as { localStorage: typeof mockLocalStorage }).localStorage =
+      mockLocalStorage;
     clearReadingStats();
   });
 

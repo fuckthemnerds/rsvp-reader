@@ -66,8 +66,13 @@ function wordsFor(count: number, totalChars: number): string[] {
 }
 
 /** Every highlight mode's columns for one chunk. */
-function columnsForAllModes(chunk: Chunk): { mode: HighlightMode; columns: ReturnType<typeof computeColumns> }[] {
-  return ALL_MODES.map((mode) => ({ mode, columns: computeColumns(resolvePivot(chunk, mode), chunk.text) }));
+function columnsForAllModes(
+  chunk: Chunk,
+): { mode: HighlightMode; columns: ReturnType<typeof computeColumns> }[] {
+  return ALL_MODES.map((mode) => ({
+    mode,
+    columns: computeColumns(resolvePivot(chunk, mode), chunk.text),
+  }));
 }
 
 describe('computeColumns', () => {
@@ -79,7 +84,9 @@ describe('computeColumns', () => {
   ])('centre is one code point and the columns rebuild the text ($label)', ({ chunk }) => {
     for (const { mode, columns } of columnsForAllModes(chunk)) {
       expect([...columns.center].length, `mode=${mode}`).toBe(1);
-      expect(`${columns.left}${columns.center}${columns.right}`, `mode=${mode}`).toBe(columns.whole);
+      expect(`${columns.left}${columns.center}${columns.right}`, `mode=${mode}`).toBe(
+        columns.whole,
+      );
       expect(columns.whole, `mode=${mode}`).toBe(chunk.text);
     }
   });
@@ -212,7 +219,9 @@ describe('astral-plane correctness', () => {
   it('never emits a lone surrogate half', () => {
     const chunk = makeChunk(['x😀y🎉z']);
     for (const { mode, columns } of columnsForAllModes(chunk)) {
-      expect(/[\uD800-\uDFFF]/u.test(columns.center), `mode=${mode} → ${columns.center}`).toBe(false);
+      expect(/[\uD800-\uDFFF]/u.test(columns.center), `mode=${mode} → ${columns.center}`).toBe(
+        false,
+      );
       expect([...columns.center].length, `mode=${mode}`).toBe(1);
     }
   });
@@ -250,7 +259,9 @@ describe('viewportStylesheet', () => {
   });
 
   it('prefixes every selector with .rsvp- so it cannot leak into the host page', () => {
-    const selectors = [...css.matchAll(/(?:^|\})\s*([^{}@]+)\{/gu)].map((match) => match[1]?.trim() ?? '');
+    const selectors = [...css.matchAll(/(?:^|\})\s*([^{}@]+)\{/gu)].map(
+      (match) => match[1]?.trim() ?? '',
+    );
 
     expect(selectors.length).toBeGreaterThan(4);
     for (const selector of selectors) {

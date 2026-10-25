@@ -9,7 +9,10 @@ import type { SyncState, SyncResult, SyncTransportImpl } from './types';
 /** Dynamically load Tauri invoke. Returns null if not running in Tauri (web/tests). */
 async function getInvoke(): Promise<typeof import('@tauri-apps/api/core').invoke | null> {
   try {
-    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window || '__TAURI_IPC__' in window)) {
+    if (
+      typeof window === 'undefined' ||
+      !('__TAURI_INTERNALS__' in window || '__TAURI_IPC__' in window)
+    ) {
       return null;
     }
     const mod = await import('@tauri-apps/api/core');
@@ -49,7 +52,8 @@ export class LocalSyncTransport implements SyncTransportImpl {
     if (!invoke) {
       // Web fallback: try localStorage
       try {
-        if (typeof localStorage === 'undefined') return { ok: false, error: { kind: 'not-found', bookId } };
+        if (typeof localStorage === 'undefined')
+          return { ok: false, error: { kind: 'not-found', bookId } };
         const key = `rsvp-sync-${this.filePath(bookId)}`;
         const content = localStorage.getItem(key);
         if (!content) return { ok: false, error: { kind: 'not-found', bookId } };

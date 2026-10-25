@@ -20,10 +20,7 @@ import { md5 } from '../utils/md5';
  * @param url - Current URL
  * @returns Raw clip ready for Readability
  */
-export function clipFromWebView(
-  webviewDocument: Document,
-  url: string,
-): RawClip {
+export function clipFromWebView(webviewDocument: Document, url: string): RawClip {
   return {
     html: webviewDocument.body?.innerHTML ?? '',
     url,
@@ -44,7 +41,10 @@ export async function processWebClip(clip: RawClip): Promise<WebClipResult> {
     const paragraphs = splitIntoParagraphs(readability.content);
 
     if (paragraphs.length === 0) {
-      return { ok: false, error: { kind: 'no-content', reason: 'Readability produced no paragraphs' } };
+      return {
+        ok: false,
+        error: { kind: 'no-content', reason: 'Readability produced no paragraphs' },
+      };
     }
 
     // Convert to WebClipParagraph with SourceLocator (character offset)
@@ -99,26 +99,31 @@ export function createWebViewClipper(): WebViewClipperHandle {
   container.style.cssText = 'width:100%;height:100%;display:flex;flex-direction:column;';
 
   const toolbar = document.createElement('div');
-  toolbar.style.cssText = 'padding:8px;background:#1e1e2e;border-bottom:1px solid #333;display:flex;gap:8px;align-items:center;';
+  toolbar.style.cssText =
+    'padding:8px;background:#1e1e2e;border-bottom:1px solid #333;display:flex;gap:8px;align-items:center;';
 
   const urlInput = document.createElement('input');
   urlInput.type = 'url';
   urlInput.placeholder = 'Enter URL and press Enter...';
-  urlInput.style.cssText = 'flex:1;padding:8px 12px;border:1px solid #444;border-radius:4px;background:#282828;color:#ebdbb2;font-size:14px;';
+  urlInput.style.cssText =
+    'flex:1;padding:8px 12px;border:1px solid #444;border-radius:4px;background:#282828;color:#ebdbb2;font-size:14px;';
 
   const loadBtn = document.createElement('button');
   loadBtn.textContent = 'Load';
-  loadBtn.style.cssText = 'padding:8px 16px;background:#7aa2f7;color:#1e1e2e;border:none;border-radius:4px;cursor:pointer;font-weight:600;';
+  loadBtn.style.cssText =
+    'padding:8px 16px;background:#7aa2f7;color:#1e1e2e;border:none;border-radius:4px;cursor:pointer;font-weight:600;';
 
   const clipBtn = document.createElement('button');
   clipBtn.textContent = 'Feed Displayed Page to RSVP';
-  clipBtn.style.cssText = 'padding:8px 16px;background:#268bd2;color:#fdf6e3;border:none;border-radius:4px;cursor:pointer;font-weight:600;margin-left:auto;';
+  clipBtn.style.cssText =
+    'padding:8px 16px;background:#268bd2;color:#fdf6e3;border:none;border-radius:4px;cursor:pointer;font-weight:600;margin-left:auto;';
 
   toolbar.append(urlInput, loadBtn, clipBtn);
 
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'flex:1;border:none;background:white;';
-  iframe.sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
+  iframe.sandbox =
+    'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
 
   container.append(toolbar, iframe);
 
@@ -148,7 +153,9 @@ export function createWebViewClipper(): WebViewClipperHandle {
 
   return {
     element: container,
-    onClip: (cb) => { clipCallback = cb; },
+    onClip: (cb) => {
+      clipCallback = cb;
+    },
     loadUrl,
     destroy: () => container.remove(),
   };

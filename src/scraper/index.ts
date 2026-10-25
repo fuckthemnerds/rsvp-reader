@@ -10,9 +10,22 @@
  * All routes produce a RawClip → runReadability → WebClipBook.
  */
 
-import { clipFromWebView, processWebClip, createWebViewClipper, type WebViewClipperHandle } from './webview-clipper';
+import {
+  clipFromWebView,
+  processWebClip,
+  createWebViewClipper,
+  type WebViewClipperHandle,
+} from './webview-clipper';
 import { runReadability, splitIntoParagraphs } from './readability';
-import type { RawClip, ReadabilityResult, WebClipParagraph, WebClipChapter, WebClipBook, WebClipError, WebClipResult } from './types';
+import type {
+  RawClip,
+  ReadabilityResult,
+  WebClipParagraph,
+  WebClipChapter,
+  WebClipBook,
+  WebClipError,
+  WebClipResult,
+} from './types';
 import { getBrowserExtensionFiles } from './browser-extension';
 
 // Re-export types
@@ -43,9 +56,11 @@ export async function ingestWebClip(clip: RawClip): Promise<WebClipResult> {
  * Process a clip from the Android Share Intent (route 3).
  * The Android side sends plain text or a URL via Tauri invoke.
  */
-export async function ingestAndroidShare(
-  input: { text?: string; url?: string; title?: string },
-): Promise<WebClipResult> {
+export async function ingestAndroidShare(input: {
+  text?: string;
+  url?: string;
+  title?: string;
+}): Promise<WebClipResult> {
   if (input.text && input.text.trim().length > 0) {
     // Direct text share — wrap as minimal HTML
     const clip: RawClip = {
@@ -59,7 +74,10 @@ export async function ingestAndroidShare(
   if (input.url) {
     // URL share — fetch via Rust HTTP (route 4)
     // This will be handled by the Rust invoke handler
-    return { ok: false, error: { kind: 'empty-clip', reason: 'URL share requires Rust HTTP fetch' } };
+    return {
+      ok: false,
+      error: { kind: 'empty-clip', reason: 'URL share requires Rust HTTP fetch' },
+    };
   }
   return { ok: false, error: { kind: 'empty-clip', reason: 'No text or URL in share intent' } };
 }
@@ -92,7 +110,10 @@ export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
       html = await response.text();
     }
   } catch (err) {
-    return { ok: false, error: { kind: 'readability-failed', reason: `Failed to fetch URL: ${String(err)}` } };
+    return {
+      ok: false,
+      error: { kind: 'readability-failed', reason: `Failed to fetch URL: ${String(err)}` },
+    };
   }
   return ingestRustHttp(html, url);
 }

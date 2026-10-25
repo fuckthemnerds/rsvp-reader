@@ -15,7 +15,9 @@ function sanitizeHtml(html: string): string {
     FORBID_ATTR: ['onload', 'onerror', 'onclick', 'onmouseover', 'style'],
   };
   if (typeof DOMPurify === 'function' && typeof window !== 'undefined') {
-    const p = (DOMPurify as unknown as (w: Window) => { sanitize: (s: string, cfg: unknown) => string })(window);
+    const p = (
+      DOMPurify as unknown as (w: Window) => { sanitize: (s: string, cfg: unknown) => string }
+    )(window);
     return String(p.sanitize(html, purifyConfig));
   }
   return String(DOMPurify.sanitize(html, purifyConfig));
@@ -35,7 +37,9 @@ function parseHtmlDoc(html: string, url?: string): Document {
   // Node fallback without DOMParser
   const req = typeof require !== 'undefined' ? require : undefined;
   if (req) {
-    const { JSDOM } = req('jsdom') as { JSDOM: new (h: string, opts?: { url?: string }) => { window: { document: Document } } };
+    const { JSDOM } = req('jsdom') as {
+      JSDOM: new (h: string, opts?: { url?: string }) => { window: { document: Document } };
+    };
     return new JSDOM(html, url ? { url } : undefined).window.document;
   }
   throw new Error('DOMParser is not available');
@@ -48,10 +52,7 @@ function parseHtmlDoc(html: string, url?: string): Document {
  * @param url - Source URL (used for base URI resolution)
  * @returns Parsed article metadata and content
  */
-export async function runReadability(
-  html: string,
-  url: string,
-): Promise<ReadabilityResult> {
+export async function runReadability(html: string, url: string): Promise<ReadabilityResult> {
   const cleanHtml = sanitizeHtml(html);
 
   const cleanDoc = parseHtmlDoc(cleanHtml, url);
@@ -66,9 +67,8 @@ export async function runReadability(
     throw new Error('Readability produced no usable content');
   }
 
-  const title = (article.title && article.title.trim() !== '')
-    ? article.title.trim()
-    : (fallbackH1 || 'Untitled');
+  const title =
+    article.title && article.title.trim() !== '' ? article.title.trim() : fallbackH1 || 'Untitled';
 
   return {
     title,
@@ -97,11 +97,7 @@ export function splitIntoParagraphs(
   let charOffset = 0;
 
   const showTextFilter = typeof NodeFilter !== 'undefined' ? NodeFilter.SHOW_TEXT : 4;
-  const walker = document.createTreeWalker(
-    document.body,
-    showTextFilter,
-    null,
-  );
+  const walker = document.createTreeWalker(document.body, showTextFilter, null);
 
   let currentText = '';
   let currentOffset = charOffset;

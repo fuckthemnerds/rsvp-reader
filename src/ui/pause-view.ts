@@ -39,7 +39,9 @@ function seekPlayer(player: Player, index: number): void {
   player.seek(index);
 }
 
-function normalizeParagraphs(value: readonly { readonly text: string; readonly locator: unknown }[]): { text: string; locator: unknown }[] {
+function normalizeParagraphs(
+  value: readonly { readonly text: string; readonly locator: unknown }[],
+): { text: string; locator: unknown }[] {
   return value.map((paragraph) => ({ text: paragraph.text, locator: paragraph.locator }));
 }
 
@@ -97,7 +99,11 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   element.append(panel);
 
   function chunksForParagraph(paragraph: { text: string; locator: unknown }): Chunk[] {
-    return chunks.filter((chunk) => chunk.tokens.some((token: Chunk['tokens'][number]) => sameLocator(token.locator, paragraph.locator)));
+    return chunks.filter((chunk) =>
+      chunk.tokens.some((token: Chunk['tokens'][number]) =>
+        sameLocator(token.locator, paragraph.locator),
+      ),
+    );
   }
 
   function render(state: PlayerState): void {
@@ -177,7 +183,9 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
 
   subscribe(currentPlayer);
 
-  const setParagraphsImpl = (value: readonly { readonly text: string; readonly locator: unknown }[]) => {
+  const setParagraphsImpl = (
+    value: readonly { readonly text: string; readonly locator: unknown }[],
+  ) => {
     paragraphs = normalizeParagraphs(value);
     if (open) render(currentPlayer.getState());
   };

@@ -140,7 +140,10 @@ function bionicRange(word: WordSpan): readonly [number, number] | undefined {
 }
 
 /** Bionic ranges for every word, or for every word after the first. */
-function bionicRanges(words: readonly WordSpan[], skipFirst: boolean): readonly (readonly [number, number])[] {
+function bionicRanges(
+  words: readonly WordSpan[],
+  skipFirst: boolean,
+): readonly (readonly [number, number])[] {
   const ranges: (readonly [number, number])[] = [];
   const startAt = skipFirst ? 1 : 0;
   for (let i = startAt; i < words.length; i += 1) {
@@ -215,7 +218,9 @@ export function resolvePivot(chunk: Chunk, mode: HighlightMode): PivotGeometry {
   const words = wordSpans(chars);
 
   const pivotIndex =
-    mode === 'phrase-center' ? phraseCenterPivotIndex(chars, chunk.charLength) : anchoredPivotIndex(words);
+    mode === 'phrase-center'
+      ? phraseCenterPivotIndex(chars, chunk.charLength)
+      : anchoredPivotIndex(words);
 
   const pivotChar = chars[pivotIndex] ?? '';
   const ranges =

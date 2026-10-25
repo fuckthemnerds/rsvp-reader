@@ -51,7 +51,10 @@ function makeToken(overrides: TokenOverrides = {}): Token {
 }
 
 /** Build a `Chunk` literal from its tokens, deriving the derived fields. */
-function makeChunk(tokens: readonly Token[], overrides: { readonly truncated?: boolean } = {}): Chunk {
+function makeChunk(
+  tokens: readonly Token[],
+  overrides: { readonly truncated?: boolean } = {},
+): Chunk {
   const text = tokens.map((t) => t.text).join(' ');
   return {
     tokens,
@@ -132,9 +135,12 @@ describe('baseDurationMs', () => {
     },
   );
 
-  it.each([-1, -10, Number.NaN, Number.POSITIVE_INFINITY])('throws RangeError for wordCount %p', (n) => {
-    expect(() => baseDurationMs(300, n)).toThrow(RangeError);
-  });
+  it.each([-1, -10, Number.NaN, Number.POSITIVE_INFINITY])(
+    'throws RangeError for wordCount %p',
+    (n) => {
+      expect(() => baseDurationMs(300, n)).toThrow(RangeError);
+    },
+  );
 });
 
 describe('rampFactor', () => {
@@ -333,7 +339,13 @@ describe('frameDurationMs — additive stacking', () => {
   it('stacks the long-word penalty with every pause at once', () => {
     const chunk = makeChunk([
       makeToken({ text: 'antidisestablish', charLength: 8, index: 0 }),
-      makeToken({ text: 'arianism', charLength: 8, index: 1, punctuation: 'sentence', paragraphEnd: true }),
+      makeToken({
+        text: 'arianism',
+        charLength: 8,
+        index: 1,
+        punctuation: 'sentence',
+        paragraphEnd: true,
+      }),
     ]);
     // 1 + 0.08*2 + 1.10 + 1.50 = 3.76, applied to a 2 ms base
     expect(frameDurationMs(chunk, 60_000, 10)).toBe(2 * 3.76);
@@ -394,7 +406,13 @@ describe('frameDurationMs — custom parameters', () => {
   it('collapses to T_base when every weight and the ramp are neutral', () => {
     const chunk = makeChunk([
       makeToken({ text: 'antidisestablish', charLength: 8, index: 0 }),
-      makeToken({ text: 'stop', charLength: 4, index: 1, punctuation: 'sentence', paragraphEnd: true }),
+      makeToken({
+        text: 'stop',
+        charLength: 4,
+        index: 1,
+        punctuation: 'sentence',
+        paragraphEnd: true,
+      }),
     ]);
     for (const frame of [1, 5, 10, 42]) {
       expect(frameDurationMs(chunk, 300, frame, NEUTRAL_PARAMS)).toBe(baseDurationMs(300, 2));
@@ -438,9 +456,12 @@ describe('frameDurationMs — invalid input', () => {
     expect(() => frameDurationMs(empty, 300, 1)).toThrow(RangeError);
   });
 
-  it.each([0, -300, Number.NaN, Number.POSITIVE_INFINITY])('throws RangeError for wpm %p', (wpm) => {
-    expect(() => frameDurationMs(plainChunk(), wpm, 1)).toThrow(RangeError);
-  });
+  it.each([0, -300, Number.NaN, Number.POSITIVE_INFINITY])(
+    'throws RangeError for wpm %p',
+    (wpm) => {
+      expect(() => frameDurationMs(plainChunk(), wpm, 1)).toThrow(RangeError);
+    },
+  );
 
   it('throws RangeError for a fractional or non-finite ramp frame', () => {
     expect(() => frameDurationMs(plainChunk(), 300, 1.5)).toThrow(RangeError);

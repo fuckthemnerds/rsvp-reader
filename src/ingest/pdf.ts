@@ -112,10 +112,7 @@ export function isScannedPage(selectableCharCount: number, hasRasterImage: boole
   return hasRasterImage && selectableCharCount < 15;
 }
 
-export async function ingestPdfSelectable(
-  data: Uint8Array,
-  md5Hex: string,
-): Promise<IngestResult> {
+export async function ingestPdfSelectable(data: Uint8Array, md5Hex: string): Promise<IngestResult> {
   let doc: pdfjsLib.PDFDocumentProxy;
   try {
     const loadingTask = pdfjsLib.getDocument({ data });
@@ -143,15 +140,16 @@ export async function ingestPdfSelectable(
       const viewport = page.getViewport({ scale: 1 });
       const content = await page.getTextContent();
       const items: PdfTextItem[] = content.items
-        .filter((it): it is import("pdfjs-dist/types/src/display/api").TextItem =>
-          'str' in it && typeof (it as { str?: unknown }).str === 'string',
+        .filter(
+          (it): it is import('pdfjs-dist/types/src/display/api').TextItem =>
+            'str' in it && typeof (it as { str?: unknown }).str === 'string',
         )
         .map((it) => ({
           text: it.str,
           x: it.transform[4] ?? 0,
           y: viewport.height - (it.transform[5] ?? 0),
           width: it.width ?? 0,
-          height: it.height ?? (it.transform[0] ?? 12),
+          height: it.height ?? it.transform[0] ?? 12,
           fontSize: Math.abs(it.transform[0] ?? 12),
         }));
 
@@ -239,7 +237,10 @@ function medianFontSize(items: readonly PdfTextItem[]): number {
   return sizes[Math.floor(sizes.length / 2)] ?? 12;
 }
 
-interface Line { text: string; y: number; }
+interface Line {
+  text: string;
+  y: number;
+}
 
 export function groupLines(items: readonly PdfTextItem[], lineHeight: number): Line[] {
   const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);

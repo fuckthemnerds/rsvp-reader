@@ -12,9 +12,19 @@ export interface TypographyStudio {
   setReticleOffset(px: number): void;
   setContextLines(n: number): void;
   setContextLineCount(n: number): void;
-  setContextChunks(previous?: Chunk | readonly Chunk[] | null, next?: Chunk | readonly Chunk[] | null): void;
-  setContext(previous?: Chunk | readonly Chunk[] | null, next?: Chunk | readonly Chunk[] | null): void;
-  setContextData(data?: { previous?: Chunk | readonly Chunk[] | null; next?: Chunk | readonly Chunk[] | null; count?: number }): void;
+  setContextChunks(
+    previous?: Chunk | readonly Chunk[] | null,
+    next?: Chunk | readonly Chunk[] | null,
+  ): void;
+  setContext(
+    previous?: Chunk | readonly Chunk[] | null,
+    next?: Chunk | readonly Chunk[] | null,
+  ): void;
+  setContextData(data?: {
+    previous?: Chunk | readonly Chunk[] | null;
+    next?: Chunk | readonly Chunk[] | null;
+    count?: number;
+  }): void;
   setIrlenOverlay(name: string): void;
   setOverlay(name: string): void;
   setIrlen(name: string): void;
@@ -31,8 +41,10 @@ export interface TypographyStudio {
 }
 
 const FONT_STACKS: Readonly<Record<string, string>> = {
-  'iA Writer Quattro': '"iA Writer Quattro", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  'IBM Plex Sans': '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  'iA Writer Quattro':
+    '"iA Writer Quattro", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  'IBM Plex Sans':
+    '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   'IBM Plex Mono': '"IBM Plex Mono", "Menlo", "DejaVu Sans Mono", monospace',
   Merriweather: '"Merriweather", Georgia, "Times New Roman", serif',
   C059: '"C059", "Century Schoolbook", Georgia, serif',
@@ -42,7 +54,9 @@ const FONT_STACKS: Readonly<Record<string, string>> = {
   OpenDyslexic: '"OpenDyslexic", "Comic Sans MS", cursive',
 };
 
-const PRESETS: Readonly<Record<string, { readonly bg: string; readonly fg: string; readonly accent: string }>> = {
+const PRESETS: Readonly<
+  Record<string, { readonly bg: string; readonly fg: string; readonly accent: string }>
+> = {
   'Carbon (g100)': { bg: '#161616', fg: '#f4f4f4', accent: '#0f62fe' },
   'Carbon (g10)': { bg: '#f4f4f4', fg: '#161616', accent: '#0f62fe' },
   'Pure Dark OLED': { bg: '#000000', fg: '#e6e6e6', accent: '#7aa2f7' },
@@ -219,7 +233,9 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   letterSpacingInput.max = '0.5';
   letterSpacingInput.step = '0.01';
   letterSpacingInput.value = '0';
-  letterSpacingInput.addEventListener('input', () => setLetterSpacing(Number(letterSpacingInput.value)));
+  letterSpacingInput.addEventListener('input', () =>
+    setLetterSpacing(Number(letterSpacingInput.value)),
+  );
   spacingGroup.append(letterSpacingLabel, letterSpacingInput);
 
   sizeRow.append(fontSizeGroup, spacingGroup);
@@ -360,7 +376,10 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
     renderContext();
   }
 
-  function setContextChunks(previous?: Chunk | readonly Chunk[] | null, next?: Chunk | readonly Chunk[] | null): void {
+  function setContextChunks(
+    previous?: Chunk | readonly Chunk[] | null,
+    next?: Chunk | readonly Chunk[] | null,
+  ): void {
     contextAboveChunks = normalizeChunks(previous ?? undefined);
     contextBelowChunks = normalizeChunks(next ?? undefined);
     renderContext();
@@ -368,7 +387,10 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
 
   function setIrlenOverlay(name: string): void {
     const normalized = name.trim().toLowerCase();
-    const key = normalized === 'peach' || normalized === 'mint' || normalized === 'parchment' ? normalized : 'none';
+    const key =
+      normalized === 'peach' || normalized === 'mint' || normalized === 'parchment'
+        ? normalized
+        : 'none';
     irlen = key;
     irlenSelect.value = key === 'none' ? 'none' : key;
     root.classList.remove('rsvp-irlen-peach', 'rsvp-irlen-mint', 'rsvp-irlen-parchment');
@@ -434,7 +456,11 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
     setContextLineCount: setContextLines,
     setContextChunks,
     setContext: setContextChunks,
-    setContextData: (data?: { previous?: Chunk | readonly Chunk[] | null; next?: Chunk | readonly Chunk[] | null; count?: number }) => {
+    setContextData: (data?: {
+      previous?: Chunk | readonly Chunk[] | null;
+      next?: Chunk | readonly Chunk[] | null;
+      count?: number;
+    }) => {
       if (data?.count !== undefined) setContextLines(data.count);
       setContextChunks(data?.previous, data?.next);
     },

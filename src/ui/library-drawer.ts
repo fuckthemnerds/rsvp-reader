@@ -10,7 +10,15 @@
  * - Export / import library backups
  */
 
-import { deleteBook, exportBackup, importBackup, listBooks, type BookSummary, type StoredBookRecord, getBook } from '../storage/db';
+import {
+  deleteBook,
+  exportBackup,
+  importBackup,
+  listBooks,
+  type BookSummary,
+  type StoredBookRecord,
+  getBook,
+} from '../storage/db';
 import { iconClose, iconTrash, iconUpload, iconLink } from './icons';
 
 export interface LibraryDrawerHandle {

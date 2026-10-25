@@ -11,7 +11,14 @@ vi.mock('pdfjs-dist', () => {
         getPage: async () => ({
           getViewport: () => ({ width: 500, height: 800 }),
           getTextContent: async () => ({
-            items: [{ str: 'Hello world paragraph text here.', transform: [12, 0, 0, 12, 10, 700 ], width: 100, height: 12 }],
+            items: [
+              {
+                str: 'Hello world paragraph text here.',
+                transform: [12, 0, 0, 12, 10, 700],
+                width: 100,
+                height: 12,
+              },
+            ],
           }),
           getOperatorList: async () => ({ fnArray: [] }),
         }),

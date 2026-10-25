@@ -140,7 +140,13 @@ export function computeColumns(geometry: PivotGeometry, whole: string): Viewport
   const chars = [...whole];
 
   if (chars.length === 0) {
-    return { left: '', center: geometry.pivotChar, right: '', bionic: geometry.bionicRanges, whole };
+    return {
+      left: '',
+      center: geometry.pivotChar,
+      right: '',
+      bionic: geometry.bionicRanges,
+      whole,
+    };
   }
 
   const pivotIndex = Math.min(Math.max(geometry.pivotIndex, 0), chars.length - 1);
@@ -302,9 +308,16 @@ export function createViewport(doc: Document, options: ViewportOptions = {}): Vi
       for (let i = from; i < to; i += 1) bionicFlags[i] = true;
     }
 
-    const pivotIndex = chars.length === 0 ? 0 : Math.min(Math.max(geometry.pivotIndex, 0), chars.length - 1);
+    const pivotIndex =
+      chars.length === 0 ? 0 : Math.min(Math.max(geometry.pivotIndex, 0), chars.length - 1);
 
-    paint(preCell, prePool, chars.slice(0, pivotIndex), bionicFlags.slice(0, pivotIndex), INITIAL_SPAN_POOL);
+    paint(
+      preCell,
+      prePool,
+      chars.slice(0, pivotIndex),
+      bionicFlags.slice(0, pivotIndex),
+      INITIAL_SPAN_POOL,
+    );
     paint(
       pivotCell,
       pivotPool,
@@ -312,7 +325,13 @@ export function createViewport(doc: Document, options: ViewportOptions = {}): Vi
       bionicFlags.slice(pivotIndex, pivotIndex + 1),
       PIVOT_SPAN_POOL,
     );
-    paint(postCell, postPool, chars.slice(pivotIndex + 1), bionicFlags.slice(pivotIndex + 1), INITIAL_SPAN_POOL);
+    paint(
+      postCell,
+      postPool,
+      chars.slice(pivotIndex + 1),
+      bionicFlags.slice(pivotIndex + 1),
+      INITIAL_SPAN_POOL,
+    );
   };
 
   const destroy = (): void => {

@@ -27,10 +27,19 @@ describe('Google Drive transport', () => {
   it('read handles empty body as not-found', async () => {
     const fetchMock = vi.fn(async (url: string, init?: { method?: string }) => {
       if (url.includes('/files?')) {
-        return { ok: true, status: 200, json: async () => ({ files: [{ id: 'f1', name: 'x.json' }] }) } as unknown as Response;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ files: [{ id: 'f1', name: 'x.json' }] }),
+        } as unknown as Response;
       }
       if (url.includes('alt=media')) {
-        return { ok: true, status: 200, json: async () => ({}), text: async () => '' } as unknown as Response;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({}),
+          text: async () => '',
+        } as unknown as Response;
       }
       return { ok: true, status: 200, json: async () => ({}) } as unknown as Response;
     });

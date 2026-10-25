@@ -59,13 +59,7 @@ export interface Chunk {
   readonly truncated: boolean;
 }
 
-export const HIGHLIGHT_MODES = [
-  'orp',
-  'phrase-center',
-  'bionic',
-  'hybrid',
-  'uniform',
-] as const;
+export const HIGHLIGHT_MODES = ['orp', 'phrase-center', 'bionic', 'hybrid', 'uniform'] as const;
 
 export type HighlightMode = (typeof HIGHLIGHT_MODES)[number];
 

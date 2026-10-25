@@ -9,13 +9,13 @@ import type { SourceLocator } from '../engine/types';
 
 /** Book sync state — must stay under 15 KB. */
 export interface SyncState {
-  readonly bookId: string;           // `foliate:<md5>`
-  readonly tokenIndex: number;       // current chunk/paragraph index
-  readonly locator: SourceLocator;   // EPUB CFI or PDF page/char offset
-  readonly wpm: number;              // per-book custom WPM
+  readonly bookId: string; // `foliate:<md5>`
+  readonly tokenIndex: number; // current chunk/paragraph index
+  readonly locator: SourceLocator; // EPUB CFI or PDF page/char offset
+  readonly wpm: number; // per-book custom WPM
   readonly bookmarks: readonly Bookmark[];
-  readonly lastModified: number;     // epoch ms
-  readonly version: number;          // schema version
+  readonly lastModified: number; // epoch ms
+  readonly version: number; // schema version
 }
 
 /** A user bookmark within a book. */
@@ -29,9 +29,14 @@ export interface Bookmark {
 
 /** Transport configuration. */
 export type SyncTransport =
-  | { readonly kind: 'local'; readonly path: string }           // synced folder
-  | { readonly kind: 'webdav'; readonly url: string; readonly username: string; readonly password: string }
-  | { readonly kind: 'gdrive'; readonly accessToken: string };  // Google Drive app folder
+  | { readonly kind: 'local'; readonly path: string } // synced folder
+  | {
+      readonly kind: 'webdav';
+      readonly url: string;
+      readonly username: string;
+      readonly password: string;
+    }
+  | { readonly kind: 'gdrive'; readonly accessToken: string }; // Google Drive app folder
 
 /** Sync transport interface (implemented by all transports). */
 export interface SyncTransportImpl {

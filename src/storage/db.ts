@@ -232,22 +232,30 @@ export async function exportBackup(): Promise<string> {
 function isValidBook(b: unknown): b is StoredBookRecord {
   if (!b || typeof b !== 'object') return false;
   const o = b as Record<string, unknown>;
-  return typeof o.id === 'string' && o.id.length > 0
-    && typeof o.title === 'string'
-    && Array.isArray(o.paragraphs)
-    && typeof o.format === 'string';
+  return (
+    typeof o.id === 'string' &&
+    o.id.length > 0 &&
+    typeof o.title === 'string' &&
+    Array.isArray(o.paragraphs) &&
+    typeof o.format === 'string'
+  );
 }
 
 function isValidProgress(p: unknown): p is ReadingProgressRecord {
   if (!p || typeof p !== 'object') return false;
   const o = p as Record<string, unknown>;
-  return typeof o.bookId === 'string' && o.bookId.length > 0
-    && typeof o.chunkIndex === 'number'
-    && typeof o.wpm === 'number';
+  return (
+    typeof o.bookId === 'string' &&
+    o.bookId.length > 0 &&
+    typeof o.chunkIndex === 'number' &&
+    typeof o.wpm === 'number'
+  );
 }
 
 /** Import a JSON backup into the library. */
-export async function importBackup(jsonString: string): Promise<{ importedBooks: number; importedProgress: number }> {
+export async function importBackup(
+  jsonString: string,
+): Promise<{ importedBooks: number; importedProgress: number }> {
   let parsed: { books?: unknown; progress?: unknown };
   try {
     parsed = JSON.parse(jsonString) as { books?: unknown; progress?: unknown };
@@ -255,8 +263,12 @@ export async function importBackup(jsonString: string): Promise<{ importedBooks:
     throw new Error('Invalid backup: malformed JSON');
   }
 
-  const books = Array.isArray(parsed.books) ? parsed.books : (parsed.books === undefined ? [] : null);
-  const progress = Array.isArray(parsed.progress) ? parsed.progress : (parsed.progress === undefined ? [] : null);
+  const books = Array.isArray(parsed.books) ? parsed.books : parsed.books === undefined ? [] : null;
+  const progress = Array.isArray(parsed.progress)
+    ? parsed.progress
+    : parsed.progress === undefined
+      ? []
+      : null;
   if (books === null || progress === null) {
     throw new Error('Invalid backup: books/progress must be arrays');
   }

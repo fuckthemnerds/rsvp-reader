@@ -266,10 +266,7 @@ describe('WPM controls against real chunks', () => {
         for (const frame of RAMP_FRAMES) {
           const slowest = frameDurationMs(chunk, WPM_MIN, frame);
           const fastest = frameDurationMs(chunk, WPM_MAX, frame);
-          expect(
-            slowest,
-            `C=${size} frame=${frame} "${chunk.text}"`,
-          ).toBeGreaterThan(fastest);
+          expect(slowest, `C=${size} frame=${frame} "${chunk.text}"`).toBeGreaterThan(fastest);
         }
       }
     }

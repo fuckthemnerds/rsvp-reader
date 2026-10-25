@@ -56,7 +56,11 @@ export class SyncEngine {
         this.transport = createLocalTransport(transportConfig.path);
         break;
       case 'webdav':
-        this.transport = createWebDavTransport(transportConfig.url, transportConfig.username, transportConfig.password);
+        this.transport = createWebDavTransport(
+          transportConfig.url,
+          transportConfig.username,
+          transportConfig.password,
+        );
         break;
       case 'gdrive':
         this.transport = createGoogleDriveTransport(transportConfig.accessToken);
@@ -188,11 +192,7 @@ export class SyncEngine {
   }
 
   /** Create initial sync state for a new book. */
-  createInitialState(
-    bookId: string,
-    locator: SyncState['locator'],
-    wpm: number = 300,
-  ): SyncState {
+  createInitialState(bookId: string, locator: SyncState['locator'], wpm: number = 300): SyncState {
     return {
       bookId,
       tokenIndex: 0,

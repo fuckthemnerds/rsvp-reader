@@ -54,7 +54,10 @@ export function recordReadingSession(
   wpm: number,
 ): ReadingSession {
   const session: ReadingSession = {
-    id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `session-${Date.now()}`,
+    id:
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `session-${Date.now()}`,
     bookId,
     startedAt: Date.now() - Math.round(durationSeconds * 1000),
     durationSeconds: Math.max(1, Math.round(durationSeconds)),

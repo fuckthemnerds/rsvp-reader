@@ -105,7 +105,9 @@ function titleFromMetadata(meta: unknown): string | undefined {
   const t = (meta as { title?: unknown } | undefined)?.title;
   if (typeof t === 'string' && t.trim().length > 0) return t.trim();
   if (t && typeof t === 'object') {
-    const vals = Object.values(t as Record<string, unknown>).filter((v) => typeof v === 'string' && (v as string).trim().length > 0);
+    const vals = Object.values(t as Record<string, unknown>).filter(
+      (v) => typeof v === 'string' && (v as string).trim().length > 0,
+    );
     if (vals.length > 0) return String(vals[0]).trim();
   }
   return undefined;
@@ -118,7 +120,9 @@ function authorFromMetadata(meta: unknown): string | undefined {
     const name = (a as { name?: unknown } | undefined)?.name ?? a;
     if (typeof name === 'string' && name.trim().length > 0) return name.trim();
     if (name && typeof name === 'object') {
-      const vals = Object.values(name as Record<string, unknown>).filter((v) => typeof v === 'string' && (v as string).trim().length > 0);
+      const vals = Object.values(name as Record<string, unknown>).filter(
+        (v) => typeof v === 'string' && (v as string).trim().length > 0,
+      );
       if (vals.length > 0) return String(vals[0]).trim();
     }
   }
@@ -161,7 +165,8 @@ export async function ingestEpub(options: EpubIngestOptions): Promise<IngestResu
     return { ok: false, error: { kind: 'parse-failed', reason: String(err) } };
   }
 
-  const chapters: { id: string; title: string; paragraphs: Paragraph[]; locator: SourceLocator }[] = [];
+  const chapters: { id: string; title: string; paragraphs: Paragraph[]; locator: SourceLocator }[] =
+    [];
   const allParagraphs: Paragraph[] = [];
 
   try {
@@ -171,16 +176,20 @@ export async function ingestEpub(options: EpubIngestOptions): Promise<IngestResu
       const id = section?.idref ?? `section-${i}`;
       // Real CFI from foliate's section (fallback to a synthetic step if absent).
       const sectionCfi = (section as { cfi?: unknown } | undefined)?.cfi;
-      const baseCfi = typeof sectionCfi === 'string' && sectionCfi.trim().length > 0
-        ? sectionCfi.trim()
-        : `/6/${(i + 1) * 2}`;
+      const baseCfi =
+        typeof sectionCfi === 'string' && sectionCfi.trim().length > 0
+          ? sectionCfi.trim()
+          : `/6/${(i + 1) * 2}`;
 
       let doc: Document | null = null;
       try {
-        const sec = section as { createDocument?: () => Promise<Document>; loadDocument?: (s: unknown) => Promise<Document> };
-        if (typeof sec.createDocument === "function") {
+        const sec = section as {
+          createDocument?: () => Promise<Document>;
+          loadDocument?: (s: unknown) => Promise<Document>;
+        };
+        if (typeof sec.createDocument === 'function') {
           doc = await sec.createDocument();
-        } else if (typeof sec.loadDocument === "function") {
+        } else if (typeof sec.loadDocument === 'function') {
           doc = await sec.loadDocument(section);
         } else {
           continue;
@@ -195,7 +204,9 @@ export async function ingestEpub(options: EpubIngestOptions): Promise<IngestResu
       const raw = serializer.serializeToString(doc);
       const clean = sanitizeHtml(raw);
       const parser = new DOMParser();
-      const wrapped = clean.includes('<html') ? clean : '<html xmlns="http://www.w3.org/1999/xhtml"><body>' + clean + '</body></html>';
+      const wrapped = clean.includes('<html')
+        ? clean
+        : '<html xmlns="http://www.w3.org/1999/xhtml"><body>' + clean + '</body></html>';
       const safeDoc = parser.parseFromString(wrapped, 'application/xhtml+xml');
 
       const title = safeDoc.querySelector('title')?.textContent?.trim() ?? `Chapter ${i + 1}`;
@@ -221,7 +232,12 @@ export async function ingestEpub(options: EpubIngestOptions): Promise<IngestResu
     id: `foliate:${md5Hex}`,
     title: metaTitle ?? chapters[0]?.title ?? 'Untitled',
     author: metaAuthor ?? 'Unknown',
-    chapters: chapters.map((c) => ({ id: c.id, title: c.title, paragraphs: c.paragraphs, locator: c.locator })),
+    chapters: chapters.map((c) => ({
+      id: c.id,
+      title: c.title,
+      paragraphs: c.paragraphs,
+      locator: c.locator,
+    })),
     paragraphs: allParagraphs,
     format: 'epub',
     byteSize,

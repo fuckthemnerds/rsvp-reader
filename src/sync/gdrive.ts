@@ -29,7 +29,7 @@ export class GoogleDriveSyncTransport {
     const response = await fetch(`https://www.googleapis.com/drive/v3${path}`, {
       ...options,
       headers: {
-        'Authorization': `Bearer ${this.accessToken}`,
+        Authorization: `Bearer ${this.accessToken}`,
         'Content-Type': 'application/json',
         ...options.headers,
       },
@@ -73,16 +73,13 @@ export class GoogleDriveSyncTransport {
     if (existing) return existing;
 
     const name = this.fileName(bookId);
-    const created = await this.api<{ id: string }>(
-      '/files',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          name,
-          parents: ['appDataFolder'],
-        }),
-      },
-    );
+    const created = await this.api<{ id: string }>('/files', {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        parents: ['appDataFolder'],
+      }),
+    });
     if (!created?.id) throw new Error('Failed to create file');
     this.fileIdCache.set(bookId, created.id);
     return created.id;
@@ -94,10 +91,13 @@ export class GoogleDriveSyncTransport {
       if (!fileId) {
         return { ok: false, error: { kind: 'not-found', bookId } };
       }
-      const mediaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
-        method: 'GET',
-        headers: { 'Authorization': `Bearer ${this.accessToken}` },
-      });
+      const mediaRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+        {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${this.accessToken}` },
+        },
+      );
       if (!mediaRes.ok) {
         if (mediaRes.status === 404) return { ok: false, error: { kind: 'not-found', bookId } };
         throw new Error(`Drive API ${mediaRes.status}: ${mediaRes.statusText}`);
@@ -127,14 +127,11 @@ export class GoogleDriveSyncTransport {
     }
     try {
       const fileId = await this.findOrCreateFileId(state.bookId);
-      await this.api(
-        `/files/${fileId}?uploadType=media`,
-        {
-          method: 'PATCH',
-          body: json,
-          headers: { 'Content-Type': 'application/json' },
-        },
-      );
+      await this.api(`/files/${fileId}?uploadType=media`, {
+        method: 'PATCH',
+        body: json,
+        headers: { 'Content-Type': 'application/json' },
+      });
       return { ok: true, state };
     } catch (err) {
       if (String(err).includes('unauthorized')) {

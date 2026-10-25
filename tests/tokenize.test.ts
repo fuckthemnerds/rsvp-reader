@@ -86,15 +86,23 @@ describe('Intl.Segmenter does the segmentation, not split(" ")', () => {
   it('segments Cyrillic into sane word counts', () => {
     const tokens = tokenize('\u041f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440');
 
-    expect(surfaces(tokens)).toEqual(['\u041f\u0440\u0438\u0432\u0435\u0442', '\u043c\u0438\u0440']);
+    expect(surfaces(tokens)).toEqual([
+      '\u041f\u0440\u0438\u0432\u0435\u0442',
+      '\u043c\u0438\u0440',
+    ]);
     expect(at(tokens, 0).charLength).toBe(6);
     expect(at(tokens, 1).charLength).toBe(3);
   });
 
   it('segments Arabic into sane word counts', () => {
-    const tokens = tokenize('\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645');
+    const tokens = tokenize(
+      '\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645',
+    );
 
-    expect(surfaces(tokens)).toEqual(['\u0645\u0631\u062d\u0628\u0627', '\u0628\u0627\u0644\u0639\u0627\u0644\u0645']);
+    expect(surfaces(tokens)).toEqual([
+      '\u0645\u0631\u062d\u0628\u0627',
+      '\u0628\u0627\u0644\u0639\u0627\u0644\u0645',
+    ]);
     expect(tokens).toHaveLength(2);
   });
 
@@ -274,13 +282,7 @@ describe('paragraph structure', () => {
     const tokens = tokenize('one two', 'three four five');
 
     expect(tokens).toHaveLength(5);
-    expect(tokens.map((token) => token.paragraphEnd)).toEqual([
-      false,
-      true,
-      false,
-      false,
-      true,
-    ]);
+    expect(tokens.map((token) => token.paragraphEnd)).toEqual([false, true, false, false, true]);
   });
 
   it('keeps index sequential across paragraph boundaries', () => {
@@ -387,7 +389,9 @@ describe('estimateSyllables', () => {
   });
 
   it('keeps every produced token syllable count above zero', () => {
-    const tokens = tokenize('The quick brown fox. \u041f\u0440\u0438\u0432\u0435\u0442 \u65e5\u672c\u8a9e');
+    const tokens = tokenize(
+      'The quick brown fox. \u041f\u0440\u0438\u0432\u0435\u0442 \u65e5\u672c\u8a9e',
+    );
 
     for (const token of tokens) {
       expect(token.text.length).toBeGreaterThan(0);

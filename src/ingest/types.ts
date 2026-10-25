@@ -27,7 +27,7 @@ export interface Chapter {
 
 /** A fully ingested, engine-ready document. */
 export interface DocumentBook {
-  readonly id: string;            // `foliate:<md5>` for sync matching
+  readonly id: string; // `foliate:<md5>` for sync matching
   readonly title: string;
   readonly author: string;
   readonly chapters: readonly Chapter[];

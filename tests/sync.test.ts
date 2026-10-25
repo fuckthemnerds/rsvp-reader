@@ -62,7 +62,8 @@ describe('Local sync transport', () => {
   };
 
   beforeEach(() => {
-    (globalThis as unknown as { localStorage: typeof mockLocalStorage }).localStorage = mockLocalStorage;
+    (globalThis as unknown as { localStorage: typeof mockLocalStorage }).localStorage =
+      mockLocalStorage;
     mockLocalStorage.clear();
   });
 
@@ -95,7 +96,15 @@ describe('Local sync transport', () => {
     const hugeString = 'x'.repeat(16_000);
     const hugeState: SyncState = {
       ...state,
-      bookmarks: [{ id: '1', tokenIndex: 0, locator: { kind: 'cfi', cfi: hugeString }, label: hugeString, createdAt: 0 }],
+      bookmarks: [
+        {
+          id: '1',
+          tokenIndex: 0,
+          locator: { kind: 'cfi', cfi: hugeString },
+          label: hugeString,
+          createdAt: 0,
+        },
+      ],
     };
 
     const res = await transport.write(hugeState);
@@ -128,12 +137,15 @@ describe('SyncEngine', () => {
     setItem: (k: string, v: string) => mem.set(k, v),
     removeItem: (k: string) => mem.delete(k),
     clear: () => mem.clear(),
-    get length() { return mem.size; },
+    get length() {
+      return mem.size;
+    },
     key: (i: number) => Array.from(mem.keys())[i] ?? null,
   };
 
   beforeEach(() => {
-    (globalThis as unknown as { localStorage: typeof mockLocalStorage }).localStorage = mockLocalStorage;
+    (globalThis as unknown as { localStorage: typeof mockLocalStorage }).localStorage =
+      mockLocalStorage;
     mem.clear();
   });
 

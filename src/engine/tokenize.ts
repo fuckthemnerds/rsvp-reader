@@ -97,8 +97,7 @@ const isCjk = (char: string): boolean => {
 const isClassifiedMark = (char: string): boolean =>
   SENTENCE_MARKS.has(char) || CLAUSE_MARKS.has(char);
 
-const containsLineBreak = (text: string): boolean =>
-  text.includes('\n') || text.includes('\r');
+const containsLineBreak = (text: string): boolean => text.includes('\n') || text.includes('\r');
 
 const isClosingChar = (char: string): boolean => CLOSING_CHARS.has(char);
 
@@ -295,8 +294,7 @@ export function tokenizeParagraphs(paragraphs: readonly ParagraphInput[]): Token
         syllableCount: estimateSyllables(stripped.body),
         punctuation,
         endsLine:
-          next !== undefined &&
-          containsLineBreak(paragraph.text.slice(unit.end, next.start)),
+          next !== undefined && containsLineBreak(paragraph.text.slice(unit.end, next.start)),
         paragraphEnd: false,
         index: tokens.length + local.length,
         locator: paragraph.locator,

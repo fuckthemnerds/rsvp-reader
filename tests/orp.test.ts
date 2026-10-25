@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { HIGHLIGHT_MODES } from '../src/engine/types';
-import type { Chunk, HighlightMode, PivotGeometry, PunctuationKind, Token } from '../src/engine/types';
+import type {
+  Chunk,
+  HighlightMode,
+  PivotGeometry,
+  PunctuationKind,
+  Token,
+} from '../src/engine/types';
 import { orpPivotIndex, resolvePivot } from '../src/engine/orp';
 
 function makeToken(text: string, index: number, punctuation: PunctuationKind = 'none'): Token {

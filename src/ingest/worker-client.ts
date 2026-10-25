@@ -8,7 +8,12 @@ function getWorker(): Worker {
   if (worker === undefined) {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (event: MessageEvent) => {
-      const msg = event.data as { id: number; type: string; result?: IngestResult; reason?: string };
+      const msg = event.data as {
+        id: number;
+        type: string;
+        result?: IngestResult;
+        reason?: string;
+      };
       const resolve = pending.get(msg.id);
       if (resolve === undefined) return;
       pending.delete(msg.id);

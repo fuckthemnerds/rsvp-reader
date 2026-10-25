@@ -82,7 +82,10 @@ describe('Browser extension files', () => {
     expect(files['background.js']).toBeDefined();
     expect(files['popup.html']).toBeDefined();
 
-    const manifest = JSON.parse(files['manifest.json'] ?? '{}') as { manifest_version: number; name: string };
+    const manifest = JSON.parse(files['manifest.json'] ?? '{}') as {
+      manifest_version: number;
+      name: string;
+    };
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.name).toBe('RSVP Reader Clipper');
   });

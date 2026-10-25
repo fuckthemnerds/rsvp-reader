@@ -47,7 +47,11 @@ function createManualClock(): ManualClock {
     let best: ScheduledTask | undefined;
     for (const task of tasks.values()) {
       if (task.due > limit) continue;
-      if (best === undefined || task.due < best.due || (task.due === best.due && task.id < best.id)) {
+      if (
+        best === undefined ||
+        task.due < best.due ||
+        (task.due === best.due && task.id < best.id)
+      ) {
         best = task;
       }
     }
@@ -116,15 +120,14 @@ function chunkAt(chunks: readonly Chunk[], index: number): Chunk {
   return chunk;
 }
 
-const PARA_A =
-  'The quick brown fox jumps over the lazy dog near the quiet river bank at dawn.';
-const PARA_B =
-  'Reading is faster when the words arrive one at a time without hesitation.';
+const PARA_A = 'The quick brown fox jumps over the lazy dog near the quiet river bank at dawn.';
+const PARA_B = 'Reading is faster when the words arrive one at a time without hesitation.';
 const TWO_PARAGRAPHS = [PARA_A, PARA_B];
 
 /** 24 two-letter words: uniform `charLength`, so only `R(k)` moves the duration. */
-const UNIFORM_WORDS =
-  'an as at be by do go he if in is it me my no of on or so to up us we'.split(' ');
+const UNIFORM_WORDS = 'an as at be by do go he if in is it me my no of on or so to up us we'.split(
+  ' ',
+);
 
 function uniformChunks(count: number): Chunk[] {
   return makeChunks([UNIFORM_WORDS.slice(0, count).join(' ')]);
@@ -173,7 +176,9 @@ describe('createPlayer — initial state', () => {
     const state = player.getState();
     expect(state.wpm).toBe(900);
     expect(state.highlightMode).toBe('phrase-center');
-    expect(state.durationMs).toBe(frameDurationMs(chunkAt(chunks, 0), 900, 1, DEFAULT_CADENCE_PARAMS));
+    expect(state.durationMs).toBe(
+      frameDurationMs(chunkAt(chunks, 0), 900, 1, DEFAULT_CADENCE_PARAMS),
+    );
     player.destroy();
   });
 });

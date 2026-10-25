@@ -82,7 +82,11 @@ export function attachTouchControls(
     if (!e.isPrimary) return;
     // Don't intercept clicks on buttons or form controls inside the element
     const target = e.target as HTMLElement | null;
-    if (target && typeof target.closest === 'function' && target.closest('button, input, select, textarea, a, label')) {
+    if (
+      target &&
+      typeof target.closest === 'function' &&
+      target.closest('button, input, select, textarea, a, label')
+    ) {
       return;
     }
     e.preventDefault();
@@ -113,9 +117,11 @@ export function attachTouchControls(
     e.preventDefault();
   };
 
-  const win = typeof window !== 'undefined'
-    ? window
-    : (element.ownerDocument?.defaultView ?? (typeof globalThis !== 'undefined' ? (globalThis as unknown as Window) : undefined));
+  const win =
+    typeof window !== 'undefined'
+      ? window
+      : (element.ownerDocument?.defaultView ??
+        (typeof globalThis !== 'undefined' ? (globalThis as unknown as Window) : undefined));
 
   element.addEventListener('pointerdown', onPointerDown);
   win?.addEventListener('pointerup', onPointerUp);

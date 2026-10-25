@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  getCachedOcr,
-  ingestScannedPage,
-  ocrCacheKey,
-  runOcr,
-} from '../../src/ingest/ocr';
+import { getCachedOcr, ingestScannedPage, ocrCacheKey, runOcr } from '../../src/ingest/ocr';
 
 describe('OCR cache', () => {
   it('ocrCacheKey formats md5:page', () => {

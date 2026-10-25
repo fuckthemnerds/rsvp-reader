@@ -12,7 +12,7 @@ import type { SourceLocator } from '../engine/types';
 export interface RawClip {
   readonly html: string;
   readonly url: string;
-  readonly timestamp: number;        // epoch ms
+  readonly timestamp: number; // epoch ms
   readonly route: 'extension' | 'webview' | 'android-share' | 'rust-http';
 }
 
@@ -20,8 +20,8 @@ export interface RawClip {
 export interface ReadabilityResult {
   readonly title: string;
   readonly byline: string | null;
-  readonly content: string;           // sanitized HTML
-  readonly textContent: string;       // plain text
+  readonly content: string; // sanitized HTML
+  readonly textContent: string; // plain text
   readonly length: number;
   readonly excerpt: string;
   readonly siteName: string | null;
@@ -30,7 +30,7 @@ export interface ReadabilityResult {
 /** Web clip processed into engine-ready paragraphs. */
 export interface WebClipParagraph {
   readonly text: string;
-  readonly locator: SourceLocator;    // character offset within clip
+  readonly locator: SourceLocator; // character offset within clip
 }
 
 export interface WebClipChapter {
@@ -42,9 +42,9 @@ export interface WebClipChapter {
 
 /** A web clip ingested as a DocumentBook (format: 'web'). */
 export interface WebClipBook {
-  readonly id: string;                // `foliate:<md5>`
+  readonly id: string; // `foliate:<md5>`
   readonly title: string;
-  readonly author: string;            // siteName or ''
+  readonly author: string; // siteName or ''
   readonly chapters: readonly WebClipChapter[];
   readonly paragraphs: readonly WebClipParagraph[];
   readonly format: 'web';

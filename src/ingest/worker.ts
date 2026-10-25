@@ -6,7 +6,10 @@ import type { IngestInput, IngestResult } from './index';
 
 // Configure PDF.js worker source inside this worker context.
 try {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url).toString();
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+    'pdfjs-dist/build/pdf.worker.mjs',
+    import.meta.url,
+  ).toString();
 } catch {
   // ignore; PDF.js will fall back to fake worker
 }

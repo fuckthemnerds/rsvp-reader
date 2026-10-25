@@ -59,7 +59,14 @@ describe('ingest types contract', () => {
       id: 'foliate:x',
       title: 'T',
       author: 'A',
-      chapters: [{ id: 'c1', title: 'C', paragraphs: [{ text: 'hi', locator: { kind: 'cfi', cfi: 'x' } }], locator: { kind: 'cfi', cfi: 'x' } }],
+      chapters: [
+        {
+          id: 'c1',
+          title: 'C',
+          paragraphs: [{ text: 'hi', locator: { kind: 'cfi', cfi: 'x' } }],
+          locator: { kind: 'cfi', cfi: 'x' },
+        },
+      ],
       paragraphs: [{ text: 'hi', locator: { kind: 'cfi', cfi: 'x' } }],
       format: 'text',
       byteSize: 2,

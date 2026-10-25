@@ -28,7 +28,7 @@ export class WebDavSyncTransport {
     const response = await fetch(url, {
       ...options,
       headers: {
-        'Authorization': this.authHeader,
+        Authorization: this.authHeader,
         'Content-Type': 'application/json',
         ...options.headers,
       },
@@ -83,7 +83,7 @@ export class WebDavSyncTransport {
       // PROPFIND to list collection
       const response = await fetch(this.baseUrl, {
         method: 'PROPFIND',
-        headers: { 'Authorization': this.authHeader, 'Depth': '1' },
+        headers: { Authorization: this.authHeader, Depth: '1' },
         body: `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:displayname/></d:prop></d:propfind>`,
       });
       if (!response.ok) return [];

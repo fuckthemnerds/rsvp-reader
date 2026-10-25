@@ -183,10 +183,7 @@ describe('buildChunks — punctuation stop (b)', () => {
     tokens[2] = token({ text: `three${mark}`, index: 2, punctuation: kind });
 
     const chunks = buildChunks(tokens, 5);
-    expect(chunks.map((chunk) => chunk.text)).toEqual([
-      `one two three${mark}`,
-      'four five six',
-    ]);
+    expect(chunks.map((chunk) => chunk.text)).toEqual([`one two three${mark}`, 'four five six']);
     const first = chunks[0];
     if (first === undefined) throw new Error('expected at least one chunk');
     expect(first.wordCount).toBe(3);
@@ -334,7 +331,11 @@ describe('buildChunks — truncated flag semantics', () => {
     (reason, punctuation, endsLine) => {
       const tokens = plainRun(['one', 'two', 'three', 'four', 'five', 'six']);
       if (reason === 'punctuation') {
-        tokens[1] = token({ text: `two${punctuation === 'clause' ? ',' : '.'}`, index: 1, punctuation });
+        tokens[1] = token({
+          text: `two${punctuation === 'clause' ? ',' : '.'}`,
+          index: 1,
+          punctuation,
+        });
       } else if (reason === 'line') {
         tokens[1] = token({ text: 'two', index: 1, endsLine: true });
       } else {
@@ -362,9 +363,7 @@ describe('buildChunks — startIndex', () => {
 
   it('works with non-contiguous book-wide indices', () => {
     const indices = [10, 25, 41, 42, 900];
-    const tokens = indices.map((index, offset) =>
-      token({ text: `w${String(offset)}`, index }),
-    );
+    const tokens = indices.map((index, offset) => token({ text: `w${String(offset)}`, index }));
 
     const chunks = buildChunks(tokens, 3);
     expect(chunks.map((chunk) => chunk.startIndex)).toEqual([10, 42]);

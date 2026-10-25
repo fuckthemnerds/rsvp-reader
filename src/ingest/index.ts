@@ -27,7 +27,11 @@ export async function ingest(input: IngestInput): Promise<IngestResult> {
       if (input.bytes.length === 0) {
         return { ok: false, error: { kind: 'io-error', reason: 'epub loader not provided' } };
       }
-      return ingestEpub({ bytes: input.bytes, md5Hex: input.md5Hex, loader: createFflateEpubLoader(input.bytes) });
+      return ingestEpub({
+        bytes: input.bytes,
+        md5Hex: input.md5Hex,
+        loader: createFflateEpubLoader(input.bytes),
+      });
     }
     return ingestEpub({ bytes: input.bytes, md5Hex: input.md5Hex, loader: input.epubLoader });
   }

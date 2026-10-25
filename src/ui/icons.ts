@@ -6,7 +6,12 @@
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function createSvg(width: number, height: number, viewBox: string, pathData: string): SVGSVGElement {
+function createSvg(
+  width: number,
+  height: number,
+  viewBox: string,
+  pathData: string,
+): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('width', String(width));
   svg.setAttribute('height', String(height));
@@ -45,12 +50,7 @@ export function iconContext(): SVGSVGElement {
 
 /** Carbon Text Formatting / Typography 20px */
 export function iconTypography(): SVGSVGElement {
-  return createSvg(
-    20,
-    20,
-    '0 0 32 32',
-    'M27 7V5H5v2h10v20h2V7h10zm-7 8v-2H9v2h4.5v12h2V15H20z',
-  );
+  return createSvg(20, 20, '0 0 32 32', 'M27 7V5H5v2h10v20h2V7h10zm-7 8v-2H9v2h4.5v12h2V15H20z');
 }
 
 /** Carbon Fullscreen 20px */
@@ -85,22 +85,12 @@ export function iconClose(): SVGSVGElement {
 
 /** Carbon Add / Plus 16px */
 export function iconAdd(): SVGSVGElement {
-  return createSvg(
-    16,
-    16,
-    '0 0 32 32',
-    'M17 15V7h-2v8H7v2h8v8h2v-8h8v-2h-8z',
-  );
+  return createSvg(16, 16, '0 0 32 32', 'M17 15V7h-2v8H7v2h8v8h2v-8h8v-2h-8z');
 }
 
 /** Carbon Subtract / Minus 16px */
 export function iconSubtract(): SVGSVGElement {
-  return createSvg(
-    16,
-    16,
-    '0 0 32 32',
-    'M7 15h18v2H7z',
-  );
+  return createSvg(16, 16, '0 0 32 32', 'M7 15h18v2H7z');
 }
 
 /** Carbon Upload 16px */

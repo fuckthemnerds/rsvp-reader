@@ -28,7 +28,10 @@ describe('Phase 2 Ingestion Benchmark Gate', () => {
     let spineItems = '';
     const numChapters = 25;
     // Each chapter ~30 KB = 750 KB total
-    const paragraphText = 'Rapid Serial Visual Presentation presents words sequentially at a fixed reticle point. '.repeat(10);
+    const paragraphText =
+      'Rapid Serial Visual Presentation presents words sequentially at a fixed reticle point. '.repeat(
+        10,
+      );
 
     for (let c = 1; c <= numChapters; c += 1) {
       const id = `chap_${c}`;
@@ -121,7 +124,14 @@ describe('Phase 2 Ingestion Benchmark Gate', () => {
       });
     }
     // Add header & footer
-    pageItems.push({ text: 'Page Header Title', x: 50, y: 15, width: 200, height: 10, fontSize: 10 });
+    pageItems.push({
+      text: 'Page Header Title',
+      x: 50,
+      y: 15,
+      width: 200,
+      height: 10,
+      fontSize: 10,
+    });
     pageItems.push({ text: 'Page 1 Footer', x: 50, y: 820, width: 100, height: 10, fontSize: 10 });
 
     const startTime = performance.now();
@@ -137,7 +147,9 @@ describe('Phase 2 Ingestion Benchmark Gate', () => {
     }
 
     const duration = performance.now() - startTime;
-    console.log(`500-page 2-column PDF normalizer duration: ${duration.toFixed(2)} ms for ${totalParagraphs} paragraphs`);
+    console.log(
+      `500-page 2-column PDF normalizer duration: ${duration.toFixed(2)} ms for ${totalParagraphs} paragraphs`,
+    );
 
     expect(totalParagraphs).toBeGreaterThanOrEqual(500);
     // Gate requirement: < 1.5 s (1500 ms)

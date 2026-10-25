@@ -41,7 +41,13 @@ export async function runOcr(input: OcrPageInput): Promise<OcrResult> {
   const worker = await Tesseract.createWorker(input.language ?? 'eng');
   try {
     const { data } = await worker.recognize(input.canvas as never);
-    const lines: OcrLine[] = ((data as { lines?: { text: string; bbox: { x0:number;y0:number;x1:number;y1:number } }[] }).lines ?? []).map((l) => ({
+    const lines: OcrLine[] = (
+      (
+        data as {
+          lines?: { text: string; bbox: { x0: number; y0: number; x1: number; y1: number } }[];
+        }
+      ).lines ?? []
+    ).map((l) => ({
       text: l.text,
       bbox: { x0: l.bbox.x0, y0: l.bbox.y0, x1: l.bbox.x1, y1: l.bbox.y1 },
     }));
@@ -71,7 +77,9 @@ export async function renderPageToCanvas(
   const scale = targetDpi / 72;
   const p = page as {
     getViewport: (opts: { scale: number }) => { width: number; height: number };
-    render: (params: { canvasContext: unknown; viewport: { width: number; height: number } }) => { promise: Promise<void> };
+    render: (params: { canvasContext: unknown; viewport: { width: number; height: number } }) => {
+      promise: Promise<void>;
+    };
   };
   const viewport = p.getViewport({ scale });
   let canvas: HTMLCanvasElement | OffscreenCanvas;

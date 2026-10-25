@@ -23,7 +23,14 @@ import {
 import { ingestInWorker } from './ingest/index';
 import type { DocumentBook } from './ingest/types';
 import { hashDocument } from './utils/md5';
-import { getBook, getProgress, saveBook, saveProgress, type StoredBookRecord, listBooks } from './storage/db';
+import {
+  getBook,
+  getProgress,
+  saveBook,
+  saveProgress,
+  type StoredBookRecord,
+  listBooks,
+} from './storage/db';
 import { createSyncEngine, type SyncState } from './sync/index';
 import { checkAndroidShareIntent, fetchAndIngestUrl } from './scraper/index';
 import { recordReadingSession } from './storage/analytics';
@@ -313,10 +320,8 @@ function render(state: PlayerState): void {
 
   const count = typography.getContextLineCount();
   const index = state.chunkIndex;
-  const previousChunks =
-    index > 0 ? chunks.slice(Math.max(0, index - count), index) : [];
-  const nextChunks =
-    index >= 0 ? chunks.slice(index + 1, index + 1 + count) : [];
+  const previousChunks = index > 0 ? chunks.slice(Math.max(0, index - count), index) : [];
+  const nextChunks = index >= 0 ? chunks.slice(index + 1, index + 1 + count) : [];
   typography.setContextChunks(previousChunks, nextChunks);
 
   wpmLabel.textContent = `${state.wpm} WPM`;
@@ -380,7 +385,10 @@ function rebuild(initialChunkIndex: number = 0): void {
   render(player.getState());
 }
 
-export async function loadDocumentBook(book: StoredBookRecord | DocumentBook, resumeChunkIndex?: number): Promise<void> {
+export async function loadDocumentBook(
+  book: StoredBookRecord | DocumentBook,
+  resumeChunkIndex?: number,
+): Promise<void> {
   currentBookId = book.id;
   currentBookTitle = book.title;
   headerBookTitle.textContent = book.title;
@@ -414,7 +422,7 @@ async function handleFileImport(file: File): Promise<void> {
     });
 
     if (!res.ok) {
-      alert(`Ingestion failed: ${res.error.kind} ${('reason' in res.error ? res.error.reason : '')}`);
+      alert(`Ingestion failed: ${res.error.kind} ${'reason' in res.error ? res.error.reason : ''}`);
       return;
     }
 

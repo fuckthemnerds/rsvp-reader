@@ -144,7 +144,9 @@ export function baseDurationMs(
 ): number {
   void params;
   if (!Number.isFinite(wpm) || wpm <= 0) {
-    throw new RangeError(`baseDurationMs: wpm must be a finite number > 0, received ${String(wpm)}`);
+    throw new RangeError(
+      `baseDurationMs: wpm must be a finite number > 0, received ${String(wpm)}`,
+    );
   }
   if (!Number.isFinite(wordCount) || wordCount < 0) {
     throw new RangeError(

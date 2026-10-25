@@ -43,7 +43,12 @@ function createMockIndexedDB() {
           return {
             get: (key: string) => {
               pendingRequests += 1;
-              const req: { result?: unknown; error?: unknown; onsuccess?: () => void; onerror?: () => void } = {};
+              const req: {
+                result?: unknown;
+                error?: unknown;
+                onsuccess?: () => void;
+                onerror?: () => void;
+              } = {};
               setTimeout(() => {
                 req.result = storeMap.get(key);
                 req.onsuccess?.();
@@ -54,7 +59,12 @@ function createMockIndexedDB() {
             },
             getAll: () => {
               pendingRequests += 1;
-              const req: { result?: unknown; error?: unknown; onsuccess?: () => void; onerror?: () => void } = {};
+              const req: {
+                result?: unknown;
+                error?: unknown;
+                onsuccess?: () => void;
+                onerror?: () => void;
+              } = {};
               setTimeout(() => {
                 req.result = Array.from(storeMap.values());
                 req.onsuccess?.();
@@ -65,7 +75,12 @@ function createMockIndexedDB() {
             },
             put: (val: Record<string, unknown>) => {
               pendingRequests += 1;
-              const req: { result?: unknown; error?: unknown; onsuccess?: () => void; onerror?: () => void } = {};
+              const req: {
+                result?: unknown;
+                error?: unknown;
+                onsuccess?: () => void;
+                onerror?: () => void;
+              } = {};
               const key = (val.id ?? val.bookId) as string;
               storeMap.set(key, val);
               setTimeout(() => {
@@ -197,8 +212,12 @@ describe('IndexedDB Library Storage', () => {
 
   it('rejects malformed backup entries', async () => {
     await expect(importBackup('{not json')).rejects.toThrow();
-    await expect(importBackup(JSON.stringify({ books: [{ id: 123 }], progress: [] }))).rejects.toThrow();
-    await expect(importBackup(JSON.stringify({ books: [], progress: [{ bookId: 'x', chunkIndex: 'bad' }] }))).rejects.toThrow();
+    await expect(
+      importBackup(JSON.stringify({ books: [{ id: 123 }], progress: [] })),
+    ).rejects.toThrow();
+    await expect(
+      importBackup(JSON.stringify({ books: [], progress: [{ bookId: 'x', chunkIndex: 'bad' }] })),
+    ).rejects.toThrow();
   });
 
   it('deletes a book and its progress', async () => {
