@@ -221,7 +221,9 @@ export async function fetchDashboardData(syncEngine?: SyncEngine): Promise<Dashb
             totalParagraphs,
             Math.max(
               1,
-              Math.round((progress.chunkIndex / Math.max(1, totalParagraphs * 3)) * totalParagraphs),
+              Math.round(
+                (progress.chunkIndex / Math.max(1, totalParagraphs * 3)) * totalParagraphs,
+              ),
             ),
           );
         }
