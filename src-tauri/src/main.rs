@@ -48,5 +48,14 @@ fn apply_nvidia_guard() {
 
 fn main() {
     apply_nvidia_guard();
-    app_lib::run();
+    if let Err(e) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        app_lib::run();
+    })) {
+        eprintln!("Tauri initialization or EGL display failed: {:?}", e);
+        if std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").is_err() {
+            eprintln!("Retrying with WEBKIT_DISABLE_DMABUF_RENDERER=1 fallback...");
+            unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+            app_lib::run();
+        }
+    }
 }

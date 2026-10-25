@@ -57,12 +57,26 @@ async fn fetch_url(url: String) -> Result<String, String> {
 
 #[tauri::command]
 fn hash_file_md5(path: String) -> Result<String, String> {
-    use std::io::Read;
-    let mut file = fs::File::open(&path).map_err(|e| format!("Failed to open file: {}", e))?;
-    let mut buffer = Vec::new();
-    file.read_to_end(&mut buffer).map_err(|e| format!("Failed to read file: {}", e))?;
-    let hash = md5::compute(&buffer[..buffer.len().min(10_000_000)]);
-    Ok(format!("{:x}", hash))
+    use std::io::{BufReader, Read};
+    let file = fs::File::open(&path).map_err(|e| format!("Failed to open file: {}", e))?;
+    let mut reader = BufReader::new(file);
+    let mut context = md5::Context::new();
+    let mut buffer = [0u8; 64 * 1024];
+    let mut total_read = 0usize;
+    const MAX_BYTES: usize = 10_000_000;
+
+    while total_read < MAX_BYTES {
+        let to_read = (MAX_BYTES - total_read).min(buffer.len());
+        let n = reader.read(&mut buffer[..to_read]).map_err(|e| format!("Failed to read file: {}", e))?;
+        if n == 0 {
+            break;
+        }
+        context.consume(&buffer[..n]);
+        total_read += n;
+    }
+
+    let digest = context.compute();
+    Ok(format!("{:x}", digest))
 }
 
 #[tauri::command]
@@ -127,4 +141,46 @@ fn sync_list(dir: String) -> Result<Vec<String>, String> {
         }
     }
     Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn test_sync_read_write_delete() {
+        let temp_dir = std::env::temp_dir().join("rsvp_sync_test");
+        let _ = fs::create_dir_all(&temp_dir);
+        let test_file = temp_dir.join("test_state.json");
+        let test_path = test_file.to_string_lossy().to_string();
+
+        let content = r#"{"progress": 0.5}"#;
+        assert!(sync_write(test_path.clone(), content.to_string()).is_ok());
+        assert_eq!(sync_read(test_path.clone()).unwrap(), content);
+
+        let list = sync_list(temp_dir.to_string_lossy().to_string()).unwrap();
+        assert!(list.contains(&"test_state.json".to_string()));
+
+        assert!(sync_delete(test_path).is_ok());
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_hash_file_md5_streaming() {
+        let temp_dir = std::env::temp_dir().join("rsvp_hash_test");
+        let _ = fs::create_dir_all(&temp_dir);
+        let test_file = temp_dir.join("test_hash.bin");
+        let test_path = test_file.to_string_lossy().to_string();
+
+        let mut file = fs::File::create(&test_file).unwrap();
+        file.write_all(b"hello rsvp reader").unwrap();
+        drop(file);
+
+        let hash = hash_file_md5(test_path).unwrap();
+        let expected = format!("{:x}", md5::compute(b"hello rsvp reader"));
+        assert_eq!(hash, expected);
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
 }

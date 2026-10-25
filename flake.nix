@@ -40,6 +40,8 @@
               export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/tools:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_NDK_HOME:$PATH"
               export RUSTUP_TOOLCHAIN="stable"
               export CARGO_TARGET_DIR="src-tauri/target"
+              # PLAT-01: Hard floor tauri-bundler >= 2.10.0 (prevents GDK_BACKEND=x11 AppImage EGL_BAD_PARAMETER on AMD Mesa)
+              export TAURI_BUNDLER_MIN_VERSION="2.10.0"
             '';
           };
         };
