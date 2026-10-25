@@ -9,7 +9,7 @@ describe('ingest dispatcher', () => {
   });
 
   it('returns io-error when epub loader missing', async () => {
-    const res = await ingest({ bytes: new Uint8Array([1, 2, 3]), md5Hex: 'x', mime: 'application/epub+zip', filename: 'book.epub' });
+    const res = await ingest({ bytes: new Uint8Array([]), md5Hex: 'x', mime: 'application/epub+zip', filename: 'book.epub' });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.kind).toBe('io-error');
   });

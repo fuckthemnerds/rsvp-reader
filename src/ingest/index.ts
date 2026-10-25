@@ -24,7 +24,10 @@ export async function ingest(input: IngestInput): Promise<IngestResult> {
   const lower = input.filename.toLowerCase();
   if (lower.endsWith('.epub') || input.mime === 'application/epub+zip') {
     if (input.epubLoader === undefined) {
-      return { ok: false, error: { kind: 'io-error', reason: 'epub loader not provided' } };
+      if (input.bytes.length === 0) {
+        return { ok: false, error: { kind: 'io-error', reason: 'epub loader not provided' } };
+      }
+      return ingestEpub({ bytes: input.bytes, md5Hex: input.md5Hex, loader: createFflateEpubLoader(input.bytes) });
     }
     return ingestEpub({ bytes: input.bytes, md5Hex: input.md5Hex, loader: input.epubLoader });
   }
@@ -35,4 +38,5 @@ export async function ingest(input: IngestInput): Promise<IngestResult> {
 }
 
 export { createFflateEpubLoader };
+export { ingestInWorker, terminateIngestWorker } from './worker-client';
 export type { DocumentBook, IngestError, IngestResult };

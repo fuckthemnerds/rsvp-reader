@@ -14,7 +14,6 @@
  * whole book in one pass.
  */
 
-import DOMPurify from 'dompurify';
 import { EPUB } from 'foliate-js/epub.js';
 import { strFromU8, unzipSync } from 'fflate';
 import type { DocumentBook, IngestError, IngestResult, Paragraph } from './types';
@@ -70,7 +69,36 @@ const PURIFY_CONFIG = {
 };
 
 function sanitizeHtml(html: string): string {
-  return String(DOMPurify.sanitize(html, PURIFY_CONFIG));
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const forbiddenAttrs = new Set(PURIFY_CONFIG.FORBID_ATTR.map((a) => a.toLowerCase()));
+
+  for (const tag of PURIFY_CONFIG.FORBID_TAGS) {
+    for (const node of Array.from(doc.querySelectorAll(tag))) {
+      node.remove();
+    }
+  }
+
+  for (const el of Array.from(doc.querySelectorAll('*'))) {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      if (forbiddenAttrs.has(name) || name.startsWith('on')) {
+        el.removeAttribute(attr.name);
+        continue;
+      }
+      const val = attr.value.trim().toLowerCase();
+      if ((name === 'href' || name === 'src') && val.startsWith('javascript:')) {
+        el.removeAttribute(attr.name);
+      }
+    }
+    if (PURIFY_CONFIG.FORBID_TAGS.map((t) => t.toLowerCase()).includes(el.tagName.toLowerCase())) {
+      el.remove();
+    }
+  }
+
+  let out = new XMLSerializer().serializeToString(doc);
+  // Collapse duplicate xmlns attributes introduced by parsing HTML as text/html.
+  out = out.replace(/xmlns="([^"]*)"\s+xmlns="[^"]*"/g, 'xmlns="$1"');
+  return out;
 }
 
 function extractParagraphs(doc: Document, chapterId: string): Paragraph[] {

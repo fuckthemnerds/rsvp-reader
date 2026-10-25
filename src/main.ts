@@ -20,7 +20,7 @@ import {
   iconSubtract,
   iconAdd,
 } from './ui/icons';
-import { createFflateEpubLoader, ingest } from './ingest/index';
+import { ingestInWorker } from './ingest/index';
 import type { DocumentBook } from './ingest/types';
 import { hashDocument } from './utils/md5';
 import { getBook, getProgress, saveBook, saveProgress, type StoredBookRecord, listBooks } from './storage/db';
@@ -406,14 +406,12 @@ async function handleFileImport(file: File): Promise<void> {
     const buffer = await file.arrayBuffer();
     const bytes = new Uint8Array(buffer);
     const md5Hex = hashDocument(bytes);
-    const loader = file.name.toLowerCase().endsWith('.epub') ? createFflateEpubLoader(bytes) : undefined;
 
-    const res = await ingest({
+    const res = await ingestInWorker({
       bytes,
       md5Hex,
       mime: file.type || 'application/octet-stream',
       filename: file.name,
-      epubLoader: loader,
     });
 
     if (!res.ok) {
