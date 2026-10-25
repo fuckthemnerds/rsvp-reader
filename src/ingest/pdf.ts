@@ -51,34 +51,41 @@ export function dropHeadersFooters(
   return items.filter((it) => it.y >= topCut && it.y <= bottomCut);
 }
 
-/** Detect column gutters and assign each item a column index. */
+/** Detect column gutters and assign each item a column index (up to 3 columns). */
 export function assignColumns(
   items: readonly PdfTextItem[],
   pageWidth: number,
 ): { items: PdfTextItem[]; columns: number } {
   if (items.length === 0) return { items: [], columns: 1 };
-  // Find the largest horizontal gap between sorted x-positions.
+  const threshold = pageWidth * 0.05;
   const xs = [...items].map((i) => i.x).sort((a, b) => a - b);
-  let maxGap = 0;
-  let gapAt = -1;
+  // Collect every gutter boundary where adjacent x-positions jump by more
+  // than the threshold. Boundaries are midpoints, sorted ascending.
+  const boundaries: number[] = [];
   for (let i = 1; i < xs.length; i += 1) {
     const gap = xs[i]! - xs[i - 1]!;
-    if (gap > maxGap) {
-      maxGap = gap;
-      gapAt = (xs[i]! + xs[i - 1]!) / 2;
+    if (gap > threshold) {
+      const mid = (xs[i]! + xs[i - 1]!) / 2;
+      if (boundaries.length === 0 || mid - boundaries[boundaries.length - 1]! > threshold) {
+        boundaries.push(mid);
+      }
     }
   }
-  const isTwoCol = maxGap > pageWidth * 0.08;
-  if (!isTwoCol) {
+  const columns = boundaries.length + 1;
+  if (columns === 1) {
     return { items: [...items], columns: 1 };
   }
-  const left: PdfTextItem[] = [];
-  const right: PdfTextItem[] = [];
+  const groups: PdfTextItem[][] = Array.from({ length: columns }, () => []);
   for (const it of items) {
-    if (it.x < gapAt) left.push(it);
-    else right.push(it);
+    let col = 0;
+    for (const b of boundaries) {
+      if (it.x >= b) col += 1;
+      else break;
+    }
+    groups[col]!.push(it);
   }
-  return { items: [...left, ...right], columns: 2 };
+  const ordered = groups.flatMap((g) => [...g].sort((a, b) => a.y - b.y || a.x - b.x));
+  return { items: ordered, columns };
 }
 
 /** Rejoin line-end hyphen splits within a list of text fragments. */
@@ -101,46 +108,6 @@ export function rejoinHyphens(fragments: readonly string[]): string[] {
   return out;
 }
 
-/** Group items into lines by y-proximity, then into paragraphs by vertical gap. */
-export function groupIntoParagraphs(
-  items: readonly PdfTextItem[],
-  lineHeight: number,
-): string[] {
-  if (items.length === 0) return [];
-  const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
-  const lines: string[] = [];
-  let currentLine = '';
-  let lastY = sorted[0]!.y;
-  for (const it of sorted) {
-    if (Math.abs(it.y - lastY) > lineHeight * 0.5 && currentLine.length > 0) {
-      lines.push(currentLine.trim());
-      currentLine = it.text;
-    } else {
-      currentLine += (currentLine.length > 0 && !currentLine.endsWith(' ') ? ' ' : '') + it.text;
-    }
-    lastY = it.y;
-  }
-  if (currentLine.trim().length > 0) lines.push(currentLine.trim());
-
-  // Paragraph break: vertical gap > 1.5 * lineHeight.
-  const paragraphs: string[] = [];
-  let para = '';
-  let prevY = sorted[0]!.y;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i]!;
-    // Re-derive y for this line by finding its first item... simpler: track via index.
-    if (i > 0) {
-      // We don't have per-line y here; use line index as proxy is wrong.
-      // Instead, treat any blank-ish transition as paragraph break when gap large.
-    }
-    para += (para.length > 0 ? ' ' : '') + line;
-    // Insert paragraph break marker when next line is far (handled below via re-scan).
-  }
-  // Second pass: split on double-space sentinel we don't have; fallback: keep one paragraph per page region.
-  if (paragraphs.length === 0 && para.length > 0) paragraphs.push(para);
-  return paragraphs;
-}
-
 export function isScannedPage(selectableCharCount: number, hasRasterImage: boolean): boolean {
   return hasRasterImage && selectableCharCount < 15;
 }
@@ -155,6 +122,18 @@ export async function ingestPdfSelectable(
     doc = await loadingTask.promise;
   } catch (err) {
     return { ok: false, error: { kind: 'parse-failed', reason: String(err) } };
+  }
+
+  // Extract real metadata from the PDF info dict (best-effort).
+  let title = 'PDF Document';
+  let author = 'Unknown';
+  try {
+    const meta = await doc.getMetadata();
+    const info = (meta as { info?: { Title?: string; Author?: string } } | undefined)?.info;
+    if (info?.Title && String(info.Title).trim().length > 0) title = String(info.Title).trim();
+    if (info?.Author && String(info.Author).trim().length > 0) author = String(info.Author).trim();
+  } catch {
+    // keep defaults
   }
 
   const paragraphs: Paragraph[] = [];
@@ -195,7 +174,7 @@ export async function ingestPdfSelectable(
 
         if (isScannedPage(totalChars, hasImage)) {
           try {
-            const canvas = renderPageToCanvas(page, 300);
+            const canvas = await renderPageToCanvas(page, 300);
             const ocrResult = await ingestScannedPage(md5Hex, pageNum, canvas);
             if (ocrResult.text.trim().length > 0) {
               const ocrItems: PdfTextItem[] = ocrResult.lines.map((l) => ({
@@ -243,9 +222,9 @@ export async function ingestPdfSelectable(
   const byteSize = data.byteLength;
   const book: DocumentBook = {
     id: `foliate:${md5Hex}`,
-    title: 'PDF Document',
-    author: 'Unknown',
-    chapters: [{ id: 'pdf', title: 'PDF Document', paragraphs, locator: { kind: 'pdf', page: 1, charOffset: 0 } }],
+    title,
+    author,
+    chapters: [{ id: 'pdf', title, paragraphs, locator: { kind: 'pdf', page: 1, charOffset: 0 } }],
     paragraphs,
     format: 'pdf',
     byteSize,
@@ -302,6 +281,8 @@ export function linesToParagraphs(lines: readonly Line[], lineHeight: number): s
     prevY = line.y;
   }
   if (current.trim().length > 0) paragraphs.push(current.trim());
-  // Rejoin hyphenated line breaks.
-  return paragraphs.map((p) => p.replace(/-\s+/g, ''));
+  // Rejoin hyphenated line breaks: drop the hyphen + following whitespace only
+  // when the hyphen terminates a word (word boundary), so spaced hyphens
+  // (e.g. "foo - bar") are preserved.
+  return paragraphs.map((p) => p.replace(/(\w)-\s+/g, '$1'));
 }

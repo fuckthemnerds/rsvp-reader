@@ -39,6 +39,20 @@ describe('pdf spatial normalizer', () => {
     expect(res.items.map((i) => i.text)).toEqual(['a', 'b']);
   });
 
+  it('assignColumns sorts 3 columns left-to-right, top-to-bottom', () => {
+    const items = [
+      { text: 'C3R1', x: 400, y: 10, width: 50, height: 12, fontSize: 12 },
+      { text: 'C1R1', x: 10, y: 10, width: 50, height: 12, fontSize: 12 },
+      { text: 'C2R1', x: 200, y: 10, width: 50, height: 12, fontSize: 12 },
+      { text: 'C3R2', x: 410, y: 30, width: 50, height: 12, fontSize: 12 },
+      { text: 'C1R2', x: 12, y: 30, width: 50, height: 12, fontSize: 12 },
+      { text: 'C2R2', x: 205, y: 30, width: 50, height: 12, fontSize: 12 },
+    ];
+    const res = assignColumns(items, 500);
+    expect(res.columns).toBe(3);
+    expect(res.items.map((i) => i.text)).toEqual(['C1R1', 'C1R2', 'C2R1', 'C2R2', 'C3R1', 'C3R2']);
+  });
+
   it('assignColumns sorts left column before right on a 2-col page', () => {
     const items = [
       { text: 'R1', x: 400, y: 10, width: 50, height: 12, fontSize: 12 },
@@ -75,6 +89,18 @@ describe('pdf spatial normalizer', () => {
     const lines = [{ text: 'hyphen- ated word', y: 10 }];
     const paras = linesToParagraphs(lines, 14);
     expect(paras).toEqual(['hyphenated word']);
+  });
+
+  it('linesToParagraphs rejoins word-\\nword into wordword', () => {
+    const lines = [{ text: 'word- word', y: 10 }];
+    const paras = linesToParagraphs(lines, 14);
+    expect(paras).toEqual(['wordword']);
+  });
+
+  it('linesToParagraphs preserves spaced hyphens that are not word-final', () => {
+    const lines = [{ text: 'foo - bar baz', y: 10 }];
+    const paras = linesToParagraphs(lines, 14);
+    expect(paras).toEqual(['foo - bar baz']);
   });
 });
 
