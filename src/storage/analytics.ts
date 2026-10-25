@@ -23,6 +23,8 @@ export interface ReadingStats {
 }
 
 const ANALYTICS_STORAGE_KEY = 'rsvp-reader-analytics';
+/** Maximum number of sessions retained to bound localStorage growth. */
+export const MAX_SESSIONS = 200;
 
 function getStoredSessions(): ReadingSession[] {
   try {
@@ -62,6 +64,8 @@ export function recordReadingSession(
 
   const sessions = getStoredSessions();
   sessions.push(session);
+  // Bound growth: drop oldest sessions beyond the cap.
+  while (sessions.length > MAX_SESSIONS) sessions.shift();
   saveStoredSessions(sessions);
   return session;
 }

@@ -195,6 +195,12 @@ describe('IndexedDB Library Storage', () => {
     expect(result.importedProgress).toBe(1);
   });
 
+  it('rejects malformed backup entries', async () => {
+    await expect(importBackup('{not json')).rejects.toThrow();
+    await expect(importBackup(JSON.stringify({ books: [{ id: 123 }], progress: [] }))).rejects.toThrow();
+    await expect(importBackup(JSON.stringify({ books: [], progress: [{ bookId: 'x', chunkIndex: 'bad' }] }))).rejects.toThrow();
+  });
+
   it('deletes a book and its progress', async () => {
     await saveBook(sampleBook);
     await deleteBook(sampleBook.id);

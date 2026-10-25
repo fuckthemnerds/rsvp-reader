@@ -229,12 +229,44 @@ export async function exportBackup(): Promise<string> {
   });
 }
 
+function isValidBook(b: unknown): b is StoredBookRecord {
+  if (!b || typeof b !== 'object') return false;
+  const o = b as Record<string, unknown>;
+  return typeof o.id === 'string' && o.id.length > 0
+    && typeof o.title === 'string'
+    && Array.isArray(o.paragraphs)
+    && typeof o.format === 'string';
+}
+
+function isValidProgress(p: unknown): p is ReadingProgressRecord {
+  if (!p || typeof p !== 'object') return false;
+  const o = p as Record<string, unknown>;
+  return typeof o.bookId === 'string' && o.bookId.length > 0
+    && typeof o.chunkIndex === 'number'
+    && typeof o.wpm === 'number';
+}
+
 /** Import a JSON backup into the library. */
 export async function importBackup(jsonString: string): Promise<{ importedBooks: number; importedProgress: number }> {
-  const parsed = JSON.parse(jsonString) as {
-    books?: StoredBookRecord[];
-    progress?: ReadingProgressRecord[];
-  };
+  let parsed: { books?: unknown; progress?: unknown };
+  try {
+    parsed = JSON.parse(jsonString) as { books?: unknown; progress?: unknown };
+  } catch {
+    throw new Error('Invalid backup: malformed JSON');
+  }
+
+  const books = Array.isArray(parsed.books) ? parsed.books : (parsed.books === undefined ? [] : null);
+  const progress = Array.isArray(parsed.progress) ? parsed.progress : (parsed.progress === undefined ? [] : null);
+  if (books === null || progress === null) {
+    throw new Error('Invalid backup: books/progress must be arrays');
+  }
+
+  for (const b of books) {
+    if (!isValidBook(b)) throw new Error('Invalid backup: malformed book record');
+  }
+  for (const p of progress) {
+    if (!isValidProgress(p)) throw new Error('Invalid backup: malformed progress record');
+  }
 
   const db = await getDb();
   return new Promise((resolve, reject) => {
@@ -245,12 +277,12 @@ export async function importBackup(jsonString: string): Promise<{ importedBooks:
     let bookCount = 0;
     let progCount = 0;
 
-    for (const b of parsed.books ?? []) {
+    for (const b of books as StoredBookRecord[]) {
       bookStore.put(b);
       bookCount += 1;
     }
 
-    for (const p of parsed.progress ?? []) {
+    for (const p of progress as ReadingProgressRecord[]) {
       progStore.put(p);
       progCount += 1;
     }

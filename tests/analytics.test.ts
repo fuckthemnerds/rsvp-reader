@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   clearReadingStats,
   getReadingStats,
+  MAX_SESSIONS,
   recordReadingSession,
 } from '../src/storage/analytics';
 
@@ -36,6 +37,14 @@ describe('Reading analytics', () => {
     expect(stats.totalSeconds).toBe(120);
     expect(stats.totalWords).toBe(900);
     expect(stats.averageWpm).toBe(450);
+  });
+
+  it('caps stored sessions at MAX_SESSIONS', () => {
+    for (let i = 0; i < MAX_SESSIONS + 5; i += 1) {
+      recordReadingSession('book-1', 1, 1, 200);
+    }
+    const stats = getReadingStats();
+    expect(stats.sessionCount).toBe(MAX_SESSIONS);
   });
 
   it('filters statistics by bookId', () => {
