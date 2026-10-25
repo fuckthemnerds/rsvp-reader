@@ -432,14 +432,60 @@ function cycleHighlightMode(): void {
   player?.setHighlightMode(next);
 }
 
+let isEditingWpm = false;
+
 wpmLabel.addEventListener('click', () => {
-  const current = player?.getState().wpm ?? DEFAULT_WPM;
-  const raw = window.prompt(`Words per minute (50-1500, was ${current})`, String(current));
-  if (raw === null) return;
-  const parsed = Number.parseInt(raw, 10);
-  if (Number.isNaN(parsed)) return;
-  currentWpm = parsed;
-  player?.setWpm(parsed);
+  if (isEditingWpm) return;
+  isEditingWpm = true;
+
+  const current = player?.getState().wpm ?? currentWpm ?? DEFAULT_WPM;
+  const input = doc.createElement('input');
+  input.type = 'number';
+  input.min = '50';
+  input.max = '1500';
+  input.value = String(current);
+  input.className = 'wpm-inline-input';
+
+  let committed = false;
+
+  const finish = (save: boolean) => {
+    if (committed) return;
+    committed = true;
+    let clamped: number | undefined;
+    if (save) {
+      const parsed = Number.parseInt(input.value, 10);
+      if (!Number.isNaN(parsed)) {
+        clamped = Math.max(50, Math.min(1500, parsed));
+        currentWpm = clamped;
+      }
+    }
+    if (input.parentNode) {
+      input.replaceWith(wpmLabel);
+    }
+    isEditingWpm = false;
+    if (clamped !== undefined) {
+      player?.setWpm(clamped);
+      wpmLabel.textContent = `${clamped} WPM`;
+    }
+  };
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      finish(true);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      finish(false);
+    }
+  });
+
+  input.addEventListener('blur', () => {
+    finish(true);
+  });
+
+  wpmLabel.replaceWith(input);
+  input.focus();
+  input.select();
 });
 
 // ==========================================================================
@@ -485,15 +531,27 @@ window.addEventListener('keydown', (event) => {
   }
 
   switch (event.key) {
+    case 'w':
+    case 'W':
+    case 'k':
+    case 'K':
     case 'ArrowUp':
       event.preventDefault();
-      if (player !== undefined) {
-        const next = stepWpm(player.getState().wpm, 1);
-        currentWpm = next;
-        player.setWpm(next);
-      }
+      player?.prev();
       break;
+    case 's':
+    case 'S':
+    case 'j':
+    case 'J':
     case 'ArrowDown':
+      event.preventDefault();
+      player?.next();
+      break;
+    case 'a':
+    case 'A':
+    case 'h':
+    case 'H':
+    case 'ArrowLeft':
       event.preventDefault();
       if (player !== undefined) {
         const next = stepWpm(player.getState().wpm, -1);
@@ -501,13 +559,17 @@ window.addEventListener('keydown', (event) => {
         player.setWpm(next);
       }
       break;
-    case 'ArrowLeft':
-      event.preventDefault();
-      player?.prev();
-      break;
+    case 'd':
+    case 'D':
+    case 'l':
+    case 'L':
     case 'ArrowRight':
       event.preventDefault();
-      player?.next();
+      if (player !== undefined) {
+        const next = stepWpm(player.getState().wpm, 1);
+        currentWpm = next;
+        player.setWpm(next);
+      }
       break;
     case '[':
       wordsPerChunk = Math.max(1, wordsPerChunk - 1);
@@ -517,20 +579,15 @@ window.addEventListener('keydown', (event) => {
       wordsPerChunk = Math.min(7, wordsPerChunk + 1);
       rebuild(player?.getState().chunkIndex ?? 0);
       break;
-    case 'h':
-    case 'H':
-      cycleHighlightMode();
-      break;
     case 'r':
     case 'R':
       player?.restartParagraph();
       break;
     case 'f':
     case 'F':
-      toggleFullscreen();
-      break;
     case 'v':
     case 'V':
+      event.preventDefault();
       pauseView?.toggle();
       break;
     default:

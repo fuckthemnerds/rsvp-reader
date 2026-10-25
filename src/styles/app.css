@@ -365,6 +365,31 @@ body.is-reading .controls-wrapper:hover {
   background-color: rgba(15, 98, 254, 0.12);
 }
 
+.wpm-inline-input {
+  width: 76px;
+  height: 100%;
+  padding: 0 var(--cds-spacing-02);
+  font-family: var(--cds-font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  color: var(--cds-text-primary);
+  background-color: var(--cds-field);
+  border: none;
+  border-left: 1px solid var(--cds-border-subtle);
+  border-right: 1px solid var(--cds-border-subtle);
+  outline: 2px solid var(--cds-focus);
+  outline-offset: -2px;
+  box-sizing: border-box;
+  -moz-appearance: textfield;
+}
+
+.wpm-inline-input::-webkit-outer-spin-button,
+.wpm-inline-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* Carbon Badges (Chunk & Mode) */
 .badge-group {
   display: flex;
