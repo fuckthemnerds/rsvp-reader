@@ -10,8 +10,8 @@
  */
 
 export interface TouchControllerOptions {
-  readonly onStartHold: () => void;
-  readonly onEndHold: () => void;
+  readonly onStartHold?: () => void;
+  readonly onEndHold?: () => void;
   readonly onStepWpm: (delta: number) => void;
   readonly onNextChunk: () => void;
   readonly onPrevChunk: () => void;
@@ -40,19 +40,25 @@ export function attachTouchControls(
     startY = clientY;
     startTime = Date.now();
     isHolding = true;
-    options.onStartHold();
+    options.onStartHold?.();
   };
 
   const handleEnd = (clientX: number, clientY: number) => {
     if (!isHolding) return;
     isHolding = false;
-    options.onEndHold();
+    options.onEndHold?.();
 
     const deltaX = clientX - startX;
     const deltaY = clientY - startY;
     const deltaTime = Date.now() - startTime;
     const absX = Math.abs(deltaX);
     const absY = Math.abs(deltaY);
+
+    // If gesture was a clean tap (movement < 24px and time < 450ms), toggle play
+    if (deltaTime <= MAX_SWIPE_TIME && absX < 24 && absY < 24) {
+      options.onTogglePlay?.();
+      return;
+    }
 
     // If gesture was a distinct swipe, trigger swipe actions
     if (deltaTime <= MAX_SWIPE_TIME && (absX >= MIN_SWIPE_DISTANCE || absY >= MIN_SWIPE_DISTANCE)) {
@@ -73,7 +79,7 @@ export function attachTouchControls(
   const handleCancel = () => {
     if (isHolding) {
       isHolding = false;
-      options.onEndHold();
+      options.onEndHold?.();
     }
   };
 

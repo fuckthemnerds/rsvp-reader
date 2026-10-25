@@ -72,7 +72,6 @@ let pauseView: ReturnType<typeof createPauseView> | undefined;
 
 let sessionStartTime = 0;
 let sessionStartWordIndex = 0;
-let isSpaceHeld = false;
 
 const stage = doc.createElement('main');
 stage.className = 'stage';
@@ -80,11 +79,6 @@ root.append(stage);
 
 viewport.element.classList.add('viewport-host');
 stage.append(viewport.element);
-
-const holdCue = doc.createElement('div');
-holdCue.className = 'hold-cue';
-holdCue.innerHTML = 'Hold <kbd>Space</kbd> or press screen to read';
-stage.append(holdCue);
 
 // Fullscreen Toggle Helper
 function toggleFullscreen(): void {
@@ -263,29 +257,7 @@ progressFill.className = 'progress-fill';
 progressTrack.append(progressFill);
 progressSection.append(progressLabel, progressTrack);
 
-// Tactile Hold-to-Read indicator / trigger button
-const holdBtn = doc.createElement('button');
-holdBtn.className = 'hold-trigger-btn';
-holdBtn.type = 'button';
-holdBtn.textContent = 'Hold to Read';
-holdBtn.title = 'Hold mouse button or Space to read';
-
-const onHoldStart = (e: Event) => {
-  e.preventDefault();
-  player?.play();
-};
-const onHoldEnd = () => {
-  if (player?.getState().playing) {
-    player.pause();
-  }
-};
-
-holdBtn.addEventListener('pointerdown', onHoldStart);
-holdBtn.addEventListener('pointerup', onHoldEnd);
-holdBtn.addEventListener('pointercancel', onHoldEnd);
-holdBtn.addEventListener('pointerleave', onHoldEnd);
-
-controls.append(controlsLeft, progressSection, holdBtn);
+controls.append(controlsLeft, progressSection);
 controlsWrapper.append(controls);
 root.append(controlsWrapper);
 
@@ -313,8 +285,6 @@ function handleSessionEnd(state: PlayerState): void {
 // ==========================================================================
 function render(state: PlayerState): void {
   doc.body.classList.toggle('is-reading', state.playing);
-  holdBtn.classList.toggle('is-active', state.playing);
-  holdBtn.textContent = state.playing ? 'Reading…' : 'Hold to Read';
 
   if (state.chunk !== undefined) viewport.render(state.chunk, state.highlightMode);
 
@@ -473,14 +443,15 @@ wpmLabel.addEventListener('click', () => {
 });
 
 // ==========================================================================
-// Hold-to-Read Touch & Screen Controls
+// Tap-to-Read Touch & Screen Controls
 // ==========================================================================
 attachTouchControls(stage, {
-  onStartHold: () => {
-    player?.play();
-  },
-  onEndHold: () => {
-    player?.pause();
+  onTogglePlay: () => {
+    if (player?.getState().playing) {
+      player.pause();
+    } else {
+      player?.play();
+    }
   },
   onStepWpm: (delta) => {
     if (player !== undefined) {
@@ -496,7 +467,7 @@ attachTouchControls(stage, {
 });
 
 // ==========================================================================
-// Keyboard Controls (Hold Space to Read)
+// Keyboard Controls
 // ==========================================================================
 window.addEventListener('keydown', (event) => {
   const target = event.target;
@@ -504,9 +475,10 @@ window.addEventListener('keydown', (event) => {
 
   if (event.key === ' ') {
     event.preventDefault();
-    if (event.repeat) return; // Ignore repeat events from holding space
-    if (!isSpaceHeld) {
-      isSpaceHeld = true;
+    if (event.repeat) return;
+    if (player?.getState().playing) {
+      player.pause();
+    } else {
       player?.play();
     }
     return;
@@ -566,23 +538,10 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-window.addEventListener('keyup', (event) => {
-  if (event.key === ' ') {
-    event.preventDefault();
-    if (isSpaceHeld) {
-      isSpaceHeld = false;
-      player?.pause();
-    }
-  }
-});
-
 // ==========================================================================
 // Focus Loss & Visibility Change Guards
 // ==========================================================================
 const handleFocusLost = () => {
-  if (isSpaceHeld) {
-    isSpaceHeld = false;
-  }
   if (player?.getState().playing) {
     player.pause();
   }
