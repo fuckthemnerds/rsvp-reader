@@ -236,7 +236,9 @@ export function viewportStylesheet(): string {
     '}',
     '',
     `.${BIONIC_CLASS} {`,
-    '  font-weight: calc(var(--rsvp-weight, 400) + 200);',
+    '  font-weight: 700 !important;',
+    '  font-weight: calc(var(--rsvp-weight, 400) + 200) !important;',
+    "  font-variation-settings: 'wght' calc(var(--rsvp-weight, 400) + 200) !important;",
     '}',
   ].join('\n');
 }

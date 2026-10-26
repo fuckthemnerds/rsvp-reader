@@ -269,6 +269,13 @@ body.is-reading .controls-wrapper:hover {
   justify-content: center;
 }
 
+.rsvp-viewport__char--bionic,
+.rsvp-viewport__ch--bionic {
+  font-weight: 700 !important;
+  font-weight: calc(var(--rsvp-weight, 400) + 200) !important;
+  font-variation-settings: 'wght' calc(var(--rsvp-weight, 400) + 200) !important;
+}
+
 /* Dimmed Context Lines (Carbon 0.22 opacity) */
 .rsvp-context-lines {
   font-family: inherit;

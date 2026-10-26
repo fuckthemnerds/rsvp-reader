@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+/**
+ * Viewport UI & Bionic Bold Rendering Tests.
+ *
+ * Verifies that the viewport stylesheet specifies both font-weight overrides
+ * and font-variation-settings overrides for bionic mode, and that createViewport
+ * applies the bionic class to the leading letters (approx 35%) of words.
+ */
+
+import { describe, expect, it } from 'vitest';
+import type { Chunk, Token } from '../../src/engine/types';
+import { createViewport, viewportStylesheet } from '../../src/ui/viewport';
+
+function makeToken(text: string, index: number): Token {
+  return {
+    text,
+    charLength: [...text].length,
+    syllableCount: 1,
+    punctuation: 'none',
+    endsLine: false,
+    paragraphEnd: false,
+    index,
+    locator: { kind: 'cfi', cfi: `/6/${index * 4}` },
+  };
+}
+
+function makeChunk(words: readonly string[]): Chunk {
+  const tokens = words.map((word, index) => makeToken(word, index));
+  const chunkText = words.join(' ');
+  return {
+    tokens,
+    startIndex: 0,
+    text: chunkText,
+    charLength: [...chunkText].length,
+    wordCount: tokens.length,
+    truncated: false,
+  };
+}
+
+describe('viewport bionic bold rendering', () => {
+  it('includes explicit font-weight and font-variation-settings in viewportStylesheet', () => {
+    const css = viewportStylesheet();
+
+    // Must include both 700 fallback and variable weight calc with !important
+    expect(css).toContain('font-weight: 700 !important;');
+    expect(css).toContain('font-weight: calc(var(--rsvp-weight, 400) + 200) !important;');
+
+    // Must include font-variation-settings override with !important to prevent container suppression
+    expect(css).toContain("font-variation-settings: 'wght' calc(var(--rsvp-weight, 400) + 200) !important;");
+  });
+
+  it('applies bionic class to leading letters in bionic highlight mode', () => {
+    const handle = createViewport(document);
+    const chunk = makeChunk(['reading', 'fast']);
+
+    handle.render(chunk, 'bionic');
+
+    const root = handle.element;
+    const bionicSpans = root.querySelectorAll('.rsvp-viewport__ch--bionic, .rsvp-viewport__char--bionic');
+    expect(bionicSpans.length).toBeGreaterThan(0);
+
+    // Extract all text content from bionic spans that have non-empty text
+    const bionicChars = Array.from(bionicSpans)
+      .map((s) => s.textContent ?? '')
+      .filter((t) => t.length > 0)
+      .join('');
+    // For 'reading' (3 chars: 'r', 'e', 'a') and 'fast' (2 chars: 'f', 'a')
+    expect(bionicChars).toBe('reafa');
+
+    handle.destroy();
+  });
+
+  it('removes bionic class when rendering in uniform mode', () => {
+    const handle = createViewport(document);
+    const chunk = makeChunk(['reading']);
+
+    handle.render(chunk, 'bionic');
+    expect(
+      handle.element.querySelectorAll('.rsvp-viewport__ch--bionic, .rsvp-viewport__char--bionic').length,
+    ).toBeGreaterThan(0);
+
+    handle.render(chunk, 'uniform');
+    expect(
+      handle.element.querySelectorAll('.rsvp-viewport__ch--bionic, .rsvp-viewport__char--bionic').length,
+    ).toBe(0);
+
+    handle.destroy();
+  });
+});
