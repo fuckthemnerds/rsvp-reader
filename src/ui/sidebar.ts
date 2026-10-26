@@ -93,6 +93,84 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
     'purple',
   ];
 
+  function showConfirmDialog(
+    title: string,
+    message: string,
+    onConfirm: () => void,
+  ): void {
+    const existing = container.querySelector('.rsvp-confirm-dialog-backdrop');
+    existing?.remove();
+
+    const backdrop = doc.createElement('div');
+    backdrop.className = 'rsvp-confirm-dialog-backdrop';
+
+    const dialog = doc.createElement('div');
+    dialog.className = 'rsvp-confirm-dialog';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'rsvp-confirm-dialog-title');
+
+    const titleEl = doc.createElement('h3');
+    titleEl.id = 'rsvp-confirm-dialog-title';
+    titleEl.className = 'rsvp-confirm-dialog__title';
+    titleEl.textContent = title;
+
+    const messageEl = doc.createElement('p');
+    messageEl.className = 'rsvp-confirm-dialog__message';
+    messageEl.textContent = message;
+
+    const actions = doc.createElement('div');
+    actions.className = 'rsvp-confirm-dialog__actions';
+
+    const cancelBtn = doc.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--cancel';
+    cancelBtn.setAttribute('data-action', 'dialog-cancel');
+    cancelBtn.textContent = 'Cancel';
+
+    const confirmBtn = doc.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--danger';
+    confirmBtn.setAttribute('data-action', 'dialog-confirm');
+    confirmBtn.textContent = 'Delete';
+
+    function closeDialog(): void {
+      backdrop.remove();
+      doc.removeEventListener('keydown', handleKey);
+    }
+
+    function handleKey(ev: KeyboardEvent): void {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closeDialog();
+      }
+    }
+
+    cancelBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeDialog();
+    });
+
+    confirmBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeDialog();
+      onConfirm();
+    });
+
+    backdrop.addEventListener('click', (ev) => {
+      if (ev.target === backdrop) {
+        closeDialog();
+      }
+    });
+
+    actions.append(cancelBtn, confirmBtn);
+    dialog.append(titleEl, messageEl, actions);
+    backdrop.append(dialog);
+    container.append(backdrop);
+    doc.addEventListener('keydown', handleKey);
+    cancelBtn.focus();
+  }
+
   function render(): void {
     container.innerHTML = '';
 
@@ -427,10 +505,13 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
         deleteBtn.title = 'Delete note/highlight';
         deleteBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          const confirmed = window.confirm('Are you sure you want to delete this note/highlight?');
-          if (confirmed) {
-            options.onDelete?.(anno);
-          }
+          showConfirmDialog(
+            'Delete note/highlight?',
+            'Are you sure you want to delete this note/highlight? This action cannot be undone.',
+            () => {
+              options.onDelete?.(anno);
+            },
+          );
         });
 
         actions.append(jumpBtn, editBtn, deleteBtn);

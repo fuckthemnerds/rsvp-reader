@@ -242,11 +242,11 @@ export function viewportStylesheet(): string {
     "  font-variation-settings: 'wght' calc(var(--rsvp-weight, 400) + 200) !important;",
     '}',
     '',
-    `  .${GRID_CLASS}[data-highlight-color="yellow"] { background: rgba(230, 198, 13, 0.22); border-radius: 4px; }`,
-    `  .${GRID_CLASS}[data-highlight-color="green"] { background: rgba(66, 190, 101, 0.22); border-radius: 4px; }`,
-    `  .${GRID_CLASS}[data-highlight-color="blue"] { background: rgba(69, 137, 255, 0.22); border-radius: 4px; }`,
-    `  .${GRID_CLASS}[data-highlight-color="pink"] { background: rgba(255, 126, 182, 0.22); border-radius: 4px; }`,
-    `  .${GRID_CLASS}[data-highlight-color="purple"] { background: rgba(190, 149, 255, 0.22); border-radius: 4px; }`,
+    `  .${GRID_CLASS}[data-highlight-color="yellow"] { background: rgba(230, 198, 13, 0.22); border-radius: 0; }`,
+    `  .${GRID_CLASS}[data-highlight-color="green"] { background: rgba(66, 190, 101, 0.22); border-radius: 0; }`,
+    `  .${GRID_CLASS}[data-highlight-color="blue"] { background: rgba(69, 137, 255, 0.22); border-radius: 0; }`,
+    `  .${GRID_CLASS}[data-highlight-color="pink"] { background: rgba(255, 126, 182, 0.22); border-radius: 0; }`,
+    `  .${GRID_CLASS}[data-highlight-color="purple"] { background: rgba(190, 149, 255, 0.22); border-radius: 0; }`,
   ].join('\n');
 }
 

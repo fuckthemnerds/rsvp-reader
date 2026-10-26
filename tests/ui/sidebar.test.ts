@@ -474,25 +474,33 @@ describe('createNotesPanel', () => {
       }),
     );
 
-    // Native delete confirmation
-    const confirmSpy = vi.spyOn(window, 'confirm');
+    // Integrated delete confirmation dialog
     const itemsAfterEdit = panel.element.querySelectorAll('.rsvp-notes-item');
     const deleteBtn = itemsAfterEdit[0]?.querySelector<HTMLButtonElement>('[data-action="delete"]');
     expect(deleteBtn?.classList.contains('rsvp-notes-delete-btn')).toBe(true);
 
-    // Cancel does not delete
-    confirmSpy.mockReturnValueOnce(false);
+    // Clicking delete opens integrated dialog
     deleteBtn?.click();
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    const dialog = panel.element.querySelector('.rsvp-confirm-dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.getAttribute('role')).toBe('dialog');
+    expect(dialog?.querySelector('.rsvp-confirm-dialog__title')?.textContent).toBe('Delete note/highlight?');
+
+    // Cancel closes dialog without deleting
+    const cancelBtn = dialog?.querySelector<HTMLButtonElement>('[data-action="dialog-cancel"]');
+    cancelBtn?.click();
+    expect(panel.element.querySelector('.rsvp-confirm-dialog')).toBeNull();
     expect(onDelete).not.toHaveBeenCalled();
 
-    // Confirm triggers delete
-    confirmSpy.mockReturnValueOnce(true);
+    // Reopen and confirm triggers delete
     deleteBtn?.click();
-    expect(confirmSpy).toHaveBeenCalledTimes(2);
+    const dialog2 = panel.element.querySelector('.rsvp-confirm-dialog');
+    expect(dialog2).not.toBeNull();
+    const confirmBtn = dialog2?.querySelector<HTMLButtonElement>('[data-action="dialog-confirm"]');
+    confirmBtn?.click();
+    expect(panel.element.querySelector('.rsvp-confirm-dialog')).toBeNull();
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onDelete).toHaveBeenCalledWith(sampleAnnotations[1]);
-    confirmSpy.mockRestore();
 
     const exportWrap = panel.element.querySelector('.rsvp-notes-export-wrap');
     expect(exportWrap).not.toBeNull();
