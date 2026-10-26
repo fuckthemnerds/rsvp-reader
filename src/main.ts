@@ -10,7 +10,7 @@ import { createViewport } from './ui/viewport';
 import { createTypographyStudio } from './ui/typography';
 import { createPauseView } from './ui/pause-view';
 import { createLibraryDrawer } from './ui/library-drawer';
-import { createSidebar } from './ui/sidebar';
+import { createSidebar, createNotesPanel } from './ui/sidebar';
 import { createHubView } from './ui/hub-view';
 import { createBadgeControls } from './ui/controls';
 import { attachTouchControls } from './ui/touch';
@@ -32,10 +32,12 @@ import {
   saveProgress,
   getAnnotationsForBook,
   saveAnnotation,
+  deleteAnnotation,
   type Annotation,
   type StoredBookRecord,
   listBooks,
 } from './storage/db';
+import { downloadMarkdownFile, formatNotesAsMarkdown } from './storage/export-notes';
 import { createSyncEngine, type SyncState } from './sync/index';
 import { checkAndroidShareIntent, fetchAndIngestUrl } from './scraper/index';
 import { recordReadingSession } from './storage/analytics';
@@ -64,6 +66,7 @@ let chunks: readonly Chunk[] = [];
 let bookAnnotations: Annotation[] = [];
 let player: Player | undefined;
 let pauseView: ReturnType<typeof createPauseView> | undefined;
+let notesPanel: ReturnType<typeof createNotesPanel> | undefined;
 let sidebar: ReturnType<typeof createSidebar> | undefined;
 
 let activeView: 'hub' | 'reader' = 'reader';
@@ -377,6 +380,15 @@ function rebuild(initialTokenIndex: number = 0): void {
   render(player.getState());
 }
 
+async function refreshAnnotations(): Promise<void> {
+  bookAnnotations = await getAnnotationsForBook(currentBookId);
+  pauseView?.setAnnotations(bookAnnotations);
+  notesPanel?.update(bookAnnotations);
+  if (player) {
+    render(player.getState());
+  }
+}
+
 export async function loadDocumentBook(
   book: StoredBookRecord | DocumentBook,
   resumeTokenIndex?: number,
@@ -390,6 +402,7 @@ export async function loadDocumentBook(
 
   bookAnnotations = await getAnnotationsForBook(book.id);
   pauseView?.setAnnotations(bookAnnotations);
+  notesPanel?.update(bookAnnotations);
 
   let targetTokenIndex = resumeTokenIndex ?? 0;
   if (resumeTokenIndex === undefined) {
@@ -645,11 +658,7 @@ window.addEventListener('keydown', (event) => {
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
-        void saveAnnotation(anno).then(async () => {
-          bookAnnotations = await getAnnotationsForBook(currentBookId);
-          pauseView?.setAnnotations(bookAnnotations);
-          render(player!.getState());
-        });
+        void saveAnnotation(anno).then(refreshAnnotations);
       }
       break;
     }
@@ -676,11 +685,7 @@ window.addEventListener('keydown', (event) => {
             createdAt: Date.now(),
             updatedAt: Date.now(),
           };
-          void saveAnnotation(anno).then(async () => {
-            bookAnnotations = await getAnnotationsForBook(currentBookId);
-            pauseView?.setAnnotations(bookAnnotations);
-            render(player!.getState());
-          });
+          void saveAnnotation(anno).then(refreshAnnotations);
         }
       }
       break;
@@ -747,9 +752,50 @@ pauseView.setOnAddAnnotation(async (newAnno) => {
     updatedAt: Date.now(),
   };
   await saveAnnotation(fullAnno);
-  bookAnnotations = await getAnnotationsForBook(currentBookId);
-  pauseView?.setAnnotations(bookAnnotations);
-  render(player!.getState());
+  await refreshAnnotations();
+});
+
+notesPanel = createNotesPanel(doc, {
+  annotations: bookAnnotations,
+  onJump: (anno) => {
+    setView('reader');
+    const targetChunkIndex = findChunkIndexForToken(chunks, anno.startToken);
+    player?.seek(targetChunkIndex);
+    sidebar?.close();
+  },
+  onEdit: async (anno) => {
+    const nextNote = window.prompt('Edit note:', anno.note ?? '');
+    if (nextNote === null) return;
+    const trimmed = nextNote.trim();
+    const updated: Annotation = {
+      ...anno,
+      ...(trimmed.length > 0 ? { note: trimmed } : {}),
+      updatedAt: Date.now(),
+    };
+    if (trimmed.length === 0) {
+      const copy: any = { ...updated };
+      delete copy.note;
+      await saveAnnotation(copy);
+    } else {
+      await saveAnnotation(updated);
+    }
+    await refreshAnnotations();
+  },
+  onDelete: async (anno) => {
+    if (window.confirm('Delete this highlight/note?')) {
+      await deleteAnnotation(anno.id);
+      await refreshAnnotations();
+    }
+  },
+  onExport: () => {
+    const md = formatNotesAsMarkdown(currentBookTitle, bookAnnotations);
+    const safeTitle =
+      currentBookTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-|-$/g, '') || 'notes';
+    downloadMarkdownFile(`${safeTitle}-notes.md`, md);
+  },
 });
 
 sidebar = createSidebar(doc, {
@@ -763,6 +809,9 @@ sidebar = createSidebar(doc, {
     }
     pauseView?.open();
   },
+  onOpenNotes: () => {
+    sidebar?.showSubpanel('Notes & Highlights', notesPanel?.element);
+  },
   onOpenDisplay: () => {
     sidebar?.showSubpanel('Display & Typography', typography.element);
   },
@@ -771,6 +820,7 @@ sidebar = createSidebar(doc, {
   },
   getCurrentBookTitle: () => currentBookTitle,
   typographyContent: typography.element,
+  notesContent: notesPanel.element,
 });
 
 hubView = createHubView(doc, {
