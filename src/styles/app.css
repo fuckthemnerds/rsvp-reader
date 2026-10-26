@@ -298,12 +298,14 @@ body.is-reading .controls-wrapper:hover {
 
 .controls {
   width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
   height: var(--cds-spacing-09); /* 48px */
   padding: 0 var(--cds-spacing-05);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--cds-spacing-04);
+  justify-content: center;
+  gap: var(--cds-spacing-06);
 }
 
 /* Left Group in Controls */
@@ -311,6 +313,7 @@ body.is-reading .controls-wrapper:hover {
   display: flex;
   align-items: center;
   gap: var(--cds-spacing-03);
+  flex-shrink: 0;
 }
 
 /* Carbon Number Steppers (WPM & Chunk Size) */
@@ -524,7 +527,7 @@ body.is-reading .controls-wrapper:hover {
 /* Carbon Progress Section */
 .progress-section {
   flex: 1;
-  max-width: 420px;
+  max-width: 380px;
   display: flex;
   flex-direction: column;
   gap: var(--cds-spacing-01);

@@ -58,8 +58,6 @@ export interface ChunkControlHandle {
   readonly minusBtn: HTMLButtonElement;
   readonly readout: HTMLButtonElement;
   readonly plusBtn: HTMLButtonElement;
-  readonly input: HTMLInputElement;
-  readonly pill: HTMLButtonElement;
   getInlineInput(): HTMLInputElement | null;
   getWordsPerChunk(): number;
   setWordsPerChunk(n: number, triggerChange?: boolean): void;
@@ -98,19 +96,12 @@ export function createChunkControl(
   plusBtn.setAttribute('aria-label', 'Increase chunk size');
   plusBtn.append(iconAdd());
 
-  const legacyInput = doc.createElement('input');
-  legacyInput.type = 'number';
-  legacyInput.min = '1';
-  legacyInput.max = '7';
-  legacyInput.value = String(wordsPerChunk);
-
   function applyValue(newVal: number, trigger: boolean): void {
     const clamped = clampChunkSize(newVal);
     const changed = clamped !== wordsPerChunk;
     wordsPerChunk = clamped;
     readout.textContent = `${wordsPerChunk}w`;
     readout.setAttribute('aria-label', `Chunk size: ${wordsPerChunk} words`);
-    legacyInput.value = String(wordsPerChunk);
     if (currentInlineInput) {
       currentInlineInput.value = String(wordsPerChunk);
     }
@@ -193,8 +184,6 @@ export function createChunkControl(
     minusBtn,
     readout,
     plusBtn,
-    input: legacyInput,
-    pill: readout,
     getInlineInput: () => currentInlineInput,
     getWordsPerChunk: () => wordsPerChunk,
     setWordsPerChunk: (n: number, triggerChange = false) => {

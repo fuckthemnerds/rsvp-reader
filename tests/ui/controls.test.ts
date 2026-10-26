@@ -2,7 +2,8 @@
 /**
  * Tests for the RSVP Controls Component.
  *
- * Verifies chunk size direct numeric input (1-7), clamping behavior,
+ * Verifies unified chunk size stepper group ([-] [ 3w ] [+]),
+ * inline direct numeric input, boundary clamping,
  * and highlight mode popover menu listing all 5 modes with active indicators.
  */
 
@@ -16,16 +17,20 @@ import {
 } from '../../src/ui/controls';
 
 describe('createChunkControl', () => {
-  it('initializes with default value 3 and renders input and pill', () => {
+  it('initializes with default value 3 and renders unified stepper group with minus, readout, and plus buttons', () => {
     const onChange = vi.fn();
     const handle = createChunkControl(document, { onChange });
 
     expect(handle.getWordsPerChunk()).toBe(3);
-    expect(handle.input.value).toBe('3');
-    expect(handle.input.type).toBe('number');
-    expect(handle.input.min).toBe('1');
-    expect(handle.input.max).toBe('7');
-    expect(handle.pill.textContent).toBe('3w');
+    expect(handle.element.className).toBe('chunk-control-group');
+    expect(handle.minusBtn.className).toContain('chunk-step-btn--minus');
+    expect(handle.readout.className).toContain('chunk-readout');
+    expect(handle.plusBtn.className).toContain('chunk-step-btn--plus');
+
+    expect(handle.readout.textContent).toBe('3w');
+    expect(handle.readout.getAttribute('aria-label')).toBe('Chunk size: 3 words');
+    expect(handle.minusBtn.getAttribute('aria-label')).toBe('Decrease chunk size');
+    expect(handle.plusBtn.getAttribute('aria-label')).toBe('Increase chunk size');
 
     handle.destroy();
   });
@@ -38,97 +43,180 @@ describe('createChunkControl', () => {
     });
 
     expect(handle.getWordsPerChunk()).toBe(5);
-    expect(handle.input.value).toBe('5');
-    expect(handle.pill.textContent).toBe('5w');
+    expect(handle.readout.textContent).toBe('5w');
 
     handle.destroy();
   });
 
-  it('updates chunk size and triggers onChange when user inputs valid number 1-7', () => {
+  it('steps chunk size with plus and minus buttons and triggers onChange', () => {
     const onChange = vi.fn();
-    const handle = createChunkControl(document, { onChange });
+    const handle = createChunkControl(document, {
+      initialWordsPerChunk: 3,
+      onChange,
+    });
 
-    handle.input.value = '4';
-    handle.input.dispatchEvent(new Event('input'));
-
+    handle.plusBtn.click();
     expect(onChange).toHaveBeenCalledWith(4);
     expect(handle.getWordsPerChunk()).toBe(4);
-    expect(handle.pill.textContent).toBe('4w');
+    expect(handle.readout.textContent).toBe('4w');
 
-    handle.input.value = '7';
-    handle.input.dispatchEvent(new Event('change'));
-
-    expect(onChange).toHaveBeenCalledWith(7);
-    expect(handle.getWordsPerChunk()).toBe(7);
-    expect(handle.pill.textContent).toBe('7w');
+    handle.minusBtn.click();
+    expect(onChange).toHaveBeenCalledWith(3);
+    expect(handle.getWordsPerChunk()).toBe(3);
+    expect(handle.readout.textContent).toBe('3w');
 
     handle.destroy();
   });
 
-  it('clamps invalid or out-of-bounds numbers to range 1-7', () => {
-    const onChange = vi.fn();
-    const handle = createChunkControl(document, { onChange });
-
-    // Below min
-    handle.input.value = '0';
-    handle.input.dispatchEvent(new Event('change'));
-    expect(handle.getWordsPerChunk()).toBe(1);
-    expect(handle.input.value).toBe('1');
-    expect(handle.pill.textContent).toBe('1w');
-
-    // Negative
-    handle.input.value = '-5';
-    handle.input.dispatchEvent(new Event('change'));
-    expect(handle.getWordsPerChunk()).toBe(1);
-    expect(handle.input.value).toBe('1');
-
-    // Above max
-    handle.input.value = '9';
-    handle.input.dispatchEvent(new Event('change'));
-    expect(handle.getWordsPerChunk()).toBe(7);
-    expect(handle.input.value).toBe('7');
-    expect(handle.pill.textContent).toBe('7w');
-
-    // Non-numeric
-    handle.input.value = 'abc';
-    handle.input.dispatchEvent(new Event('blur'));
-    expect(handle.getWordsPerChunk()).toBe(7);
-    expect(handle.input.value).toBe('7');
-
-    handle.destroy();
-  });
-
-  it('cycles chunk size 1-7 on pill click', () => {
+  it('clamps stepping at boundaries (min 1, max 7)', () => {
     const onChange = vi.fn();
     const handle = createChunkControl(document, {
       initialWordsPerChunk: 6,
       onChange,
     });
 
-    handle.pill.click();
+    // Step up to 7
+    handle.plusBtn.click();
     expect(onChange).toHaveBeenCalledWith(7);
     expect(handle.getWordsPerChunk()).toBe(7);
-    expect(handle.input.value).toBe('7');
 
-    // Wraps back to 1
-    handle.pill.click();
-    expect(onChange).toHaveBeenCalledWith(1);
+    // Step up past 7 - clamped, no new onChange call
+    onChange.mockClear();
+    handle.plusBtn.click();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(handle.getWordsPerChunk()).toBe(7);
+    expect(handle.readout.textContent).toBe('7w');
+
+    // Step down all the way to 1
+    handle.setWordsPerChunk(1);
+    onChange.mockClear();
+
+    handle.minusBtn.click();
+    expect(onChange).not.toHaveBeenCalled();
     expect(handle.getWordsPerChunk()).toBe(1);
-    expect(handle.input.value).toBe('1');
+    expect(handle.readout.textContent).toBe('1w');
 
     handle.destroy();
   });
 
-  it('handles Enter key on input by blurring', () => {
+  it('allows inline numeric editing on readout click and commits on Enter', () => {
     const onChange = vi.fn();
-    const handle = createChunkControl(document, { onChange });
+    const handle = createChunkControl(document, {
+      initialWordsPerChunk: 3,
+      onChange,
+    });
 
-    handle.input.value = '2';
-    const blurSpy = vi.spyOn(handle.input, 'blur');
+    handle.readout.click();
+    const input = handle.getInlineInput();
+    expect(input).not.toBeNull();
+    expect(input?.className).toBe('chunk-inline-input');
+    expect(input?.value).toBe('3');
 
-    handle.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    expect(blurSpy).toHaveBeenCalled();
+    input!.value = '5';
+    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+    expect(handle.getInlineInput()).toBeNull();
+    expect(handle.getWordsPerChunk()).toBe(5);
+    expect(handle.readout.textContent).toBe('5w');
+    expect(onChange).toHaveBeenCalledWith(5);
+
+    handle.destroy();
+  });
+
+  it('commits inline numeric edit on blur', () => {
+    const onChange = vi.fn();
+    const handle = createChunkControl(document, {
+      initialWordsPerChunk: 3,
+      onChange,
+    });
+
+    handle.readout.click();
+    const input = handle.getInlineInput();
+    expect(input).not.toBeNull();
+
+    input!.value = '2';
+    input!.dispatchEvent(new Event('blur'));
+
+    expect(handle.getInlineInput()).toBeNull();
     expect(handle.getWordsPerChunk()).toBe(2);
+    expect(handle.readout.textContent).toBe('2w');
+    expect(onChange).toHaveBeenCalledWith(2);
+
+    handle.destroy();
+  });
+
+  it('cancels inline numeric edit on Escape without changing value or triggering onChange', () => {
+    const onChange = vi.fn();
+    const handle = createChunkControl(document, {
+      initialWordsPerChunk: 4,
+      onChange,
+    });
+
+    handle.readout.click();
+    const input = handle.getInlineInput();
+    expect(input).not.toBeNull();
+
+    input!.value = '6';
+    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    expect(handle.getInlineInput()).toBeNull();
+    expect(handle.getWordsPerChunk()).toBe(4);
+    expect(handle.readout.textContent).toBe('4w');
+    expect(onChange).not.toHaveBeenCalled();
+
+    handle.destroy();
+  });
+
+  it('clamps invalid or out-of-range inline numeric inputs on commit', () => {
+    const onChange = vi.fn();
+    const handle = createChunkControl(document, {
+      initialWordsPerChunk: 3,
+      onChange,
+    });
+
+    // Below min
+    handle.readout.click();
+    let input = handle.getInlineInput();
+    input!.value = '0';
+    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(handle.getWordsPerChunk()).toBe(1);
+    expect(handle.readout.textContent).toBe('1w');
+
+    // Above max
+    handle.readout.click();
+    input = handle.getInlineInput();
+    input!.value = '99';
+    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(handle.getWordsPerChunk()).toBe(7);
+    expect(handle.readout.textContent).toBe('7w');
+
+    // Non-numeric keeps current value
+    handle.readout.click();
+    input = handle.getInlineInput();
+    input!.value = 'abc';
+    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(handle.getWordsPerChunk()).toBe(7);
+    expect(handle.readout.textContent).toBe('7w');
+
+    handle.destroy();
+  });
+
+  it('updates via setWordsPerChunk programmatic call with optional trigger', () => {
+    const onChange = vi.fn();
+    const handle = createChunkControl(document, {
+      initialWordsPerChunk: 3,
+      onChange,
+    });
+
+    handle.setWordsPerChunk(5);
+    expect(handle.getWordsPerChunk()).toBe(5);
+    expect(handle.readout.textContent).toBe('5w');
+    expect(onChange).not.toHaveBeenCalled();
+
+    handle.setWordsPerChunk(2, true);
+    expect(handle.getWordsPerChunk()).toBe(2);
+    expect(handle.readout.textContent).toBe('2w');
+    expect(onChange).toHaveBeenCalledWith(2);
 
     handle.destroy();
   });
@@ -256,7 +344,7 @@ describe('createHighlightControl', () => {
 });
 
 describe('createBadgeControls', () => {
-  it('creates composite badge group with chunk numeric input and highlight popover', () => {
+  it('creates composite badge group with unified chunk stepper and highlight popover', () => {
     const onChunkSizeChange = vi.fn();
     const onHighlightModeChange = vi.fn();
 
@@ -271,10 +359,21 @@ describe('createBadgeControls', () => {
     expect(handle.chunkControl.getWordsPerChunk()).toBe(4);
     expect(handle.highlightControl.getMode()).toBe('phrase-center');
 
-    handle.chunkControl.input.value = '2';
-    handle.chunkControl.input.dispatchEvent(new Event('input'));
-    expect(onChunkSizeChange).toHaveBeenCalledWith(2);
+    // Stepper minus button steps down to 3
+    handle.chunkControl.minusBtn.click();
+    expect(onChunkSizeChange).toHaveBeenCalledWith(3);
+    expect(handle.chunkControl.getWordsPerChunk()).toBe(3);
 
+    // Readout inline edit steps to 5
+    handle.chunkControl.readout.click();
+    const inlineInput = handle.chunkControl.getInlineInput();
+    expect(inlineInput).not.toBeNull();
+    inlineInput!.value = '5';
+    inlineInput!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(onChunkSizeChange).toHaveBeenCalledWith(5);
+    expect(handle.chunkControl.getWordsPerChunk()).toBe(5);
+
+    // Highlight mode selection
     handle.highlightControl.open();
     const uniformBtn = handle.highlightControl.menu.querySelector<HTMLButtonElement>(
       '[data-mode="uniform"]',
