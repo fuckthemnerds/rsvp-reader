@@ -3,6 +3,13 @@ import type { Chunk } from '../engine/types';
 import type { ViewportHandle } from './viewport';
 import { iconClose } from './icons';
 
+export interface StructuredParagraphInput {
+  readonly text: string;
+  readonly locator: unknown;
+  readonly isHeading?: boolean;
+  readonly headingLevel?: 1 | 2 | 3;
+}
+
 export interface PauseViewHandle {
   readonly element: HTMLElement;
   toggle(): boolean;
@@ -14,10 +21,10 @@ export interface PauseViewHandle {
   isAutoMode(): boolean;
   peek(): void;
   togglePeek(): boolean;
-  setParagraphs(paragraphs: readonly { readonly text: string; readonly locator: unknown }[]): void;
+  setParagraphs(paragraphs: readonly StructuredParagraphInput[]): void;
   setChunks(chunks: readonly Chunk[]): void;
-  setSource(paragraphs: readonly { readonly text: string; readonly locator: unknown }[]): void;
-  setChapters(paragraphs: readonly { readonly text: string; readonly locator: unknown }[]): void;
+  setSource(paragraphs: readonly StructuredParagraphInput[]): void;
+  setChapters(paragraphs: readonly StructuredParagraphInput[]): void;
   setPlayer(player: Player): void;
   destroy(): void;
 }
@@ -40,9 +47,58 @@ function seekPlayer(player: Player, index: number): void {
 }
 
 function normalizeParagraphs(
-  value: readonly { readonly text: string; readonly locator: unknown }[],
-): { text: string; locator: unknown }[] {
-  return value.map((paragraph) => ({ text: paragraph.text, locator: paragraph.locator }));
+  value: readonly StructuredParagraphInput[],
+): { text: string; locator: unknown; isHeading?: boolean; headingLevel?: 1 | 2 | 3 }[] {
+  return value.map((paragraph) => {
+    const item: {
+      text: string;
+      locator: unknown;
+      isHeading?: boolean;
+      headingLevel?: 1 | 2 | 3;
+    } = {
+      text: paragraph.text,
+      locator: paragraph.locator,
+    };
+    if (paragraph.isHeading !== undefined) {
+      item.isHeading = paragraph.isHeading;
+    }
+    if (paragraph.headingLevel !== undefined) {
+      item.headingLevel = paragraph.headingLevel;
+    }
+    return item;
+  });
+}
+
+function parseHeading(paragraph: {
+  text: string;
+  isHeading?: boolean;
+  headingLevel?: 1 | 2 | 3;
+}): {
+  isHeading: boolean;
+  level: 1 | 2 | 3;
+  cleanText: string;
+} {
+  if (paragraph.isHeading) {
+    return {
+      isHeading: true,
+      level: paragraph.headingLevel ?? 1,
+      cleanText: paragraph.text,
+    };
+  }
+  const match = paragraph.text.match(/^(#{1,3})\s+(.*)$/);
+  if (match && match[1] && match[2]) {
+    const level = match[1].length as 1 | 2 | 3;
+    return {
+      isHeading: true,
+      level,
+      cleanText: match[2],
+    };
+  }
+  return {
+    isHeading: false,
+    level: 1,
+    cleanText: paragraph.text,
+  };
 }
 
 export function createPauseView(player: Player, viewport: ViewportHandle): PauseViewHandle {
@@ -51,28 +107,30 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   let currentPlayer: Player = player;
   let autoMode = false;
   let open = false;
-  let paragraphs: { text: string; locator: unknown }[] = [];
+  let paragraphs: {
+    text: string;
+    locator: unknown;
+    isHeading?: boolean;
+    headingLevel?: 1 | 2 | 3;
+  }[] = [];
   let chunks: Chunk[] = [];
   let unsubscribe: (() => void) | null = null;
 
   const element = doc.createElement('div');
-  element.className = 'rsvp-pause-view';
-  element.setAttribute('aria-label', 'Full page context view');
-
-  const panel = doc.createElement('div');
-  panel.className = 'rsvp-pause-panel';
+  element.className = 'rsvp-reader-context rsvp-pause-view';
+  element.setAttribute('aria-label', 'Chapter context view');
 
   const header = doc.createElement('div');
-  header.className = 'rsvp-pause-header';
+  header.className = 'rsvp-context-header rsvp-pause-header';
 
   const titleGroup = doc.createElement('div');
-  titleGroup.className = 'rsvp-pause-title-group';
+  titleGroup.className = 'rsvp-context-title-group rsvp-pause-title-group';
 
   const heading = doc.createElement('h2');
   heading.textContent = 'Chapter Context';
 
   const autoToggleLabel = doc.createElement('label');
-  autoToggleLabel.className = 'rsvp-pause-auto-toggle';
+  autoToggleLabel.className = 'rsvp-context-auto-toggle rsvp-pause-auto-toggle';
   const autoCheckbox = doc.createElement('input');
   autoCheckbox.type = 'checkbox';
   autoCheckbox.checked = autoMode;
@@ -84,7 +142,7 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   titleGroup.append(heading, autoToggleLabel);
 
   const closeButton = doc.createElement('button');
-  closeButton.className = 'rsvp-pause-close';
+  closeButton.className = 'rsvp-context-close rsvp-pause-close';
   closeButton.type = 'button';
   closeButton.title = 'Close context view (Esc or V)';
   closeButton.setAttribute('aria-label', 'Close context view');
@@ -94,9 +152,8 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   header.append(titleGroup, closeButton);
 
   const content = doc.createElement('div');
-  content.className = 'rsvp-pause-content';
-  panel.append(header, content);
-  element.append(panel);
+  content.className = 'rsvp-context-scroll rsvp-pause-content';
+  element.append(header, content);
 
   function chunksForParagraph(paragraph: { text: string; locator: unknown }): Chunk[] {
     return chunks.filter((chunk) =>
@@ -108,36 +165,83 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
 
   function render(state: PlayerState): void {
     content.textContent = '';
+    let activeElementToScroll: HTMLElement | null = null;
+
     for (const paragraph of paragraphs) {
-      const paragraphElement = doc.createElement('p');
-      paragraphElement.className = 'rsvp-pause-paragraph';
+      const headingInfo = parseHeading(paragraph);
+      let paragraphElement: HTMLElement;
+      if (headingInfo.isHeading) {
+        paragraphElement = doc.createElement(headingInfo.level === 1 ? 'h2' : 'h3');
+        paragraphElement.className = `rsvp-context-heading rsvp-context-h${headingInfo.level}`;
+      } else {
+        paragraphElement = doc.createElement('p');
+        paragraphElement.className = 'rsvp-context-paragraph rsvp-pause-paragraph';
+      }
+
       const paragraphChunks = chunksForParagraph(paragraph);
       if (paragraphChunks.length === 0) {
-        paragraphElement.textContent = paragraph.text;
+        paragraphElement.textContent = headingInfo.cleanText;
         content.append(paragraphElement);
         continue;
       }
+
       for (const chunk of paragraphChunks) {
-        const words = chunk.text.split(/\s+/u).filter((word: string) => word.length > 0);
-        for (const word of words) {
-          const span = doc.createElement('span');
-          span.className = 'rsvp-pause-word';
-          const chunkIndex = chunks.indexOf(chunk);
-          if (chunkIndex === state.chunkIndex) span.classList.add('is-active');
-          span.textContent = word;
-          span.addEventListener('click', () => {
+        const chunkIndex = chunks.indexOf(chunk);
+        const isActive = chunkIndex === state.chunkIndex;
+
+        const tokensInParagraph = chunk.tokens.filter((token) =>
+          sameLocator(token.locator, paragraph.locator),
+        );
+        if (tokensInParagraph.length === 0) continue;
+
+        const chunkSpan = doc.createElement('span');
+        chunkSpan.className = `rsvp-context-chunk ${isActive ? 'is-active is-active-chunk' : ''}`;
+        chunkSpan.dataset.chunkIndex = String(chunkIndex);
+
+        for (const token of tokensInParagraph) {
+          const wordSpan = doc.createElement('span');
+          wordSpan.className = `rsvp-context-word rsvp-pause-word ${isActive ? 'is-active' : ''}`;
+          wordSpan.textContent = token.text;
+          wordSpan.addEventListener('click', (e) => {
+            e.stopPropagation();
             seekPlayer(currentPlayer, chunkIndex >= 0 ? chunkIndex : 0);
+            closeView();
+            currentPlayer.play();
           });
-          paragraphElement.append(span, doc.createTextNode(' '));
+          chunkSpan.append(wordSpan, doc.createTextNode(' '));
         }
+
+        chunkSpan.addEventListener('click', () => {
+          seekPlayer(currentPlayer, chunkIndex >= 0 ? chunkIndex : 0);
+          closeView();
+          currentPlayer.play();
+        });
+
+        if (isActive) {
+          activeElementToScroll = chunkSpan;
+        }
+
+        paragraphElement.append(chunkSpan);
       }
+
       content.append(paragraphElement);
+    }
+
+    if (activeElementToScroll) {
+      try {
+        if (typeof activeElementToScroll.scrollIntoView === 'function') {
+          activeElementToScroll.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      } catch {
+        // Fallback for environments lacking full scrollIntoView
+      }
     }
   }
 
   function openView(): void {
     open = true;
     element.classList.add('is-open');
+    viewport.element.classList.add('rsvp-context-hidden');
     const state = currentPlayer.getState();
     render(state);
   }
@@ -145,6 +249,7 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   function closeView(): void {
     open = false;
     element.classList.remove('is-open');
+    viewport.element.classList.remove('rsvp-context-hidden');
   }
 
   function toggleView(): boolean {
@@ -183,12 +288,11 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
 
   subscribe(currentPlayer);
 
-  const setParagraphsImpl = (
-    value: readonly { readonly text: string; readonly locator: unknown }[],
-  ) => {
+  const setParagraphsImpl = (value: readonly StructuredParagraphInput[]) => {
     paragraphs = normalizeParagraphs(value);
     if (open) render(currentPlayer.getState());
   };
+
   const setChunksImpl = (value: readonly Chunk[]) => {
     chunks = [...value];
     if (open) render(currentPlayer.getState());
@@ -212,6 +316,7 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
     setPlayer,
     destroy: () => {
       if (unsubscribe !== null) unsubscribe();
+      viewport.element.classList.remove('rsvp-context-hidden');
       element.remove();
     },
   };

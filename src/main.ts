@@ -631,7 +631,9 @@ window.addEventListener('keydown', (event) => {
       sidebar?.toggle();
       break;
     case 'Escape':
-      if (sidebar?.isOpen()) {
+      if (pauseView?.isOpen()) {
+        pauseView.close();
+      } else if (sidebar?.isOpen()) {
         sidebar.close();
       } else if (activeView === 'reader') {
         setView('hub');
@@ -718,7 +720,7 @@ hubView = createHubView(doc, {
 });
 
 root.append(typography.element);
-root.append(pauseView.element);
+stage.append(pauseView.element);
 root.append(libraryDrawer.element);
 root.append(sidebar.element);
 root.append(hubView.element);
