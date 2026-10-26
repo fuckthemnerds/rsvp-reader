@@ -129,17 +129,48 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   const heading = doc.createElement('h2');
   heading.textContent = 'Chapter Context';
 
-  const autoToggleLabel = doc.createElement('label');
-  autoToggleLabel.className = 'rsvp-context-auto-toggle rsvp-pause-auto-toggle';
-  const autoCheckbox = doc.createElement('input');
-  autoCheckbox.type = 'checkbox';
-  autoCheckbox.checked = autoMode;
-  autoCheckbox.addEventListener('change', () => {
-    setAutoMode(autoCheckbox.checked);
-  });
-  autoToggleLabel.append(autoCheckbox, doc.createTextNode(' Show on Pause'));
+  const switchBtn = doc.createElement('button');
+  switchBtn.type = 'button';
+  switchBtn.setAttribute('role', 'switch');
+  switchBtn.className = 'rsvp-toggle-switch rsvp-context-auto-toggle rsvp-pause-auto-toggle';
+  switchBtn.setAttribute('aria-checked', String(autoMode));
 
-  titleGroup.append(heading, autoToggleLabel);
+  const switchTrack = doc.createElement('span');
+  switchTrack.className = `rsvp-toggle-track ${autoMode ? 'is-checked' : ''}`;
+
+  const switchThumb = doc.createElement('span');
+  switchThumb.className = 'rsvp-toggle-thumb';
+  switchTrack.append(switchThumb);
+
+  const switchLabel = doc.createElement('span');
+  switchLabel.className = 'rsvp-toggle-label';
+  switchLabel.textContent = 'Show on Pause';
+
+  switchBtn.append(switchTrack, switchLabel);
+
+  function updateSwitchUI(checked: boolean): void {
+    switchBtn.setAttribute('aria-checked', String(checked));
+    if (checked) {
+      switchTrack.classList.add('is-checked');
+      switchBtn.classList.add('is-checked');
+    } else {
+      switchTrack.classList.remove('is-checked');
+      switchBtn.classList.remove('is-checked');
+    }
+  }
+
+  switchBtn.addEventListener('click', () => {
+    setAutoMode(!autoMode);
+  });
+
+  switchBtn.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      setAutoMode(!autoMode);
+    }
+  });
+
+  titleGroup.append(heading, switchBtn);
 
   const closeButton = doc.createElement('button');
   closeButton.className = 'rsvp-context-close rsvp-pause-close';
@@ -283,7 +314,7 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
 
   function setAutoMode(enabled: boolean): void {
     autoMode = enabled;
-    autoCheckbox.checked = enabled;
+    updateSwitchUI(enabled);
     if (!enabled) return;
     const state = currentPlayer.getState();
     if (!state.playing) openView();

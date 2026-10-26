@@ -282,4 +282,49 @@ describe('createPauseView', () => {
 
     handle.destroy();
   });
+
+  it('renders a Carbon switch button with role="switch" and toggles on click and keypress', () => {
+    const { player } = createMockPlayer();
+    const handle = createPauseView(player, mockViewport);
+
+    const switchBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-toggle-switch');
+    expect(switchBtn).not.toBeNull();
+    expect(switchBtn?.getAttribute('role')).toBe('switch');
+    expect(switchBtn?.getAttribute('aria-checked')).toBe('false');
+
+    const track = switchBtn?.querySelector('.rsvp-toggle-track');
+    expect(track).not.toBeNull();
+    expect(track?.classList.contains('is-checked')).toBe(false);
+
+    const thumb = track?.querySelector('.rsvp-toggle-thumb');
+    expect(thumb).not.toBeNull();
+
+    const label = switchBtn?.querySelector('.rsvp-toggle-label');
+    expect(label?.textContent).toBe('Show on Pause');
+
+    // Click to toggle on
+    switchBtn?.click();
+    expect(handle.isAutoMode()).toBe(true);
+    expect(switchBtn?.getAttribute('aria-checked')).toBe('true');
+    expect(track?.classList.contains('is-checked')).toBe(true);
+
+    // Space key to toggle off
+    switchBtn?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+    expect(handle.isAutoMode()).toBe(false);
+    expect(switchBtn?.getAttribute('aria-checked')).toBe('false');
+    expect(track?.classList.contains('is-checked')).toBe(false);
+
+    // Enter key to toggle on
+    switchBtn?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(handle.isAutoMode()).toBe(true);
+    expect(switchBtn?.getAttribute('aria-checked')).toBe('true');
+    expect(track?.classList.contains('is-checked')).toBe(true);
+
+    // External setAutoMode(false) synchronizes the switch UI
+    handle.setAutoMode(false);
+    expect(switchBtn?.getAttribute('aria-checked')).toBe('false');
+    expect(track?.classList.contains('is-checked')).toBe(false);
+
+    handle.destroy();
+  });
 });

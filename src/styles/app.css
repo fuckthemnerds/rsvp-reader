@@ -328,8 +328,8 @@ body.is-reading .controls-wrapper:hover {
   display: flex;
   align-items: center;
   height: 32px;
-  background-color: var(--cds-layer-02);
-  border: 1px solid var(--cds-border-strong, #8d8d8d);
+  background-color: var(--cds-layer-01);
+  border: 1px solid var(--cds-border-subtle);
   box-sizing: border-box;
 }
 
@@ -339,7 +339,7 @@ body.is-reading .controls-wrapper:hover {
   height: 100%;
   border: none;
   background: transparent;
-  color: var(--cds-text-primary);
+  color: var(--cds-text-secondary);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -363,12 +363,12 @@ body.is-reading .controls-wrapper:hover {
   height: 100%;
   font-family: var(--cds-font-mono);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--cds-text-primary);
   background: transparent;
   border: none;
-  border-left: 1px solid var(--cds-border-strong, #8d8d8d);
-  border-right: 1px solid var(--cds-border-strong, #8d8d8d);
+  border-left: 1px solid var(--cds-border-subtle);
+  border-right: 1px solid var(--cds-border-subtle);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -388,13 +388,13 @@ body.is-reading .controls-wrapper:hover {
   padding: 0 var(--cds-spacing-02);
   font-family: var(--cds-font-mono);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   text-align: center;
   color: var(--cds-text-primary);
   background-color: var(--cds-field);
   border: none;
-  border-left: 1px solid var(--cds-border-strong, #8d8d8d);
-  border-right: 1px solid var(--cds-border-strong, #8d8d8d);
+  border-left: 1px solid var(--cds-border-subtle);
+  border-right: 1px solid var(--cds-border-subtle);
   outline: 2px solid var(--cds-focus);
   outline-offset: -2px;
   box-sizing: border-box;
@@ -430,10 +430,10 @@ body.is-reading .controls-wrapper:hover {
   padding: 0 var(--cds-spacing-03);
   font-family: var(--cds-font-mono);
   font-size: 12px;
-  font-weight: 600;
-  border: 1px solid var(--cds-border-strong, #8d8d8d);
+  font-weight: 500;
+  border: 1px solid var(--cds-border-subtle);
   border-radius: 0;
-  background-color: var(--cds-layer-02);
+  background-color: var(--cds-layer-01);
   color: var(--cds-text-primary);
   cursor: pointer;
   display: inline-flex;
@@ -447,7 +447,7 @@ body.is-reading .controls-wrapper:hover {
 .rsvp-highlight-btn:hover {
   background-color: var(--cds-layer-hover);
   color: var(--cds-text-primary);
-  border-color: var(--cds-border-strong, #8d8d8d);
+  border-color: var(--cds-border-strong);
 }
 
 /* Highlight Mode Dropdown Popover */
@@ -1295,20 +1295,77 @@ body.is-reading .controls-wrapper:hover {
   margin: 0;
 }
 
+/* Carbon v11 Toggle Switch */
+.rsvp-toggle-switch,
 .rsvp-context-auto-toggle,
 .rsvp-pause-auto-toggle {
-  font-size: 12px;
-  color: var(--cds-text-secondary);
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--cds-spacing-02);
+  gap: var(--cds-spacing-03);
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
   cursor: pointer;
+  font-family: inherit;
   user-select: none;
 }
 
-.rsvp-context-auto-toggle input,
-.rsvp-pause-auto-toggle input {
-  accent-color: var(--cds-interactive);
+.rsvp-toggle-switch:focus-visible,
+.rsvp-context-auto-toggle:focus-visible,
+.rsvp-pause-auto-toggle:focus-visible {
+  outline: 2px solid var(--cds-focus);
+  outline-offset: 2px;
+}
+
+.rsvp-toggle-track {
+  position: relative;
+  width: 32px;
+  height: 16px;
+  border-radius: 8px;
+  background-color: var(--cds-layer-03);
+  border: 1px solid var(--cds-border-subtle);
+  box-sizing: border-box;
+  transition:
+    background-color var(--cds-motion-fast),
+    border-color var(--cds-motion-fast);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.rsvp-toggle-thumb {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  transition: transform var(--cds-motion-fast);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.rsvp-toggle-track.is-checked {
+  background-color: var(--cds-interactive);
+  border-color: var(--cds-interactive);
+}
+
+.rsvp-toggle-track.is-checked .rsvp-toggle-thumb {
+  transform: translateX(16px);
+}
+
+.rsvp-toggle-label {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--cds-text-secondary);
+  letter-spacing: 0.16px;
+  transition: color var(--cds-motion-fast);
+}
+
+.rsvp-toggle-switch:hover .rsvp-toggle-label,
+.rsvp-context-auto-toggle:hover .rsvp-toggle-label {
+  color: var(--cds-text-primary);
 }
 
 .rsvp-context-close,
