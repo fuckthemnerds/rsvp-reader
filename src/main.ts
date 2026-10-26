@@ -150,6 +150,7 @@ const fullscreenButton = doc.createElement('button');
 fullscreenButton.type = 'button';
 fullscreenButton.className = 'rsvp-top-btn';
 fullscreenButton.title = 'Toggle Fullscreen';
+fullscreenButton.setAttribute('aria-label', 'Toggle fullscreen');
 fullscreenButton.append(iconFullscreen());
 fullscreenButton.addEventListener('click', toggleFullscreen);
 

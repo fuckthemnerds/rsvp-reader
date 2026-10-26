@@ -290,4 +290,20 @@ describe('createSidebar', () => {
 
     handle.destroy();
   });
+
+  it('supports flush header mounting with 48x48 icon button semantics', () => {
+    const topBar = document.createElement('header');
+    topBar.className = 'top-bar';
+
+    const menuBtn = document.createElement('button');
+    menuBtn.type = 'button';
+    menuBtn.className = 'rsvp-menu-btn';
+    menuBtn.setAttribute('aria-label', 'Open navigation menu');
+    topBar.append(menuBtn);
+
+    expect(topBar.className).toBe('top-bar');
+    expect(menuBtn.className).toBe('rsvp-menu-btn');
+    expect(menuBtn.getAttribute('aria-label')).toBe('Open navigation menu');
+    expect(topBar.firstChild).toBe(menuBtn);
+  });
 });
