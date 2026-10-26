@@ -44,6 +44,8 @@ export interface SyncTransportImpl {
   write(state: SyncState): Promise<SyncResult>;
   delete(bookId: string): Promise<void>;
   list(): Promise<string[]>;
+  readRaw?(filename: string): Promise<string | null>;
+  writeRaw?(filename: string, content: string): Promise<void>;
 }
 
 /** Sync operation result. */

@@ -156,6 +156,35 @@ export class LocalSyncTransport implements SyncTransportImpl {
       return [];
     }
   }
+
+  /** Read a raw file (e.g. <md5>.notes.json) by relative filename. */
+  async readRaw(filename: string): Promise<string | null> {
+    const invoke = await this.ensureInvoke();
+    if (!invoke) {
+      if (typeof localStorage === 'undefined') return null;
+      return localStorage.getItem(`rsvp-sync-${this.basePath}/${filename}`);
+    }
+    try {
+      return await invoke<string>('sync_read', { path: `${this.basePath}/${filename}` });
+    } catch {
+      return null;
+    }
+  }
+
+  /** Write a raw file (e.g. <md5>.notes.json) by relative filename. */
+  async writeRaw(filename: string, content: string): Promise<void> {
+    const invoke = await this.ensureInvoke();
+    if (!invoke) {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(`rsvp-sync-${this.basePath}/${filename}`, content);
+      }
+      return;
+    }
+    await invoke('sync_write', {
+      path: `${this.basePath}/${filename}`,
+      contents: content,
+    });
+  }
 }
 
 /** Create a LocalSyncTransport from a Tauri fs path. */
