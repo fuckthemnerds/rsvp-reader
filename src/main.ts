@@ -12,6 +12,7 @@ import { createPauseView } from './ui/pause-view';
 import { createLibraryDrawer } from './ui/library-drawer';
 import { createSidebar } from './ui/sidebar';
 import { createHubView } from './ui/hub-view';
+import { createBadgeControls } from './ui/controls';
 import { attachTouchControls } from './ui/touch';
 import {
   iconMenu,
@@ -228,33 +229,21 @@ wpmPlusBtn.addEventListener('click', (e) => {
 
 wpmControlGroup.append(wpmMinusBtn, wpmLabel, wpmPlusBtn);
 
-// Badge controls (Chunk size & Highlight mode)
-const badgeGroup = doc.createElement('div');
-badgeGroup.className = 'badge-group';
-
-const chunkPill = doc.createElement('button');
-chunkPill.type = 'button';
-chunkPill.className = 'rsvp-pill-badge';
-chunkPill.textContent = `${wordsPerChunk}w`;
-chunkPill.title = 'Chunk size: click to cycle 1-7 words (or [ / ])';
-chunkPill.addEventListener('click', () => {
-  wordsPerChunk = wordsPerChunk >= 7 ? 1 : wordsPerChunk + 1;
-  chunkPill.textContent = `${wordsPerChunk}w`;
-  rebuild(player?.getState().chunkIndex ?? 0);
+// Badge controls (Chunk size numeric input & Highlight mode popover)
+const badgeControls = createBadgeControls(doc, {
+  initialChunkSize: wordsPerChunk,
+  initialHighlightMode: highlightMode,
+  onChunkSizeChange: (nextChunkSize) => {
+    wordsPerChunk = nextChunkSize;
+    rebuild(player?.getState().chunkIndex ?? 0);
+  },
+  onHighlightModeChange: (nextMode) => {
+    highlightMode = nextMode;
+    player?.setHighlightMode(nextMode);
+  },
 });
 
-const modePill = doc.createElement('button');
-modePill.type = 'button';
-modePill.className = 'rsvp-pill-badge';
-modePill.textContent = highlightMode.toUpperCase();
-modePill.title = 'Highlight mode: click to cycle (or H)';
-modePill.addEventListener('click', () => {
-  cycleHighlightMode();
-  modePill.textContent = highlightMode.toUpperCase();
-});
-
-badgeGroup.append(chunkPill, modePill);
-controlsLeft.append(wpmControlGroup, badgeGroup);
+controlsLeft.append(wpmControlGroup, badgeControls.element);
 
 // Progress section
 const progressSection = doc.createElement('div');
@@ -328,8 +317,8 @@ function render(state: PlayerState): void {
       ? '0 / 0'
       : `${pct}% • ${timeLeftStr} (${state.chunkIndex + 1}/${chunks.length})`;
 
-  chunkPill.textContent = `${wordsPerChunk}w`;
-  modePill.textContent = state.highlightMode.toUpperCase();
+  badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
+  badgeControls.highlightControl.setMode(state.highlightMode);
 
   // Progress and sync updates on state change
   if (index >= 0 && state.chunk) {
@@ -453,6 +442,7 @@ function cycleHighlightMode(): void {
   const next = HIGHLIGHT_MODES[(index + 1) % HIGHLIGHT_MODES.length];
   if (next === undefined) return;
   highlightMode = next;
+  badgeControls.highlightControl.setMode(next);
   player?.setHighlightMode(next);
 }
 
@@ -608,10 +598,12 @@ window.addEventListener('keydown', (event) => {
       break;
     case '[':
       wordsPerChunk = Math.max(1, wordsPerChunk - 1);
+      badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
       rebuild(player?.getState().chunkIndex ?? 0);
       break;
     case ']':
       wordsPerChunk = Math.min(7, wordsPerChunk + 1);
+      badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
       rebuild(player?.getState().chunkIndex ?? 0);
       break;
     case 'r':
@@ -631,7 +623,9 @@ window.addEventListener('keydown', (event) => {
       sidebar?.toggle();
       break;
     case 'Escape':
-      if (pauseView?.isOpen()) {
+      if (badgeControls.highlightControl.isOpen()) {
+        badgeControls.highlightControl.close();
+      } else if (pauseView?.isOpen()) {
         pauseView.close();
       } else if (sidebar?.isOpen()) {
         if (sidebar.getSubview() !== 'main') {
