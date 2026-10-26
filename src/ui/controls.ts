@@ -7,7 +7,7 @@
  */
 
 import type { HighlightMode } from '../engine/types';
-import { iconCheckmark } from './icons';
+import { iconCheckmark, iconSubtract, iconAdd } from './icons';
 
 export interface HighlightModeDef {
   readonly id: HighlightMode;
@@ -55,8 +55,12 @@ export interface ChunkControlOptions {
 
 export interface ChunkControlHandle {
   readonly element: HTMLElement;
+  readonly minusBtn: HTMLButtonElement;
+  readonly readout: HTMLButtonElement;
+  readonly plusBtn: HTMLButtonElement;
   readonly input: HTMLInputElement;
   readonly pill: HTMLButtonElement;
+  getInlineInput(): HTMLInputElement | null;
   getWordsPerChunk(): number;
   setWordsPerChunk(n: number, triggerChange?: boolean): void;
   destroy(): void;
@@ -67,72 +71,139 @@ export function createChunkControl(
   options: ChunkControlOptions,
 ): ChunkControlHandle {
   let wordsPerChunk = clampChunkSize(options.initialWordsPerChunk ?? 3);
+  let isEditing = false;
+  let currentInlineInput: HTMLInputElement | null = null;
 
   const container = doc.createElement('div');
   container.className = 'chunk-control-group';
 
-  const input = doc.createElement('input');
-  input.type = 'number';
-  input.min = '1';
-  input.max = '7';
-  input.value = String(wordsPerChunk);
-  input.className = 'chunk-input';
-  input.title = 'Chunk size: type 1-7 words';
-  input.setAttribute('aria-label', 'Chunk size in words (1-7)');
+  const minusBtn = doc.createElement('button');
+  minusBtn.type = 'button';
+  minusBtn.className = 'chunk-step-btn chunk-step-btn--minus';
+  minusBtn.title = 'Decrease chunk size by 1 (or [)';
+  minusBtn.setAttribute('aria-label', 'Decrease chunk size');
+  minusBtn.append(iconSubtract());
 
-  const pill = doc.createElement('button');
-  pill.type = 'button';
-  pill.className = 'rsvp-pill-badge chunk-pill';
-  pill.textContent = `${wordsPerChunk}w`;
-  pill.title = 'Chunk size: click to cycle 1-7 words (or [ / ])';
+  const readout = doc.createElement('button');
+  readout.type = 'button';
+  readout.className = 'chunk-readout';
+  readout.textContent = `${wordsPerChunk}w`;
+  readout.title = 'Chunk size: click to type 1-7 words (or [ / ])';
+  readout.setAttribute('aria-label', `Chunk size: ${wordsPerChunk} words`);
+
+  const plusBtn = doc.createElement('button');
+  plusBtn.type = 'button';
+  plusBtn.className = 'chunk-step-btn chunk-step-btn--plus';
+  plusBtn.title = 'Increase chunk size by 1 (or ])';
+  plusBtn.setAttribute('aria-label', 'Increase chunk size');
+  plusBtn.append(iconAdd());
+
+  const legacyInput = doc.createElement('input');
+  legacyInput.type = 'number';
+  legacyInput.min = '1';
+  legacyInput.max = '7';
+  legacyInput.value = String(wordsPerChunk);
 
   function applyValue(newVal: number, trigger: boolean): void {
     const clamped = clampChunkSize(newVal);
     const changed = clamped !== wordsPerChunk;
     wordsPerChunk = clamped;
-    input.value = String(wordsPerChunk);
-    pill.textContent = `${wordsPerChunk}w`;
+    readout.textContent = `${wordsPerChunk}w`;
+    readout.setAttribute('aria-label', `Chunk size: ${wordsPerChunk} words`);
+    legacyInput.value = String(wordsPerChunk);
+    if (currentInlineInput) {
+      currentInlineInput.value = String(wordsPerChunk);
+    }
     if (changed && trigger) {
       options.onChange(wordsPerChunk);
     }
   }
 
-  function handleUserInput(): void {
-    const parsed = Number.parseInt(input.value, 10);
-    if (!Number.isNaN(parsed)) {
-      applyValue(parsed, true);
-    } else {
-      input.value = String(wordsPerChunk);
+  function startInlineEdit(): void {
+    if (isEditing) return;
+    isEditing = true;
+
+    const inlineInput = doc.createElement('input');
+    inlineInput.type = 'number';
+    inlineInput.min = '1';
+    inlineInput.max = '7';
+    inlineInput.value = String(wordsPerChunk);
+    inlineInput.className = 'chunk-inline-input';
+    inlineInput.setAttribute('aria-label', 'Chunk size in words (1-7)');
+    currentInlineInput = inlineInput;
+
+    let committed = false;
+
+    const finish = (save: boolean) => {
+      if (committed) return;
+      committed = true;
+      if (save) {
+        const parsed = Number.parseInt(inlineInput.value, 10);
+        if (!Number.isNaN(parsed)) {
+          applyValue(parsed, true);
+        }
+      }
+      if (inlineInput.parentNode) {
+        inlineInput.replaceWith(readout);
+      }
+      currentInlineInput = null;
+      isEditing = false;
+    };
+
+    inlineInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        finish(true);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        finish(false);
+      }
+    });
+
+    inlineInput.addEventListener('blur', () => {
+      finish(true);
+    });
+
+    readout.replaceWith(inlineInput);
+    inlineInput.focus();
+    if (typeof inlineInput.select === 'function') {
+      inlineInput.select();
     }
   }
 
-  input.addEventListener('input', handleUserInput);
-  input.addEventListener('change', handleUserInput);
-  input.addEventListener('blur', handleUserInput);
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleUserInput();
-      input.blur();
-    }
+  minusBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    applyValue(wordsPerChunk - 1, true);
   });
 
-  pill.addEventListener('click', () => {
-    const next = wordsPerChunk >= 7 ? 1 : wordsPerChunk + 1;
-    applyValue(next, true);
+  plusBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    applyValue(wordsPerChunk + 1, true);
   });
 
-  container.append(input, pill);
+  readout.addEventListener('click', (e) => {
+    e.stopPropagation();
+    startInlineEdit();
+  });
+
+  container.append(minusBtn, readout, plusBtn);
 
   return {
     element: container,
-    input,
-    pill,
+    minusBtn,
+    readout,
+    plusBtn,
+    input: legacyInput,
+    pill: readout,
+    getInlineInput: () => currentInlineInput,
     getWordsPerChunk: () => wordsPerChunk,
     setWordsPerChunk: (n: number, triggerChange = false) => {
       applyValue(n, triggerChange);
     },
     destroy: () => {
+      if (currentInlineInput?.parentNode) {
+        currentInlineInput.replaceWith(readout);
+      }
       container.remove();
     },
   };
