@@ -152,3 +152,33 @@ export function iconCheckmark(): SVGSVGElement {
     'M13 24L4 15l1.4-1.4 7.6 7.6 13.6-13.6 1.4 1.4z',
   );
 }
+
+/** Carbon Notebook / Notes 20px */
+export function iconNote(): SVGSVGElement {
+  return createSvg(
+    20,
+    20,
+    '0 0 32 32',
+    'M26 4H6C4.9 4 4 4.9 4 6v20c0 1.1.9 2 2 2h20c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM6 6h2v20H6V6zm20 20H10V6h16v20zM14 10h8v2h-8zm0 5h8v2h-8zm0 5h5v2h-5z',
+  );
+}
+
+/** Carbon Download / Export 16px */
+export function iconDownload(): SVGSVGElement {
+  return createSvg(
+    16,
+    16,
+    '0 0 32 32',
+    'M26 24v4H6v-4H4v4c0 1.1.9 2 2 2h20c1.1 0 2-.9 2-2v-4h-2zm-9-5.4l4.3-4.3 1.4 1.4-6.7 6.7-6.7-6.7 1.4-1.4 4.3 4.3V2h2v16.6z',
+  );
+}
+
+/** Carbon Edit / Pen 16px */
+export function iconEdit(): SVGSVGElement {
+  return createSvg(
+    16,
+    16,
+    '0 0 32 32',
+    'M2 26h5.2l14.1-14.1-5.2-5.2L2 20.8V26zm3-3.2v-1.6l11.1-11.1 1.6 1.6L6.6 22.8H5zM27.7 7.5c.4-.4.4-1.1 0-1.5l-3.7-3.7c-.4-.4-1.1-.4-1.5 0l-2.9 2.9 5.2 5.2 2.9-2.9z',
+  );
+}

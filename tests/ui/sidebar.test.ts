@@ -7,7 +7,12 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { createSidebar, type SidebarOptions } from '../../src/ui/sidebar';
+import {
+  createNotesPanel,
+  createSidebar,
+  type SidebarOptions,
+} from '../../src/ui/sidebar';
+import type { Annotation } from '../../src/storage/db';
 
 describe('createSidebar', () => {
   function setup(optionsPartial: Partial<SidebarOptions> = {}) {
@@ -15,6 +20,7 @@ describe('createSidebar', () => {
     const onOpenContext = vi.fn();
     const onOpenDisplay = vi.fn();
     const onOpenDashboard = vi.fn();
+    const onOpenNotes = vi.fn();
     const getCurrentBookTitle = vi.fn(() => 'Test Book Title');
 
     const options: SidebarOptions = {
@@ -22,6 +28,7 @@ describe('createSidebar', () => {
       onOpenContext,
       onOpenDisplay,
       onOpenDashboard,
+      onOpenNotes,
       getCurrentBookTitle,
       ...optionsPartial,
     };
@@ -49,7 +56,7 @@ describe('createSidebar', () => {
     expect(closeBtn?.getAttribute('aria-label')).toBe('Close sidebar');
 
     const items = el.querySelectorAll('.rsvp-sidebar-item');
-    expect(items.length).toBe(4);
+    expect(items.length).toBe(5);
 
     const bookTitle = el.querySelector('.rsvp-sidebar-book-title');
     expect(bookTitle?.textContent).toBe('Test Book Title');
@@ -305,5 +312,179 @@ describe('createSidebar', () => {
     expect(menuBtn.className).toBe('rsvp-menu-btn');
     expect(menuBtn.getAttribute('aria-label')).toBe('Open navigation menu');
     expect(topBar.firstChild).toBe(menuBtn);
+  });
+
+  it('drills down into Notes & Highlights subpanel without closing sidebar', () => {
+    const notesContent = document.createElement('div');
+    notesContent.className = 'mock-notes-content';
+    notesContent.textContent = 'Notes Content';
+
+    const { handle, options } = setup({ notesContent });
+
+    handle.open();
+    expect(handle.isOpen()).toBe(true);
+
+    const notesBtn = handle.element.querySelector<HTMLButtonElement>('[data-action="notes"]');
+    expect(notesBtn).not.toBeNull();
+    const badge = notesBtn?.querySelector('.rsvp-sidebar-badge');
+    expect(badge?.textContent).toBe('N');
+
+    notesBtn?.click();
+
+    expect(options.onOpenNotes).toHaveBeenCalledTimes(1);
+    expect(handle.isOpen()).toBe(true);
+    expect(handle.getSubview()).toBe('notes');
+
+    const subpanelTitle = handle.element.querySelector<HTMLSpanElement>('.rsvp-sidebar-subpanel-title');
+    expect(subpanelTitle?.textContent).toBe('Notes & Highlights');
+
+    const subpanel = handle.element.querySelector<HTMLDivElement>('.rsvp-sidebar-subpanel');
+    expect(subpanel?.textContent).toContain('Notes Content');
+
+    // Updating notes content updates view when active
+    const newContent = document.createElement('div');
+    newContent.textContent = 'Updated Notes List';
+    handle.setNotesContent(newContent);
+    expect(subpanel?.textContent).toContain('Updated Notes List');
+
+    // Back button returns to main
+    const backBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sidebar-back');
+    backBtn?.click();
+    expect(handle.getSubview()).toBe('main');
+
+    handle.destroy();
+  });
+});
+
+describe('createNotesPanel', () => {
+  const sampleAnnotations: Annotation[] = [
+    {
+      id: 'anno-2',
+      bookId: 'book-1',
+      startToken: 20,
+      endToken: 25,
+      locator: { kind: 'cfi', cfi: '/4/2/4' },
+      color: 'blue',
+      note: 'Interesting point on cadence',
+      selectedText: 'world with rhythm',
+      createdAt: 2000,
+      updatedAt: 2000,
+    },
+    {
+      id: 'anno-1',
+      bookId: 'book-1',
+      startToken: 5,
+      endToken: 8,
+      locator: { kind: 'cfi', cfi: '/4/2/2' },
+      color: 'yellow',
+      selectedText: 'speed reading speed',
+      createdAt: 1000,
+      updatedAt: 1000,
+    },
+    {
+      id: 'anno-deleted',
+      bookId: 'book-1',
+      startToken: 2,
+      endToken: 4,
+      locator: { kind: 'cfi', cfi: '/4/2/1' },
+      color: 'green',
+      selectedText: 'deleted highlight',
+      createdAt: 500,
+      updatedAt: 600,
+      deletedAt: 700,
+    },
+  ];
+
+  it('renders empty state when there are no active annotations', () => {
+    const onJump = vi.fn();
+    const panel = createNotesPanel(document, {
+      annotations: [],
+      onJump,
+    });
+
+    const empty = panel.element.querySelector('.rsvp-notes-empty');
+    expect(empty).not.toBeNull();
+    expect(empty?.textContent).toContain('No notes or highlights yet');
+
+    const exportBtn = panel.element.querySelector<HTMLButtonElement>('[data-action="export-markdown"]');
+    expect(exportBtn).not.toBeNull();
+  });
+
+  it('renders active annotations sorted by startToken', () => {
+    const onJump = vi.fn();
+    const onEdit = vi.fn();
+    const onDelete = vi.fn();
+    const onExport = vi.fn();
+
+    const panel = createNotesPanel(document, {
+      annotations: sampleAnnotations,
+      onJump,
+      onEdit,
+      onDelete,
+      onExport,
+    });
+
+    // Deleted annotation must not appear
+    const items = panel.element.querySelectorAll('.rsvp-notes-item');
+    expect(items.length).toBe(2);
+
+    // Sorted by startToken: anno-1 (startToken: 5) comes before anno-2 (startToken: 20)
+    expect(items[0]?.getAttribute('data-id')).toBe('anno-1');
+    expect(items[1]?.getAttribute('data-id')).toBe('anno-2');
+
+    // First item check
+    const dot1 = items[0]?.querySelector('.rsvp-notes-item__dot');
+    expect(dot1?.classList.contains('rsvp-highlight-dot--yellow')).toBe(true);
+    expect(items[0]?.querySelector('.rsvp-notes-item__tokens')?.textContent).toBe('Tokens 6–9');
+    expect(items[0]?.querySelector('.rsvp-notes-item__quote')?.textContent).toBe('"speed reading speed"');
+    // anno-1 has no note
+    expect(items[0]?.querySelector('.rsvp-notes-item__note')).toBeNull();
+
+    // Second item check
+    const dot2 = items[1]?.querySelector('.rsvp-notes-item__dot');
+    expect(dot2?.classList.contains('rsvp-highlight-dot--blue')).toBe(true);
+    expect(items[1]?.querySelector('.rsvp-notes-item__tokens')?.textContent).toBe('Tokens 21–26');
+    expect(items[1]?.querySelector('.rsvp-notes-item__quote')?.textContent).toBe('"world with rhythm"');
+    expect(items[1]?.querySelector('.rsvp-notes-item__note')?.textContent).toContain(
+      'Interesting point on cadence',
+    );
+
+    // Callbacks
+    const jumpBtn = items[0]?.querySelector<HTMLButtonElement>('[data-action="jump"]');
+    jumpBtn?.click();
+    expect(onJump).toHaveBeenCalledTimes(1);
+    expect(onJump).toHaveBeenCalledWith(sampleAnnotations[1]);
+
+    const editBtn = items[1]?.querySelector<HTMLButtonElement>('[data-action="edit"]');
+    editBtn?.click();
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(onEdit).toHaveBeenCalledWith(sampleAnnotations[0]);
+
+    const deleteBtn = items[0]?.querySelector<HTMLButtonElement>('[data-action="delete"]');
+    deleteBtn?.click();
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(onDelete).toHaveBeenCalledWith(sampleAnnotations[1]);
+
+    const exportBtn = panel.element.querySelector<HTMLButtonElement>('[data-action="export-markdown"]');
+    exportBtn?.click();
+    expect(onExport).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates annotations when update() is called', () => {
+    const onJump = vi.fn();
+    const panel = createNotesPanel(document, {
+      annotations: [],
+      onJump,
+    });
+
+    expect(panel.element.querySelector('.rsvp-notes-empty')).not.toBeNull();
+
+    panel.update(sampleAnnotations);
+    expect(panel.element.querySelector('.rsvp-notes-empty')).toBeNull();
+    const items = panel.element.querySelectorAll('.rsvp-notes-item');
+    expect(items.length).toBe(2);
+
+    panel.update([]);
+    expect(panel.element.querySelector('.rsvp-notes-empty')).not.toBeNull();
   });
 });

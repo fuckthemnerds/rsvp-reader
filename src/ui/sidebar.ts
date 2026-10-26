@@ -11,17 +11,35 @@ import {
   iconClose,
   iconContext,
   iconDashboard,
+  iconDownload,
   iconLibrary,
+  iconNote,
   iconTypography,
 } from './icons';
+import type { Annotation } from '../storage/db';
+
+export interface NotesPanelOptions {
+  readonly annotations: readonly Annotation[];
+  readonly onJump: (annotation: Annotation) => void;
+  readonly onEdit?: (annotation: Annotation) => void;
+  readonly onDelete?: (annotation: Annotation) => void;
+  readonly onExport?: () => void;
+}
+
+export interface NotesPanelHandle {
+  readonly element: HTMLElement;
+  update(annotations: readonly Annotation[]): void;
+}
 
 export interface SidebarOptions {
   readonly onOpenLibrary: () => void;
   readonly onOpenContext: () => void;
   readonly onOpenDisplay?: () => void;
   readonly onOpenDashboard?: () => void;
+  readonly onOpenNotes?: () => void;
   readonly getCurrentBookTitle?: () => string;
   readonly typographyContent?: HTMLElement;
+  readonly notesContent?: HTMLElement;
 }
 
 export interface SidebarHandle {
@@ -34,11 +52,155 @@ export interface SidebarHandle {
   showMain(): void;
   getSubview(): string;
   destroy(): void;
+  setNotesContent(content: HTMLElement): void;
+}
+
+export function createNotesPanel(doc: Document, options: NotesPanelOptions): NotesPanelHandle {
+  const container = doc.createElement('div');
+  container.className = 'rsvp-notes-panel';
+
+  let currentAnnotations = options.annotations;
+
+  function render(): void {
+    container.innerHTML = '';
+
+    const active = currentAnnotations
+      .filter((a) => a.deletedAt === undefined)
+      .sort((a, b) => a.startToken - b.startToken || a.createdAt - b.createdAt);
+
+    // Top action bar with Export to Markdown
+    const topBar = doc.createElement('div');
+    topBar.className = 'rsvp-notes-panel__actions';
+
+    const exportBtn = doc.createElement('button');
+    exportBtn.type = 'button';
+    exportBtn.className = 'rsvp-notes-export-btn';
+    exportBtn.setAttribute('data-action', 'export-markdown');
+    exportBtn.title = 'Export notes to Markdown file';
+    exportBtn.append(iconDownload());
+    const exportText = doc.createElement('span');
+    exportText.textContent = 'Export to Markdown';
+    exportBtn.append(exportText);
+    exportBtn.addEventListener('click', () => {
+      options.onExport?.();
+    });
+    topBar.append(exportBtn);
+    container.append(topBar);
+
+    if (active.length === 0) {
+      const empty = doc.createElement('div');
+      empty.className = 'rsvp-notes-empty';
+      empty.textContent = 'No notes or highlights yet.';
+
+      const hint = doc.createElement('div');
+      hint.className = 'rsvp-notes-empty-hint';
+      hint.innerHTML =
+        'Press <b>B</b> to highlight or <b>N</b> to leave a note while reading, or select words in the chapter pause view.';
+      empty.append(hint);
+
+      container.append(empty);
+      return;
+    }
+
+    const list = doc.createElement('div');
+    list.className = 'rsvp-notes-list';
+    list.setAttribute('role', 'list');
+
+    for (const anno of active) {
+      const item = doc.createElement('div');
+      item.className = 'rsvp-notes-item';
+      item.setAttribute('data-id', anno.id);
+      item.setAttribute('role', 'listitem');
+
+      const header = doc.createElement('div');
+      header.className = 'rsvp-notes-item__header';
+
+      const dot = doc.createElement('span');
+      dot.className = `rsvp-notes-item__dot rsvp-highlight-dot--${anno.color}`;
+      dot.title = anno.color;
+
+      const tokensLabel = doc.createElement('span');
+      tokensLabel.className = 'rsvp-notes-item__tokens';
+      tokensLabel.textContent = `Tokens ${anno.startToken + 1}–${anno.endToken + 1}`;
+
+      header.append(dot, tokensLabel);
+
+      const quote = doc.createElement('blockquote');
+      quote.className = 'rsvp-notes-item__quote';
+      quote.textContent = `"${anno.selectedText}"`;
+
+      item.append(header, quote);
+
+      if (anno.note && anno.note.trim().length > 0) {
+        const noteBox = doc.createElement('div');
+        noteBox.className = 'rsvp-notes-item__note';
+        const noteLabel = doc.createElement('span');
+        noteLabel.className = 'rsvp-notes-item__note-label';
+        noteLabel.textContent = 'Note: ';
+        const noteText = doc.createElement('span');
+        noteText.className = 'rsvp-notes-item__note-text';
+        noteText.textContent = anno.note;
+        noteBox.append(noteLabel, noteText);
+        item.append(noteBox);
+      }
+
+      const actions = doc.createElement('div');
+      actions.className = 'rsvp-notes-item__actions';
+
+      const jumpBtn = doc.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.className = 'rsvp-notes-action-btn rsvp-notes-jump-btn';
+      jumpBtn.setAttribute('data-action', 'jump');
+      jumpBtn.textContent = 'Jump';
+      jumpBtn.title = 'Jump to this passage';
+      jumpBtn.addEventListener('click', () => {
+        options.onJump(anno);
+      });
+
+      const editBtn = doc.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'rsvp-notes-action-btn rsvp-notes-edit-btn';
+      editBtn.setAttribute('data-action', 'edit');
+      editBtn.textContent = 'Edit';
+      editBtn.title = 'Edit note';
+      editBtn.addEventListener('click', () => {
+        options.onEdit?.(anno);
+      });
+
+      const deleteBtn = doc.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'rsvp-notes-action-btn rsvp-notes-delete-btn';
+      deleteBtn.setAttribute('data-action', 'delete');
+      deleteBtn.textContent = 'Delete';
+      deleteBtn.title = 'Delete note/highlight';
+      deleteBtn.addEventListener('click', () => {
+        options.onDelete?.(anno);
+      });
+
+      actions.append(jumpBtn, editBtn, deleteBtn);
+      item.append(actions);
+
+      list.append(item);
+    }
+
+    container.append(list);
+  }
+
+  render();
+
+  return {
+    element: container,
+    update(annotations: readonly Annotation[]) {
+      currentAnnotations = annotations;
+      render();
+    },
+  };
 }
 
 export function createSidebar(doc: Document, options: SidebarOptions): SidebarHandle {
   let opened = false;
-  let subview: 'main' | 'typography' | string = 'main';
+  let subview: 'main' | 'typography' | 'notes' | string = 'main';
+  let currentNotesContent = options.notesContent;
 
   const container = doc.createElement('div');
   container.className = 'rsvp-sidebar-wrapper';
@@ -136,6 +298,16 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
       onClick: () => options.onOpenContext(),
     },
     {
+      id: 'notes',
+      label: 'Notes & Highlights',
+      icon: iconNote,
+      badge: 'N',
+      onClick: () => {
+        showSubpanel('Notes & Highlights', currentNotesContent);
+        options.onOpenNotes?.();
+      },
+    },
+    {
       id: 'display',
       label: 'Display & Typography',
       icon: iconTypography,
@@ -170,7 +342,7 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
     }
 
     btn.addEventListener('click', () => {
-      if (item.id === 'display') {
+      if (item.id === 'display' || item.id === 'notes') {
         item.onClick();
         // Do not close sidebar for hierarchical subpanel
       } else {
@@ -216,7 +388,8 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
 
   function showSubpanel(name: string, content?: HTMLElement): void {
     const isTypo = name.toLowerCase().includes('typo') || name.toLowerCase().includes('display');
-    subview = isTypo ? 'typography' : name;
+    const isNotes = name.toLowerCase().includes('note');
+    subview = isTypo ? 'typography' : isNotes ? 'notes' : name;
 
     headerMain.style.display = 'none';
     headerSubpanel.style.display = 'flex';
@@ -227,6 +400,14 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
     subpanelContainer.style.display = 'block';
 
     if (content) {
+      subpanelContainer.innerHTML = '';
+      subpanelContainer.append(content);
+    }
+  }
+
+  function setNotesContent(content: HTMLElement): void {
+    currentNotesContent = content;
+    if (subview === 'notes') {
       subpanelContainer.innerHTML = '';
       subpanelContainer.append(content);
     }
@@ -287,5 +468,6 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
     showMain,
     getSubview,
     destroy,
+    setNotesContent,
   };
 }
