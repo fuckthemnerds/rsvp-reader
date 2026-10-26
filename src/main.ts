@@ -10,16 +10,9 @@ import { createViewport } from './ui/viewport';
 import { createTypographyStudio } from './ui/typography';
 import { createPauseView } from './ui/pause-view';
 import { createLibraryDrawer } from './ui/library-drawer';
+import { createSidebar } from './ui/sidebar';
 import { attachTouchControls } from './ui/touch';
-import {
-  iconLibrary,
-  iconContext,
-  iconTypography,
-  iconFullscreen,
-  iconFullscreenExit,
-  iconSubtract,
-  iconAdd,
-} from './ui/icons';
+import { iconMenu, iconFullscreen, iconFullscreenExit, iconSubtract, iconAdd } from './ui/icons';
 import { ingestInWorker } from './ingest/index';
 import type { DocumentBook } from './ingest/types';
 import { hashDocument } from './utils/md5';
@@ -69,6 +62,7 @@ let currentWpm = DEFAULT_WPM;
 let chunks: readonly Chunk[] = [];
 let player: Player | undefined;
 let pauseView: ReturnType<typeof createPauseView> | undefined;
+let sidebar: ReturnType<typeof createSidebar> | undefined;
 
 let sessionStartTime = 0;
 let sessionStartWordIndex = 0;
@@ -98,6 +92,17 @@ topBar.className = 'top-bar';
 const topBarLeft = doc.createElement('div');
 topBarLeft.className = 'top-bar-left';
 
+// Left Navigation Sidebar Button (Hamburger)
+const menuBtn = doc.createElement('button');
+menuBtn.type = 'button';
+menuBtn.className = 'rsvp-menu-btn';
+menuBtn.title = 'Open Menu / Sidebar (M)';
+menuBtn.setAttribute('aria-label', 'Open navigation menu');
+menuBtn.append(iconMenu());
+menuBtn.addEventListener('click', () => {
+  sidebar?.toggle();
+});
+
 const brand = doc.createElement('div');
 brand.className = 'app-brand';
 brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
@@ -111,43 +116,16 @@ headerBookTitle.className = 'header-book-title';
 headerBookTitle.textContent = currentBookTitle;
 headerBookTitle.title = currentBookTitle;
 
-topBarLeft.append(brand, divider, headerBookTitle);
+topBarLeft.append(menuBtn, brand, divider, headerBookTitle);
 
 const topBarRight = doc.createElement('div');
 topBarRight.className = 'top-bar-right';
-
-// Context View Button (V)
-const pagePeekButton = doc.createElement('button');
-pagePeekButton.type = 'button';
-pagePeekButton.className = 'rsvp-top-btn';
-pagePeekButton.title = 'Toggle chapter context view (V)';
-pagePeekButton.append(iconContext(), doc.createTextNode(' Context'));
-pagePeekButton.addEventListener('click', () => {
-  pauseView?.toggle();
-});
-
-// Library Button
-const libraryBtn = doc.createElement('button');
-libraryBtn.type = 'button';
-libraryBtn.className = 'rsvp-top-btn';
-libraryBtn.title = 'Open book library & import';
-libraryBtn.append(iconLibrary(), doc.createTextNode(' Library'));
-
-// Typography / Settings Button
-const typographyButton = doc.createElement('button');
-typographyButton.type = 'button';
-typographyButton.className = 'rsvp-top-btn';
-typographyButton.title = 'Typography & visual preferences';
-typographyButton.append(iconTypography(), doc.createTextNode(' Display'));
-typographyButton.addEventListener('click', () => {
-  typography.toggle();
-});
 
 // Fullscreen Button
 const fullscreenButton = doc.createElement('button');
 fullscreenButton.type = 'button';
 fullscreenButton.className = 'rsvp-top-btn';
-fullscreenButton.title = 'Toggle Fullscreen (F)';
+fullscreenButton.title = 'Toggle Fullscreen';
 fullscreenButton.append(iconFullscreen());
 fullscreenButton.addEventListener('click', toggleFullscreen);
 
@@ -160,7 +138,7 @@ doc.addEventListener('fullscreenchange', () => {
   }
 });
 
-topBarRight.append(pagePeekButton, libraryBtn, typographyButton, fullscreenButton);
+topBarRight.append(fullscreenButton);
 topBar.append(topBarLeft, topBarRight);
 root.prepend(topBar);
 
@@ -435,10 +413,6 @@ const libraryDrawer = createLibraryDrawer(doc, {
   },
 });
 
-libraryBtn.addEventListener('click', () => {
-  void libraryDrawer.toggle();
-});
-
 function cycleHighlightMode(): void {
   const index = HIGHLIGHT_MODES.indexOf(highlightMode);
   const next = HIGHLIGHT_MODES[(index + 1) % HIGHLIGHT_MODES.length];
@@ -605,6 +579,16 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       pauseView?.toggle();
       break;
+    case 'm':
+    case 'M':
+      event.preventDefault();
+      sidebar?.toggle();
+      break;
+    case 'Escape':
+      if (sidebar?.isOpen()) {
+        sidebar.close();
+      }
+      break;
     default:
       break;
   }
@@ -640,9 +624,26 @@ pauseView = createPauseView(player, viewport);
 pauseView.setParagraphs(paragraphs);
 pauseView.setChunks(chunks);
 
+sidebar = createSidebar(doc, {
+  onOpenLibrary: () => {
+    void libraryDrawer.open();
+  },
+  onOpenContext: () => {
+    pauseView?.open();
+  },
+  onOpenDisplay: () => {
+    typography.open();
+  },
+  onOpenDashboard: () => {
+    void libraryDrawer.open();
+  },
+  getCurrentBookTitle: () => currentBookTitle,
+});
+
 root.append(typography.element);
 root.append(pauseView.element);
 root.append(libraryDrawer.element);
+root.append(sidebar.element);
 
 // Resume last read book from IndexedDB or handle Android share intent
 void (async () => {

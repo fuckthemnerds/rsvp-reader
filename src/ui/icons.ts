@@ -28,6 +28,16 @@ function createSvg(
   return svg;
 }
 
+/** Carbon Menu / Hamburger 20px */
+export function iconMenu(): SVGSVGElement {
+  return createSvg(20, 20, '0 0 32 32', 'M4 6h24v2H4zm0 9h24v2H4zm0 9h24v2H4z');
+}
+
+/** Carbon Dashboard / Analytics 20px */
+export function iconDashboard(): SVGSVGElement {
+  return createSvg(20, 20, '0 0 32 32', 'M4 4h10v10H4zm14 0h10v6H18zm0 10h10v14H18zM4 18h10v10H4z');
+}
+
 /** Carbon Folder / Catalog 20px */
 export function iconLibrary(): SVGSVGElement {
   return createSvg(

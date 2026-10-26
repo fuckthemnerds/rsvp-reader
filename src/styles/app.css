@@ -454,6 +454,184 @@ body.is-reading .controls-wrapper:hover {
 }
 
 /* ==========================================================================
+   Left Sliding Navigation Sidebar (Carbon v11)
+   ========================================================================== */
+.rsvp-sidebar-wrapper {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
+.rsvp-sidebar-wrapper.is-open {
+  pointer-events: auto;
+}
+
+.rsvp-sidebar-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transition: opacity var(--cds-motion-moderate);
+  pointer-events: none;
+}
+
+.rsvp-sidebar-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.rsvp-sidebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 280px;
+  max-width: 80vw;
+  background-color: var(--cds-layer-01);
+  border-right: 1px solid var(--cds-border-subtle);
+  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-100%);
+  transition: transform var(--cds-motion-moderate);
+  pointer-events: auto;
+}
+
+.rsvp-sidebar.is-open {
+  transform: translateX(0);
+}
+
+.rsvp-sidebar-header {
+  height: var(--cds-spacing-09);
+  padding: 0 var(--cds-spacing-05);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--cds-border-subtle);
+}
+
+.rsvp-sidebar-close {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--cds-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--cds-motion-fast),
+    color var(--cds-motion-fast);
+}
+
+.rsvp-sidebar-close:hover {
+  background-color: var(--cds-layer-hover);
+  color: var(--cds-text-primary);
+}
+
+.rsvp-sidebar-nav {
+  list-style: none;
+  padding: var(--cds-spacing-03) 0;
+  margin: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.rsvp-sidebar-nav-item {
+  margin: 0;
+}
+
+.rsvp-sidebar-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--cds-spacing-04);
+  padding: var(--cds-spacing-04) var(--cds-spacing-05);
+  background: transparent;
+  border: none;
+  color: var(--cds-text-primary);
+  font-family: var(--cds-font-sans);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--cds-motion-fast);
+}
+
+.rsvp-sidebar-item:hover {
+  background-color: var(--cds-layer-hover);
+}
+
+.rsvp-sidebar-item:focus-visible {
+  outline: 2px solid var(--cds-focus);
+  outline-offset: -2px;
+}
+
+.rsvp-sidebar-label {
+  flex: 1;
+}
+
+.rsvp-sidebar-badge {
+  font-family: var(--cds-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  background-color: var(--cds-layer-02);
+  color: var(--cds-text-secondary);
+  border-radius: 2px;
+}
+
+.rsvp-sidebar-footer {
+  padding: var(--cds-spacing-05);
+  border-top: 1px solid var(--cds-border-subtle);
+  background-color: var(--cds-background);
+}
+
+.rsvp-sidebar-footer-label {
+  font-family: var(--cds-font-mono);
+  font-size: 11px;
+  color: var(--cds-text-helper);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: var(--cds-spacing-01);
+}
+
+.rsvp-sidebar-book-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cds-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Hamburger button in top bar */
+.rsvp-menu-btn {
+  width: var(--cds-spacing-09);
+  height: var(--cds-spacing-09);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--cds-border-subtle);
+  color: var(--cds-text-primary);
+  cursor: pointer;
+  transition: background-color var(--cds-motion-fast);
+  margin-right: var(--cds-spacing-03);
+}
+
+.rsvp-menu-btn:hover {
+  background-color: var(--cds-background-hover);
+}
+
+.rsvp-menu-btn:focus-visible {
+  outline: 2px solid var(--cds-focus);
+  outline-offset: -2px;
+}
+
+/* ==========================================================================
    Carbon Side Panels / Drawers (Typography & Library)
    ========================================================================== */
 
