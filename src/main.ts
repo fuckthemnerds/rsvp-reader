@@ -1,5 +1,5 @@
 import './styles/app.css';
-import { buildChunks } from './engine/chunk';
+import { buildChunks, findChunkIndexForToken } from './engine/chunk';
 import { createPlayer, createRealClock } from './engine/player';
 import type { Player, PlayerState } from './engine/player';
 import { tokenizeParagraphs } from './engine/tokenize';
@@ -223,8 +223,9 @@ const badgeControls = createBadgeControls(doc, {
   initialChunkSize: wordsPerChunk,
   initialHighlightMode: highlightMode,
   onChunkSizeChange: (nextChunkSize) => {
+    const currentTokenIndex = chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;
     wordsPerChunk = nextChunkSize;
-    rebuild(player?.getState().chunkIndex ?? 0);
+    rebuild(currentTokenIndex);
   },
   onHighlightModeChange: (nextMode) => {
     highlightMode = nextMode;
@@ -257,13 +258,16 @@ root.append(controlsWrapper);
 // ==========================================================================
 function handleSessionStart(state: PlayerState): void {
   sessionStartTime = Date.now();
-  sessionStartWordIndex = state.chunkIndex >= 0 ? state.chunkIndex : 0;
+  const token = chunks[state.chunkIndex]?.tokens[0];
+  sessionStartWordIndex = token?.index ?? 0;
 }
 
 function handleSessionEnd(state: PlayerState): void {
   if (sessionStartTime > 0) {
     const elapsedSeconds = (Date.now() - sessionStartTime) / 1000;
-    const wordsRead = Math.max(0, (state.chunkIndex - sessionStartWordIndex) * wordsPerChunk);
+    const currentToken = chunks[state.chunkIndex]?.tokens[0];
+    const currentTokenIndex = currentToken?.index ?? sessionStartWordIndex;
+    const wordsRead = Math.max(0, currentTokenIndex - sessionStartWordIndex);
     if (elapsedSeconds >= 1 && wordsRead > 0) {
       recordReadingSession(currentBookId, elapsedSeconds, wordsRead, state.wpm);
     }
@@ -341,7 +345,7 @@ function render(state: PlayerState): void {
   }
 }
 
-function rebuild(initialChunkIndex: number = 0): void {
+function rebuild(initialTokenIndex: number = 0): void {
   player?.destroy();
   const tokens = tokenizeParagraphs(paragraphs);
   chunks = buildChunks(tokens, wordsPerChunk);
@@ -352,8 +356,9 @@ function rebuild(initialChunkIndex: number = 0): void {
     highlightMode,
     onFrame: render,
   });
-  if (initialChunkIndex > 0) {
-    player.seek(initialChunkIndex);
+  if (initialTokenIndex > 0) {
+    const targetChunkIndex = findChunkIndexForToken(chunks, initialTokenIndex);
+    player.seek(targetChunkIndex);
   }
   pauseView?.setPlayer(player);
   pauseView?.setParagraphs(paragraphs);
@@ -363,7 +368,7 @@ function rebuild(initialChunkIndex: number = 0): void {
 
 export async function loadDocumentBook(
   book: StoredBookRecord | DocumentBook,
-  resumeChunkIndex?: number,
+  resumeTokenIndex?: number,
 ): Promise<void> {
   currentBookId = book.id;
   currentBookTitle = book.title;
@@ -372,16 +377,16 @@ export async function loadDocumentBook(
   doc.title = `${book.title} — RSVP Reader`;
   paragraphs = book.paragraphs;
 
-  let targetChunkIndex = resumeChunkIndex ?? 0;
-  if (resumeChunkIndex === undefined) {
+  let targetTokenIndex = resumeTokenIndex ?? 0;
+  if (resumeTokenIndex === undefined) {
     const saved = await getProgress(book.id);
     if (saved) {
-      targetChunkIndex = saved.chunkIndex;
+      targetTokenIndex = saved.tokenIndex ?? (saved.chunkIndex * wordsPerChunk);
       currentWpm = saved.wpm;
     }
   }
 
-  rebuild(targetChunkIndex);
+  rebuild(targetTokenIndex);
 }
 
 async function handleFileImport(file: File): Promise<void> {
@@ -577,16 +582,20 @@ window.addEventListener('keydown', (event) => {
         player.setWpm(next);
       }
       break;
-    case '[':
+    case '[': {
+      const currentTokenIndex = chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;
       wordsPerChunk = Math.max(1, wordsPerChunk - 1);
       badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
-      rebuild(player?.getState().chunkIndex ?? 0);
+      rebuild(currentTokenIndex);
       break;
-    case ']':
+    }
+    case ']': {
+      const currentTokenIndex = chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;
       wordsPerChunk = Math.min(4, wordsPerChunk + 1);
       badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
-      rebuild(player?.getState().chunkIndex ?? 0);
+      rebuild(currentTokenIndex);
       break;
+    }
     case 'r':
     case 'R':
       player?.restartParagraph();

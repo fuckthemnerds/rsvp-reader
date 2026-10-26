@@ -23,7 +23,7 @@ export interface BookSummary {
 export interface ReadingProgressRecord {
   readonly bookId: string;
   readonly chunkIndex: number;
-  readonly tokenIndex: number;
+  readonly tokenIndex?: number;
   readonly locator: SourceLocator;
   readonly wpm: number;
   readonly lastReadAt: number;
