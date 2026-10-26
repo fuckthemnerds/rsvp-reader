@@ -327,4 +327,42 @@ describe('createPauseView', () => {
 
     handle.destroy();
   });
+
+  it('renders highlights and tags word spans with data-token-index', () => {
+    const { player } = createMockPlayer();
+    const handle = createPauseView(player, mockViewport);
+    handle.setParagraphs(sampleParagraphs);
+    handle.setChunks(chunks);
+
+    handle.setAnnotations([
+      {
+        id: 'a1',
+        bookId: 'test-book',
+        startToken: 0,
+        endToken: 1,
+        locator: sampleLoc1,
+        color: 'yellow',
+        note: 'Important title',
+        selectedText: 'Chapter 1',
+        createdAt: 1000,
+        updatedAt: 1000,
+      },
+    ]);
+
+    handle.open();
+
+    const words = handle.element.querySelectorAll<HTMLElement>('.rsvp-context-word');
+    expect(words.length).toBeGreaterThan(0);
+    expect(words[0]?.dataset.tokenIndex).toBe('0');
+
+    // Token 0 and 1 should be highlighted with yellow
+    const highlighted = handle.element.querySelectorAll<HTMLElement>(
+      '.rsvp-context-word.rsvp-highlight',
+    );
+    expect(highlighted.length).toBe(2);
+    expect(highlighted[0]?.dataset.color).toBe('yellow');
+    expect(highlighted[0]?.title).toBe('Important title');
+
+    handle.destroy();
+  });
 });

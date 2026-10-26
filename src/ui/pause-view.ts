@@ -1,5 +1,6 @@
 import type { Player, PlayerState } from '../engine/player';
-import type { Chunk } from '../engine/types';
+import type { Chunk, SourceLocator } from '../engine/types';
+import type { Annotation, HighlightColor } from '../storage/db';
 import type { ViewportHandle } from './viewport';
 import { iconClose } from './icons';
 
@@ -23,6 +24,10 @@ export interface PauseViewHandle {
   togglePeek(): boolean;
   setParagraphs(paragraphs: readonly StructuredParagraphInput[]): void;
   setChunks(chunks: readonly Chunk[]): void;
+  setAnnotations(annotations: readonly Annotation[]): void;
+  setOnAddAnnotation(
+    cb: (annotation: Omit<Annotation, 'id' | 'createdAt' | 'updatedAt'>) => void,
+  ): void;
   setSource(paragraphs: readonly StructuredParagraphInput[]): void;
   setChapters(paragraphs: readonly StructuredParagraphInput[]): void;
   setPlayer(player: Player): void;
@@ -114,6 +119,10 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
     headingLevel?: 1 | 2 | 3;
   }[] = [];
   let chunks: Chunk[] = [];
+  let annotations: readonly Annotation[] = [];
+  let onAddAnnotationCallback:
+    | ((annotation: Omit<Annotation, 'id' | 'createdAt' | 'updatedAt'>) => void)
+    | null = null;
   let unsubscribe: (() => void) | null = null;
 
   const element = doc.createElement('div');
@@ -233,7 +242,27 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
           const wordSpan = doc.createElement('span');
           wordSpan.className = `rsvp-context-word rsvp-pause-word ${isActive ? 'is-active' : ''}`;
           wordSpan.textContent = token.text;
+          wordSpan.dataset.tokenIndex = String(token.index);
+
+          const activeAnno = annotations.find(
+            (a) =>
+              a.deletedAt === undefined &&
+              token.index >= a.startToken &&
+              token.index <= a.endToken,
+          );
+          if (activeAnno) {
+            wordSpan.classList.add('rsvp-highlight');
+            wordSpan.dataset.color = activeAnno.color;
+            if (activeAnno.note) {
+              wordSpan.title = activeAnno.note;
+            }
+          }
+
           wordSpan.addEventListener('click', (e) => {
+            const sel = doc.getSelection();
+            if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+              return;
+            }
             e.stopPropagation();
             seekPlayer(currentPlayer, chunkIndex >= 0 ? chunkIndex : 0);
             closeView();
@@ -312,6 +341,176 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
     if (open) render(playerInstance.getState());
   }
 
+  const toolbar = doc.createElement('div');
+  toolbar.className = 'rsvp-selection-toolbar';
+  toolbar.style.display = 'none';
+
+  const colorGroup = doc.createElement('div');
+  colorGroup.className = 'rsvp-selection-colors';
+
+  const colors: { name: HighlightColor; hex: string }[] = [
+    { name: 'yellow', hex: '#e6c60d' },
+    { name: 'green', hex: '#42be65' },
+    { name: 'blue', hex: '#4589ff' },
+    { name: 'pink', hex: '#ff7eb6' },
+    { name: 'purple', hex: '#be95ff' },
+  ];
+
+  let currentSelectionRange: {
+    startToken: number;
+    endToken: number;
+    selectedText: string;
+    locator: unknown;
+  } | null = null;
+
+  for (const c of colors) {
+    const btn = doc.createElement('button');
+    btn.type = 'button';
+    btn.className = `rsvp-color-btn rsvp-color-${c.name}`;
+    btn.setAttribute('aria-label', `Highlight ${c.name}`);
+    btn.style.backgroundColor = c.hex;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!currentSelectionRange) return;
+      onAddAnnotationCallback?.({
+        bookId: '',
+        startToken: currentSelectionRange.startToken,
+        endToken: currentSelectionRange.endToken,
+        locator: (currentSelectionRange.locator as SourceLocator) ?? { kind: 'cfi', cfi: '' },
+        color: c.name,
+        selectedText: currentSelectionRange.selectedText,
+      });
+      hideToolbar();
+      doc.getSelection()?.removeAllRanges();
+    });
+    colorGroup.append(btn);
+  }
+
+  const noteBtn = doc.createElement('button');
+  noteBtn.type = 'button';
+  noteBtn.className = 'rsvp-note-btn';
+  noteBtn.textContent = 'Note';
+  noteBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    noteInputContainer.style.display =
+      noteInputContainer.style.display === 'none' ? 'flex' : 'none';
+    if (noteInputContainer.style.display === 'flex') {
+      noteInput.focus();
+    }
+  });
+
+  const noteInputContainer = doc.createElement('div');
+  noteInputContainer.className = 'rsvp-selection-note-box';
+  noteInputContainer.style.display = 'none';
+
+  const noteInput = doc.createElement('input');
+  noteInput.type = 'text';
+  noteInput.placeholder = 'Add a note...';
+  noteInput.className = 'rsvp-selection-note-input';
+
+  const saveNoteBtn = doc.createElement('button');
+  saveNoteBtn.type = 'button';
+  saveNoteBtn.textContent = 'Save';
+  saveNoteBtn.className = 'rsvp-selection-note-save';
+  saveNoteBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!currentSelectionRange) return;
+    const noteText = noteInput.value.trim();
+    onAddAnnotationCallback?.({
+      bookId: '',
+      startToken: currentSelectionRange.startToken,
+      endToken: currentSelectionRange.endToken,
+      locator: (currentSelectionRange.locator as SourceLocator) ?? { kind: 'cfi', cfi: '' },
+      color: 'yellow',
+      selectedText: currentSelectionRange.selectedText,
+      ...(noteText.length > 0 ? { note: noteText } : {}),
+    });
+    noteInput.value = '';
+    hideToolbar();
+    doc.getSelection()?.removeAllRanges();
+  });
+
+  noteInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      saveNoteBtn.click();
+    } else if (e.key === 'Escape') {
+      hideToolbar();
+    }
+  });
+
+  noteInputContainer.append(noteInput, saveNoteBtn);
+  toolbar.append(colorGroup, noteBtn, noteInputContainer);
+  element.append(toolbar);
+
+  function hideToolbar(): void {
+    toolbar.style.display = 'none';
+    noteInputContainer.style.display = 'none';
+    currentSelectionRange = null;
+  }
+
+  function updateSelection(): void {
+    const sel = doc.getSelection();
+    if (!sel || sel.isCollapsed) {
+      hideToolbar();
+      return;
+    }
+    const wordSpans = Array.from(
+      content.querySelectorAll<HTMLElement>('.rsvp-context-word[data-token-index]'),
+    );
+    const range = sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+    if (!range) {
+      hideToolbar();
+      return;
+    }
+
+    const selected = wordSpans.filter((span) => {
+      try {
+        return range.intersectsNode(span);
+      } catch {
+        return false;
+      }
+    });
+
+    if (selected.length === 0) {
+      hideToolbar();
+      return;
+    }
+
+    const tokenIndices = selected
+      .map((s) => Number(s.dataset.tokenIndex))
+      .filter((n) => !Number.isNaN(n))
+      .sort((a, b) => a - b);
+    if (tokenIndices.length === 0) {
+      hideToolbar();
+      return;
+    }
+
+    const startToken = tokenIndices[0]!;
+    const endToken = tokenIndices[tokenIndices.length - 1]!;
+    const selectedText = selected.map((s) => s.textContent ?? '').join(' ');
+    const firstSpan = selected[0];
+    const chunkSpan = firstSpan?.closest('.rsvp-context-chunk') as HTMLElement | null;
+    const chunkIdx = chunkSpan ? Number(chunkSpan.dataset.chunkIndex) : 0;
+    const locator = chunks[chunkIdx]?.tokens[0]?.locator ?? { kind: 'cfi', cfi: '' };
+
+    currentSelectionRange = {
+      startToken,
+      endToken,
+      selectedText,
+      locator,
+    };
+
+    const rect = range.getBoundingClientRect();
+    const elemRect = element.getBoundingClientRect();
+    toolbar.style.display = 'flex';
+    toolbar.style.position = 'absolute';
+    toolbar.style.left = `${Math.max(10, rect.left - elemRect.left)}px`;
+    toolbar.style.top = `${Math.max(10, rect.top - elemRect.top - 46)}px`;
+  }
+
+  content.addEventListener('mouseup', () => setTimeout(updateSelection, 10));
+  content.addEventListener('touchend', () => setTimeout(updateSelection, 50));
+
   function setAutoMode(enabled: boolean): void {
     autoMode = enabled;
     updateSwitchUI(enabled);
@@ -345,6 +544,13 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
     togglePeek: toggleView,
     setParagraphs: setParagraphsImpl,
     setChunks: setChunksImpl,
+    setAnnotations: (annos: readonly Annotation[]) => {
+      annotations = [...annos];
+      if (open) render(currentPlayer.getState());
+    },
+    setOnAddAnnotation: (cb) => {
+      onAddAnnotationCallback = cb;
+    },
     setSource: setParagraphsImpl,
     setChapters: setParagraphsImpl,
     setPlayer,

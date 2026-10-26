@@ -1956,3 +1956,99 @@ body.is-reading .controls-wrapper:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Notes & Highlights
+   ========================================================================== */
+.rsvp-context-word.rsvp-highlight {
+  border-radius: 2px;
+  padding: 1px 2px;
+}
+.rsvp-context-word.rsvp-highlight[data-color="yellow"] {
+  background-color: rgba(230, 198, 13, 0.35);
+  color: #fff;
+}
+.rsvp-context-word.rsvp-highlight[data-color="green"] {
+  background-color: rgba(66, 190, 101, 0.35);
+  color: #fff;
+}
+.rsvp-context-word.rsvp-highlight[data-color="blue"] {
+  background-color: rgba(69, 137, 255, 0.35);
+  color: #fff;
+}
+.rsvp-context-word.rsvp-highlight[data-color="pink"] {
+  background-color: rgba(255, 126, 182, 0.35);
+  color: #fff;
+}
+.rsvp-context-word.rsvp-highlight[data-color="purple"] {
+  background-color: rgba(190, 149, 255, 0.35);
+  color: #fff;
+}
+
+.rsvp-selection-toolbar {
+  position: absolute;
+  z-index: 200;
+  background: var(--cds-layer-02, #262626);
+  border: 1px solid var(--cds-border-subtle, #393939);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.rsvp-selection-colors {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rsvp-color-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.1s ease;
+}
+.rsvp-color-btn:hover {
+  transform: scale(1.2);
+}
+
+.rsvp-note-btn {
+  background: var(--cds-layer-01, #393939);
+  color: var(--cds-text-primary, #f4f4f4);
+  border: none;
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.rsvp-note-btn:hover {
+  background: var(--cds-layer-hover, #4c4c4c);
+}
+
+.rsvp-selection-note-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rsvp-selection-note-input {
+  background: var(--cds-field, #161616);
+  border: 1px solid var(--cds-border-subtle, #393939);
+  color: #fff;
+  border-radius: 3px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.rsvp-selection-note-save {
+  background: var(--cds-button-primary, #0f62fe);
+  color: #fff;
+  border: none;
+  border-radius: 3px;
+  padding: 3px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
