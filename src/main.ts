@@ -22,7 +22,8 @@ import {
   iconDashboard,
 } from './ui/icons';
 import { ingestInWorker } from './ingest/index';
-import type { DocumentBook } from './ingest/types';
+import type { DocumentBook, Paragraph } from './ingest/types';
+import { SAMPLE_BOOK } from './data/sample-book';
 import { hashDocument } from './utils/md5';
 import {
   getBook,
@@ -45,22 +46,9 @@ const root: HTMLDivElement = rawRoot;
 
 const doc = document;
 
-const SAMPLE_PARAGRAPHS: readonly string[] = [
-  'The quick brown fox jumps over the lazy dog near the river bank.',
-  'RSVP reading holds one word at a fixed point so the eyes never move across the line.',
-  'The brain can absorb words far faster than the eyes can travel across a page.',
-  'Pacing punctuation gives the mind a micro pause at every clause and sentence boundary.',
-  'Speed reading works when the text arrives at the retina in a steady rhythmic stream.',
-];
-
-let currentBookId = 'sample-book';
-let currentBookTitle = 'Sample Text';
-let paragraphs: readonly { text: string; locator: SourceLocator }[] = SAMPLE_PARAGRAPHS.map(
-  (text, index) => ({
-    text,
-    locator: { kind: 'cfi', cfi: `epubcfi(/6/${(index + 1) * 4})` },
-  }),
-);
+let currentBookId = SAMPLE_BOOK.id;
+let currentBookTitle = SAMPLE_BOOK.title;
+let paragraphs: readonly Paragraph[] = SAMPLE_BOOK.paragraphs;
 
 const viewport = createViewport(doc);
 const typography = createTypographyStudio(viewport);
@@ -746,9 +734,11 @@ void (async () => {
       if (full) {
         await loadDocumentBook(full);
       }
+    } else {
+      await loadDocumentBook(SAMPLE_BOOK);
     }
   } catch {
-    // fallback to sample paragraphs
+    await loadDocumentBook(SAMPLE_BOOK);
   }
 
   // Check Android share intent on launch
