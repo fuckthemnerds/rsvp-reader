@@ -465,7 +465,7 @@ export function createHubView(doc: Document, options: HubViewOptions): HubViewHa
       storageMeta.className = 'rsvp-hub-health-meta';
       storageMeta.innerHTML = `
         <div><strong>Analytics Sessions:</strong> ${data.storage.sessionCount} / ${data.storage.maxSessions}</div>
-        <div><strong>Stored Books:</strong> ${data.storage.bookCount}</div>
+        <div><strong>Stored Books:</strong> ${data.storage.bookCount} stored books</div>
         <div><strong>Storage Usage:</strong> ${formatBytes(data.storage.usageBytes)} ${data.storage.quotaBytes ? `/ ${formatBytes(data.storage.quotaBytes)}` : ''}</div>
       `;
 

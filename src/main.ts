@@ -11,8 +11,16 @@ import { createTypographyStudio } from './ui/typography';
 import { createPauseView } from './ui/pause-view';
 import { createLibraryDrawer } from './ui/library-drawer';
 import { createSidebar } from './ui/sidebar';
+import { createHubView } from './ui/hub-view';
 import { attachTouchControls } from './ui/touch';
-import { iconMenu, iconFullscreen, iconFullscreenExit, iconSubtract, iconAdd } from './ui/icons';
+import {
+  iconMenu,
+  iconFullscreen,
+  iconFullscreenExit,
+  iconSubtract,
+  iconAdd,
+  iconDashboard,
+} from './ui/icons';
 import { ingestInWorker } from './ingest/index';
 import type { DocumentBook } from './ingest/types';
 import { hashDocument } from './utils/md5';
@@ -27,11 +35,13 @@ import {
 import { createSyncEngine, type SyncState } from './sync/index';
 import { checkAndroidShareIntent, fetchAndIngestUrl } from './scraper/index';
 import { recordReadingSession } from './storage/analytics';
+import { fetchDashboardData } from './storage/dashboard';
 
-const root = document.querySelector<HTMLDivElement>('#app');
-if (root === null) {
+const rawRoot = document.querySelector<HTMLDivElement>('#app');
+if (rawRoot === null) {
   throw new Error('mount point #app is missing from index.html');
 }
+const root: HTMLDivElement = rawRoot;
 
 const doc = document;
 
@@ -63,6 +73,32 @@ let chunks: readonly Chunk[] = [];
 let player: Player | undefined;
 let pauseView: ReturnType<typeof createPauseView> | undefined;
 let sidebar: ReturnType<typeof createSidebar> | undefined;
+
+let activeView: 'hub' | 'reader' = 'reader';
+let hubView: ReturnType<typeof createHubView> | undefined;
+
+function setView(view: 'hub' | 'reader'): void {
+  activeView = view;
+  root.classList.toggle('view-hub', activeView === 'hub');
+  root.classList.toggle('view-reader', activeView === 'reader');
+  if (activeView === 'hub') {
+    if (player?.getState().playing) {
+      player.pause();
+    }
+    topBar.style.display = 'none';
+    stage.style.display = 'none';
+    controlsWrapper.style.display = 'none';
+    void hubView?.show();
+  } else {
+    hubView?.hide();
+    topBar.style.display = '';
+    stage.style.display = '';
+    controlsWrapper.style.display = '';
+    if (player) {
+      render(player.getState());
+    }
+  }
+}
 
 let sessionStartTime = 0;
 let sessionStartWordIndex = 0;
@@ -103,6 +139,17 @@ menuBtn.addEventListener('click', () => {
   sidebar?.toggle();
 });
 
+// Return to Hub View Button
+const hubBtn = doc.createElement('button');
+hubBtn.type = 'button';
+hubBtn.className = 'rsvp-top-btn rsvp-top-hub-btn';
+hubBtn.title = 'Reading Hub & Dashboard (H)';
+hubBtn.setAttribute('aria-label', 'Reading Hub & Dashboard');
+hubBtn.append(iconDashboard(), doc.createTextNode(' Hub'));
+hubBtn.addEventListener('click', () => {
+  setView(activeView === 'hub' ? 'reader' : 'hub');
+});
+
 const brand = doc.createElement('div');
 brand.className = 'app-brand';
 brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
@@ -116,7 +163,7 @@ headerBookTitle.className = 'header-book-title';
 headerBookTitle.textContent = currentBookTitle;
 headerBookTitle.title = currentBookTitle;
 
-topBarLeft.append(menuBtn, brand, divider, headerBookTitle);
+topBarLeft.append(menuBtn, hubBtn, brand, divider, headerBookTitle);
 
 const topBarRight = doc.createElement('div');
 topBarRight.className = 'top-bar-right';
@@ -538,11 +585,22 @@ window.addEventListener('keydown', (event) => {
       break;
     case 'a':
     case 'A':
-    case 'h':
-    case 'H':
     case 'ArrowLeft':
       event.preventDefault();
       if (player !== undefined) {
+        const next = stepWpm(player.getState().wpm, -1);
+        currentWpm = next;
+        player.setWpm(next);
+      }
+      break;
+    case 'h':
+    case 'H':
+      event.preventDefault();
+      if (activeView === 'hub') {
+        setView('reader');
+      } else if (!player?.getState().playing) {
+        setView('hub');
+      } else if (player !== undefined) {
         const next = stepWpm(player.getState().wpm, -1);
         currentWpm = next;
         player.setWpm(next);
@@ -587,6 +645,10 @@ window.addEventListener('keydown', (event) => {
     case 'Escape':
       if (sidebar?.isOpen()) {
         sidebar.close();
+      } else if (activeView === 'reader') {
+        setView('hub');
+      } else if (activeView === 'hub') {
+        setView('reader');
       }
       break;
     default:
@@ -635,15 +697,44 @@ sidebar = createSidebar(doc, {
     typography.open();
   },
   onOpenDashboard: () => {
-    void libraryDrawer.open();
+    setView('hub');
   },
   getCurrentBookTitle: () => currentBookTitle,
+});
+
+hubView = createHubView(doc, {
+  fetchData: () => fetchDashboardData(syncEngine),
+  onSelectBook: async (bookId: string) => {
+    const book = await getBook(bookId);
+    if (book) {
+      await loadDocumentBook(book);
+    }
+  },
+  onImportFile: handleFileImport,
+  onClipUrl: async (url: string) => {
+    const res = await fetchAndIngestUrl(url);
+    if (res.ok) {
+      await saveBook(res.book);
+      await loadDocumentBook(res.book);
+    } else {
+      alert(`Failed to clip URL: ${res.error.reason}`);
+    }
+  },
+  onSyncNow: async () => {
+    await syncEngine.flush();
+  },
+  onOpenReader: () => {
+    setView('reader');
+  },
+  getActiveBookTitle: () => currentBookTitle,
 });
 
 root.append(typography.element);
 root.append(pauseView.element);
 root.append(libraryDrawer.element);
 root.append(sidebar.element);
+root.append(hubView.element);
+root.classList.add('view-reader');
 
 // Resume last read book from IndexedDB or handle Android share intent
 void (async () => {
