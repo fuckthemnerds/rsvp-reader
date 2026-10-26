@@ -189,7 +189,7 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
     addBtn.title = 'Add note at current position';
     addBtn.append(iconAdd());
     const addText = doc.createElement('span');
-    addText.textContent = '+ Add Note';
+    addText.textContent = 'Add Note';
     addBtn.append(addText);
     addBtn.addEventListener('click', () => {
       options.onRequestAddNote?.();
@@ -578,7 +578,7 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
   brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
   headerMain.append(brand);
 
-  // Subpanel Header (< Back to Menu + Title)
+  // Subpanel Header (Back to Menu + Title)
   const headerSubpanel = doc.createElement('div');
   headerSubpanel.className = 'rsvp-sidebar-header-subpanel';
   headerSubpanel.style.display = 'none';
@@ -592,7 +592,7 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
 
   const backText = doc.createElement('span');
   backText.className = 'rsvp-sidebar-back-text';
-  backText.textContent = '< Back to Menu';
+  backText.textContent = 'Back to Menu';
   backButton.append(iconArrowLeft(), backText);
 
   const subpanelTitle = doc.createElement('span');

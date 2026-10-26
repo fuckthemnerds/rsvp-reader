@@ -211,7 +211,7 @@ describe('createSidebar', () => {
     handle.destroy();
   });
 
-  it('returns to the main menu when clicking "< Back to Menu"', () => {
+  it('returns to the main menu when clicking "Back to Menu"', () => {
     const typoContent = document.createElement('div');
     const { handle } = setup({ typographyContent: typoContent });
 
