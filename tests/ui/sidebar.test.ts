@@ -131,6 +131,8 @@ describe('createSidebar', () => {
       '[data-action="dashboard"]',
     );
     expect(dashboardBtn).not.toBeNull();
+    const badge = dashboardBtn?.querySelector('.rsvp-sidebar-badge');
+    expect(badge?.textContent).toBe('H');
     dashboardBtn?.click();
     expect(options.onOpenDashboard).toHaveBeenCalledTimes(1);
     expect(handle.isOpen()).toBe(false);

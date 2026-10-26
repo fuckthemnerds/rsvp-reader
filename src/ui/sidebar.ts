@@ -116,6 +116,13 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
 
   const navItems: readonly NavItemDef[] = [
     {
+      id: 'dashboard',
+      label: 'Reading Hub & Dashboard',
+      icon: iconDashboard,
+      badge: 'H',
+      onClick: () => options.onOpenDashboard?.(),
+    },
+    {
       id: 'library',
       label: 'Library',
       icon: iconLibrary,
@@ -127,13 +134,6 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
       icon: iconContext,
       badge: 'F',
       onClick: () => options.onOpenContext(),
-    },
-    {
-      id: 'dashboard',
-      label: 'Reading Hub & Dashboard',
-      icon: iconDashboard,
-      badge: 'D',
-      onClick: () => options.onOpenDashboard?.(),
     },
     {
       id: 'display',

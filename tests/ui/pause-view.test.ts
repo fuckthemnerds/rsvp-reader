@@ -263,4 +263,23 @@ describe('createPauseView', () => {
 
     handle.destroy();
   });
+
+  it('pauses player and sets is-open when open() is called while playing', () => {
+    const { player, emitState } = createMockPlayer();
+    const handle = createPauseView(player, mockViewport);
+    handle.setParagraphs(sampleParagraphs);
+    handle.setChunks(chunks);
+
+    // Simulate player currently playing
+    emitState({ playing: true });
+    expect(player.getState().playing).toBe(true);
+
+    handle.open();
+
+    expect(player.pause).toHaveBeenCalled();
+    expect(handle.isOpen()).toBe(true);
+    expect(handle.element.classList.contains('is-open')).toBe(true);
+
+    handle.destroy();
+  });
 });

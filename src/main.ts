@@ -20,7 +20,6 @@ import {
   iconFullscreenExit,
   iconSubtract,
   iconAdd,
-  iconDashboard,
 } from './ui/icons';
 import { ingestInWorker } from './ingest/index';
 import type { DocumentBook, Paragraph } from './ingest/types';
@@ -128,17 +127,6 @@ menuBtn.addEventListener('click', () => {
   sidebar?.toggle();
 });
 
-// Return to Hub View Button
-const hubBtn = doc.createElement('button');
-hubBtn.type = 'button';
-hubBtn.className = 'rsvp-top-btn rsvp-top-hub-btn';
-hubBtn.title = 'Reading Hub & Dashboard (H)';
-hubBtn.setAttribute('aria-label', 'Reading Hub & Dashboard');
-hubBtn.append(iconDashboard(), doc.createTextNode(' Hub'));
-hubBtn.addEventListener('click', () => {
-  setView(activeView === 'hub' ? 'reader' : 'hub');
-});
-
 const brand = doc.createElement('div');
 brand.className = 'app-brand';
 brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
@@ -152,7 +140,7 @@ headerBookTitle.className = 'header-book-title';
 headerBookTitle.textContent = currentBookTitle;
 headerBookTitle.title = currentBookTitle;
 
-topBarLeft.append(menuBtn, hubBtn, brand, divider, headerBookTitle);
+topBarLeft.append(menuBtn, brand, divider, headerBookTitle);
 
 const topBarRight = doc.createElement('div');
 topBarRight.className = 'top-bar-right';
@@ -679,6 +667,10 @@ sidebar = createSidebar(doc, {
     void libraryDrawer.open();
   },
   onOpenContext: () => {
+    setView('reader');
+    if (player?.getState().playing) {
+      player.pause();
+    }
     pauseView?.open();
   },
   onOpenDisplay: () => {

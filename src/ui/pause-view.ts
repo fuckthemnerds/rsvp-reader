@@ -239,6 +239,9 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   }
 
   function openView(): void {
+    if (currentPlayer.getState().playing) {
+      currentPlayer.pause();
+    }
     open = true;
     element.classList.add('is-open');
     viewport.element.classList.add('rsvp-context-hidden');
