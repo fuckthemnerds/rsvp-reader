@@ -9,6 +9,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import {
+  createChunkPicker,
   createChunkControl,
   createHighlightControl,
   createBadgeControls,
@@ -16,218 +17,222 @@ import {
   clampChunkSize,
 } from '../../src/ui/controls';
 
-describe('createChunkControl', () => {
-  it('initializes with default value 3 and renders unified stepper group with minus, readout, and plus buttons', () => {
+describe('createChunkPicker', () => {
+  it('initializes with default value 3 and renders single picker button without + or - buttons', () => {
     const onChange = vi.fn();
-    const handle = createChunkControl(document, { onChange });
+    const handle = createChunkPicker(document, { onChange });
 
     expect(handle.getWordsPerChunk()).toBe(3);
-    expect(handle.element.className).toBe('chunk-control-group');
-    expect(handle.minusBtn.className).toContain('chunk-step-btn--minus');
-    expect(handle.readout.className).toContain('chunk-readout');
-    expect(handle.plusBtn.className).toContain('chunk-step-btn--plus');
+    expect(handle.element.className).toBe('rsvp-chunk-container');
+    expect(handle.btn.className).toContain('rsvp-chunk-btn');
+    expect(handle.element.querySelector('.chunk-step-btn')).toBeNull();
 
-    expect(handle.readout.textContent).toBe('3w');
-    expect(handle.readout.getAttribute('aria-label')).toBe('Chunk size: 3 words');
-    expect(handle.minusBtn.getAttribute('aria-label')).toBe('Decrease chunk size');
-    expect(handle.plusBtn.getAttribute('aria-label')).toBe('Increase chunk size');
+    expect(handle.btn.textContent).toBe('3 WORDS ▼');
+    expect(handle.btn.getAttribute('aria-label')).toBe('Chunk size: 3 words');
+    expect(handle.btn.getAttribute('aria-haspopup')).toBe('true');
+    expect(handle.btn.getAttribute('aria-expanded')).toBe('false');
 
     handle.destroy();
   });
 
-  it('initializes with custom initialWordsPerChunk', () => {
+  it('initializes with custom initialWordsPerChunk and handles singular label for 1 word', () => {
     const onChange = vi.fn();
-    const handle = createChunkControl(document, {
-      initialWordsPerChunk: 5,
+    const handle1 = createChunkPicker(document, {
+      initialWordsPerChunk: 1,
       onChange,
     });
+    expect(handle1.getWordsPerChunk()).toBe(1);
+    expect(handle1.btn.textContent).toBe('1 WORD ▼');
+    expect(handle1.btn.getAttribute('aria-label')).toBe('Chunk size: 1 word');
+    handle1.destroy();
 
-    expect(handle.getWordsPerChunk()).toBe(5);
-    expect(handle.readout.textContent).toBe('5w');
-
-    handle.destroy();
-  });
-
-  it('steps chunk size with plus and minus buttons and triggers onChange', () => {
-    const onChange = vi.fn();
-    const handle = createChunkControl(document, {
-      initialWordsPerChunk: 3,
-      onChange,
-    });
-
-    handle.plusBtn.click();
-    expect(onChange).toHaveBeenCalledWith(4);
-    expect(handle.getWordsPerChunk()).toBe(4);
-    expect(handle.readout.textContent).toBe('4w');
-
-    handle.minusBtn.click();
-    expect(onChange).toHaveBeenCalledWith(3);
-    expect(handle.getWordsPerChunk()).toBe(3);
-    expect(handle.readout.textContent).toBe('3w');
-
-    handle.destroy();
-  });
-
-  it('clamps stepping at boundaries (min 1, max 7)', () => {
-    const onChange = vi.fn();
-    const handle = createChunkControl(document, {
-      initialWordsPerChunk: 6,
-      onChange,
-    });
-
-    // Step up to 7
-    handle.plusBtn.click();
-    expect(onChange).toHaveBeenCalledWith(7);
-    expect(handle.getWordsPerChunk()).toBe(7);
-
-    // Step up past 7 - clamped, no new onChange call
-    onChange.mockClear();
-    handle.plusBtn.click();
-    expect(onChange).not.toHaveBeenCalled();
-    expect(handle.getWordsPerChunk()).toBe(7);
-    expect(handle.readout.textContent).toBe('7w');
-
-    // Step down all the way to 1
-    handle.setWordsPerChunk(1);
-    onChange.mockClear();
-
-    handle.minusBtn.click();
-    expect(onChange).not.toHaveBeenCalled();
-    expect(handle.getWordsPerChunk()).toBe(1);
-    expect(handle.readout.textContent).toBe('1w');
-
-    handle.destroy();
-  });
-
-  it('allows inline numeric editing on readout click and commits on Enter', () => {
-    const onChange = vi.fn();
-    const handle = createChunkControl(document, {
-      initialWordsPerChunk: 3,
-      onChange,
-    });
-
-    handle.readout.click();
-    const input = handle.getInlineInput();
-    expect(input).not.toBeNull();
-    expect(input?.className).toBe('chunk-inline-input');
-    expect(input?.value).toBe('3');
-
-    input!.value = '5';
-    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-
-    expect(handle.getInlineInput()).toBeNull();
-    expect(handle.getWordsPerChunk()).toBe(5);
-    expect(handle.readout.textContent).toBe('5w');
-    expect(onChange).toHaveBeenCalledWith(5);
-
-    handle.destroy();
-  });
-
-  it('commits inline numeric edit on blur', () => {
-    const onChange = vi.fn();
-    const handle = createChunkControl(document, {
-      initialWordsPerChunk: 3,
-      onChange,
-    });
-
-    handle.readout.click();
-    const input = handle.getInlineInput();
-    expect(input).not.toBeNull();
-
-    input!.value = '2';
-    input!.dispatchEvent(new Event('blur'));
-
-    expect(handle.getInlineInput()).toBeNull();
-    expect(handle.getWordsPerChunk()).toBe(2);
-    expect(handle.readout.textContent).toBe('2w');
-    expect(onChange).toHaveBeenCalledWith(2);
-
-    handle.destroy();
-  });
-
-  it('cancels inline numeric edit on Escape without changing value or triggering onChange', () => {
-    const onChange = vi.fn();
-    const handle = createChunkControl(document, {
+    const handle2 = createChunkPicker(document, {
       initialWordsPerChunk: 4,
       onChange,
     });
+    expect(handle2.getWordsPerChunk()).toBe(4);
+    expect(handle2.btn.textContent).toBe('4 WORDS ▼');
+    handle2.destroy();
+  });
 
-    handle.readout.click();
-    const input = handle.getInlineInput();
-    expect(input).not.toBeNull();
+  it('opens menu with 4 options (1-4 words) on button click', () => {
+    const onChange = vi.fn();
+    const handle = createChunkPicker(document, {
+      initialWordsPerChunk: 2,
+      onChange,
+    });
 
-    input!.value = '6';
-    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    handle.btn.click();
+    expect(handle.isOpen()).toBe(true);
+    expect(handle.menu.style.display).not.toBe('none');
 
-    expect(handle.getInlineInput()).toBeNull();
-    expect(handle.getWordsPerChunk()).toBe(4);
-    expect(handle.readout.textContent).toBe('4w');
-    expect(onChange).not.toHaveBeenCalled();
+    const items = handle.menu.querySelectorAll<HTMLButtonElement>('.rsvp-chunk-item');
+    expect(items.length).toBe(4);
+
+    const labels = Array.from(items).map(
+      (el) => el.querySelector('.rsvp-chunk-item-label')?.textContent,
+    );
+    expect(labels).toEqual(['1 Word', '2 Words', '3 Words', '4 Words']);
+
+    const activeItem = handle.menu.querySelector('.rsvp-chunk-item.is-active');
+    expect(activeItem?.getAttribute('data-words')).toBe('2');
+    expect(activeItem?.querySelector('.rsvp-chunk-item-check svg')).not.toBeNull();
 
     handle.destroy();
   });
 
-  it('clamps invalid or out-of-range inline numeric inputs on commit', () => {
+  it('selects option on click, triggers onChange, updates button text, and closes popover', () => {
     const onChange = vi.fn();
-    const handle = createChunkControl(document, {
+    const handle = createChunkPicker(document, {
       initialWordsPerChunk: 3,
       onChange,
     });
 
-    // Below min
-    handle.readout.click();
-    let input = handle.getInlineInput();
-    input!.value = '0';
-    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    handle.open();
+    const opt4 = handle.menu.querySelector<HTMLButtonElement>('[data-words="4"]');
+    expect(opt4).not.toBeNull();
+
+    opt4?.click();
+    expect(onChange).toHaveBeenCalledWith(4);
+    expect(handle.getWordsPerChunk()).toBe(4);
+    expect(handle.btn.textContent).toBe('4 WORDS ▼');
+    expect(handle.isOpen()).toBe(false);
+
+    // Reopen and check active state
+    handle.open();
+    const activeItem = handle.menu.querySelector('.rsvp-chunk-item.is-active');
+    expect(activeItem?.getAttribute('data-words')).toBe('4');
+
+    handle.destroy();
+  });
+
+  it('closes menu when pressing Escape', () => {
+    const onChange = vi.fn();
+    const handle = createChunkPicker(document, { onChange });
+
+    handle.open();
+    expect(handle.isOpen()).toBe(true);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(handle.isOpen()).toBe(false);
+
+    handle.destroy();
+  });
+
+  it('closes menu when clicking outside', () => {
+    const onChange = vi.fn();
+    const handle = createChunkPicker(document, { onChange });
+    document.body.append(handle.element);
+
+    handle.open();
+    expect(handle.isOpen()).toBe(true);
+
+    const outside = document.createElement('div');
+    document.body.append(outside);
+    outside.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(handle.isOpen()).toBe(false);
+
+    outside.remove();
+    handle.destroy();
+  });
+
+  it('toggles menu when clicking button repeatedly', () => {
+    const onChange = vi.fn();
+    const handle = createChunkPicker(document, { onChange });
+
+    handle.btn.click();
+    expect(handle.isOpen()).toBe(true);
+
+    handle.btn.click();
+    expect(handle.isOpen()).toBe(false);
+
+    handle.destroy();
+  });
+
+  it('steps chunk size with [ and ] shortcuts clamped between 1 and 4', () => {
+    const onChange = vi.fn();
+    const handle = createChunkPicker(document, {
+      initialWordsPerChunk: 3,
+      onChange,
+    });
+
+    handle.open();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ']' }));
+    expect(onChange).toHaveBeenCalledWith(4);
+    expect(handle.getWordsPerChunk()).toBe(4);
+    expect(handle.btn.textContent).toBe('4 WORDS ▼');
+
+    // Clamp at 4
+    onChange.mockClear();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ']' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(handle.getWordsPerChunk()).toBe(4);
+
+    // Step down to 1
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '[' }));
+    expect(onChange).toHaveBeenCalledWith(3);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '[' }));
+    expect(onChange).toHaveBeenCalledWith(2);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '[' }));
+    expect(onChange).toHaveBeenCalledWith(1);
+    expect(handle.btn.textContent).toBe('1 WORD ▼');
+
+    // Clamp at 1
+    onChange.mockClear();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '[' }));
+    expect(onChange).not.toHaveBeenCalled();
     expect(handle.getWordsPerChunk()).toBe(1);
-    expect(handle.readout.textContent).toBe('1w');
 
-    // Above max
-    handle.readout.click();
-    input = handle.getInlineInput();
-    input!.value = '99';
-    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    expect(handle.getWordsPerChunk()).toBe(7);
-    expect(handle.readout.textContent).toBe('7w');
+    handle.destroy();
+  });
 
-    // Non-numeric keeps current value
-    handle.readout.click();
-    input = handle.getInlineInput();
-    input!.value = 'abc';
-    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    expect(handle.getWordsPerChunk()).toBe(7);
-    expect(handle.readout.textContent).toBe('7w');
+  it('steps chunk size programmatically via step() method', () => {
+    const onChange = vi.fn();
+    const handle = createChunkPicker(document, {
+      initialWordsPerChunk: 2,
+      onChange,
+    });
+
+    handle.step(1);
+    expect(onChange).toHaveBeenCalledWith(3);
+    expect(handle.getWordsPerChunk()).toBe(3);
+
+    handle.step(-1);
+    expect(onChange).toHaveBeenCalledWith(2);
+    expect(handle.getWordsPerChunk()).toBe(2);
 
     handle.destroy();
   });
 
   it('updates via setWordsPerChunk programmatic call with optional trigger', () => {
     const onChange = vi.fn();
-    const handle = createChunkControl(document, {
+    const handle = createChunkPicker(document, {
       initialWordsPerChunk: 3,
       onChange,
     });
 
-    handle.setWordsPerChunk(5);
-    expect(handle.getWordsPerChunk()).toBe(5);
-    expect(handle.readout.textContent).toBe('5w');
+    handle.setWordsPerChunk(4);
+    expect(handle.getWordsPerChunk()).toBe(4);
+    expect(handle.btn.textContent).toBe('4 WORDS ▼');
     expect(onChange).not.toHaveBeenCalled();
 
-    handle.setWordsPerChunk(2, true);
-    expect(handle.getWordsPerChunk()).toBe(2);
-    expect(handle.readout.textContent).toBe('2w');
-    expect(onChange).toHaveBeenCalledWith(2);
+    handle.setWordsPerChunk(1, true);
+    expect(handle.getWordsPerChunk()).toBe(1);
+    expect(handle.btn.textContent).toBe('1 WORD ▼');
+    expect(onChange).toHaveBeenCalledWith(1);
 
     handle.destroy();
   });
 
-  it('clamps values correctly with clampChunkSize utility', () => {
+  it('clamps values correctly with clampChunkSize utility (1-4 words)', () => {
     expect(clampChunkSize(1)).toBe(1);
-    expect(clampChunkSize(7)).toBe(7);
+    expect(clampChunkSize(4)).toBe(4);
     expect(clampChunkSize(0)).toBe(1);
-    expect(clampChunkSize(8)).toBe(7);
+    expect(clampChunkSize(5)).toBe(4);
+    expect(clampChunkSize(8)).toBe(4);
     expect(clampChunkSize(-10)).toBe(1);
-    expect(clampChunkSize(100)).toBe(7);
+    expect(clampChunkSize(100)).toBe(4);
     expect(clampChunkSize(Number.NaN)).toBe(3);
   });
 });
@@ -344,7 +349,7 @@ describe('createHighlightControl', () => {
 });
 
 describe('createBadgeControls', () => {
-  it('creates composite badge group with unified chunk stepper and highlight popover', () => {
+  it('creates composite badge group with chunk picker and highlight popover', () => {
     const onChunkSizeChange = vi.fn();
     const onHighlightModeChange = vi.fn();
 
@@ -359,19 +364,14 @@ describe('createBadgeControls', () => {
     expect(handle.chunkControl.getWordsPerChunk()).toBe(4);
     expect(handle.highlightControl.getMode()).toBe('phrase-center');
 
-    // Stepper minus button steps down to 3
-    handle.chunkControl.minusBtn.click();
-    expect(onChunkSizeChange).toHaveBeenCalledWith(3);
-    expect(handle.chunkControl.getWordsPerChunk()).toBe(3);
-
-    // Readout inline edit steps to 5
-    handle.chunkControl.readout.click();
-    const inlineInput = handle.chunkControl.getInlineInput();
-    expect(inlineInput).not.toBeNull();
-    inlineInput!.value = '5';
-    inlineInput!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    expect(onChunkSizeChange).toHaveBeenCalledWith(5);
-    expect(handle.chunkControl.getWordsPerChunk()).toBe(5);
+    // Chunk size picker selection
+    handle.chunkControl.open();
+    const opt2 = handle.chunkControl.menu.querySelector<HTMLButtonElement>(
+      '[data-words="2"]',
+    );
+    opt2?.click();
+    expect(onChunkSizeChange).toHaveBeenCalledWith(2);
+    expect(handle.chunkControl.getWordsPerChunk()).toBe(2);
 
     // Highlight mode selection
     handle.highlightControl.open();

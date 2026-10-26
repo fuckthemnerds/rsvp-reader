@@ -7,7 +7,7 @@
  */
 
 import type { HighlightMode } from '../engine/types';
-import { iconCheckmark, iconSubtract, iconAdd } from './icons';
+import { iconCheckmark } from './icons';
 
 export interface HighlightModeDef {
   readonly id: HighlightMode;
@@ -45,8 +45,20 @@ export const HIGHLIGHT_MODE_DEFS: readonly HighlightModeDef[] = [
 
 export function clampChunkSize(val: number): number {
   if (!Number.isFinite(val)) return 3;
-  return Math.max(1, Math.min(7, Math.trunc(val)));
+  return Math.max(1, Math.min(4, Math.trunc(val)));
 }
+
+export interface ChunkOptionDef {
+  readonly words: number;
+  readonly label: string;
+}
+
+export const CHUNK_SIZE_OPTIONS: readonly ChunkOptionDef[] = [
+  { words: 1, label: '1 Word' },
+  { words: 2, label: '2 Words' },
+  { words: 3, label: '3 Words' },
+  { words: 4, label: '4 Words' },
+];
 
 export interface ChunkControlOptions {
   readonly initialWordsPerChunk?: number | undefined;
@@ -55,148 +67,171 @@ export interface ChunkControlOptions {
 
 export interface ChunkControlHandle {
   readonly element: HTMLElement;
-  readonly minusBtn: HTMLButtonElement;
+  readonly btn: HTMLButtonElement;
   readonly readout: HTMLButtonElement;
-  readonly plusBtn: HTMLButtonElement;
-  getInlineInput(): HTMLInputElement | null;
+  readonly menu: HTMLElement;
+  open(): void;
+  close(): void;
+  toggle(): void;
+  isOpen(): boolean;
   getWordsPerChunk(): number;
   setWordsPerChunk(n: number, triggerChange?: boolean): void;
+  step(delta: number): void;
   destroy(): void;
 }
 
-export function createChunkControl(
+export function createChunkPicker(
   doc: Document,
   options: ChunkControlOptions,
 ): ChunkControlHandle {
   let wordsPerChunk = clampChunkSize(options.initialWordsPerChunk ?? 3);
-  let isEditing = false;
-  let currentInlineInput: HTMLInputElement | null = null;
+  let isOpen = false;
 
   const container = doc.createElement('div');
-  container.className = 'chunk-control-group';
+  container.className = 'rsvp-chunk-container';
 
-  const minusBtn = doc.createElement('button');
-  minusBtn.type = 'button';
-  minusBtn.className = 'chunk-step-btn chunk-step-btn--minus';
-  minusBtn.title = 'Decrease chunk size by 1 (or [)';
-  minusBtn.setAttribute('aria-label', 'Decrease chunk size');
-  minusBtn.append(iconSubtract());
+  const btn = doc.createElement('button');
+  btn.type = 'button';
+  btn.className = 'rsvp-pill-badge rsvp-chunk-btn';
+  btn.setAttribute('aria-haspopup', 'true');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.title = 'Chunk size: click to choose words per chunk (or [ / ])';
 
-  const readout = doc.createElement('button');
-  readout.type = 'button';
-  readout.className = 'chunk-readout';
-  readout.textContent = `${wordsPerChunk}w`;
-  readout.title = 'Chunk size: click to type 1-7 words (or [ / ])';
-  readout.setAttribute('aria-label', `Chunk size: ${wordsPerChunk} words`);
+  function updateButtonLabel(): void {
+    btn.textContent = `${wordsPerChunk} ${wordsPerChunk === 1 ? 'WORD' : 'WORDS'} ▼`;
+    btn.setAttribute(
+      'aria-label',
+      `Chunk size: ${wordsPerChunk} ${wordsPerChunk === 1 ? 'word' : 'words'}`,
+    );
+  }
+  updateButtonLabel();
 
-  const plusBtn = doc.createElement('button');
-  plusBtn.type = 'button';
-  plusBtn.className = 'chunk-step-btn chunk-step-btn--plus';
-  plusBtn.title = 'Increase chunk size by 1 (or ])';
-  plusBtn.setAttribute('aria-label', 'Increase chunk size');
-  plusBtn.append(iconAdd());
+  const menu = doc.createElement('div');
+  menu.className = 'rsvp-chunk-menu';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Chunk Sizes');
+  menu.style.display = 'none';
+
+  function renderMenu(): void {
+    menu.innerHTML = '';
+    for (const opt of CHUNK_SIZE_OPTIONS) {
+      const item = doc.createElement('button');
+      item.type = 'button';
+      item.className = 'rsvp-chunk-item';
+      item.setAttribute('role', 'menuitem');
+      item.setAttribute('data-words', String(opt.words));
+      if (opt.words === wordsPerChunk) {
+        item.classList.add('is-active');
+      }
+
+      const labelEl = doc.createElement('span');
+      labelEl.className = 'rsvp-chunk-item-label';
+      labelEl.textContent = opt.label;
+
+      const checkCol = doc.createElement('div');
+      checkCol.className = 'rsvp-chunk-item-check';
+      if (opt.words === wordsPerChunk) {
+        checkCol.append(iconCheckmark());
+      }
+
+      item.append(labelEl, checkCol);
+
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        applyValue(opt.words, true);
+        close();
+      });
+
+      menu.append(item);
+    }
+  }
 
   function applyValue(newVal: number, trigger: boolean): void {
     const clamped = clampChunkSize(newVal);
     const changed = clamped !== wordsPerChunk;
     wordsPerChunk = clamped;
-    readout.textContent = `${wordsPerChunk}w`;
-    readout.setAttribute('aria-label', `Chunk size: ${wordsPerChunk} words`);
-    if (currentInlineInput) {
-      currentInlineInput.value = String(wordsPerChunk);
+    updateButtonLabel();
+    if (isOpen) {
+      renderMenu();
     }
     if (changed && trigger) {
       options.onChange(wordsPerChunk);
     }
   }
 
-  function startInlineEdit(): void {
-    if (isEditing) return;
-    isEditing = true;
+  function open(): void {
+    isOpen = true;
+    menu.style.display = 'flex';
+    btn.setAttribute('aria-expanded', 'true');
+    renderMenu();
+  }
 
-    const inlineInput = doc.createElement('input');
-    inlineInput.type = 'number';
-    inlineInput.min = '1';
-    inlineInput.max = '7';
-    inlineInput.value = String(wordsPerChunk);
-    inlineInput.className = 'chunk-inline-input';
-    inlineInput.setAttribute('aria-label', 'Chunk size in words (1-7)');
-    currentInlineInput = inlineInput;
+  function close(): void {
+    isOpen = false;
+    menu.style.display = 'none';
+    btn.setAttribute('aria-expanded', 'false');
+  }
 
-    let committed = false;
-
-    const finish = (save: boolean) => {
-      if (committed) return;
-      committed = true;
-      if (save) {
-        const parsed = Number.parseInt(inlineInput.value, 10);
-        if (!Number.isNaN(parsed)) {
-          applyValue(parsed, true);
-        }
-      }
-      if (inlineInput.parentNode) {
-        inlineInput.replaceWith(readout);
-      }
-      currentInlineInput = null;
-      isEditing = false;
-    };
-
-    inlineInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        finish(true);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        finish(false);
-      }
-    });
-
-    inlineInput.addEventListener('blur', () => {
-      finish(true);
-    });
-
-    readout.replaceWith(inlineInput);
-    inlineInput.focus();
-    if (typeof inlineInput.select === 'function') {
-      inlineInput.select();
+  function toggle(): void {
+    if (isOpen) {
+      close();
+    } else {
+      open();
     }
   }
 
-  minusBtn.addEventListener('click', (e) => {
+  btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    applyValue(wordsPerChunk - 1, true);
+    toggle();
   });
 
-  plusBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    applyValue(wordsPerChunk + 1, true);
-  });
+  const onDocClick = (e: MouseEvent) => {
+    if (isOpen && !container.contains(e.target as Node)) {
+      close();
+    }
+  };
 
-  readout.addEventListener('click', (e) => {
-    e.stopPropagation();
-    startInlineEdit();
-  });
+  const onDocKeydown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && isOpen) {
+      e.stopPropagation();
+      close();
+    } else if (isOpen && (e.key === '[' || e.key === ']')) {
+      e.stopPropagation();
+      const delta = e.key === '[' ? -1 : 1;
+      applyValue(wordsPerChunk + delta, true);
+    }
+  };
 
-  container.append(minusBtn, readout, plusBtn);
+  doc.addEventListener('click', onDocClick);
+  doc.addEventListener('keydown', onDocKeydown);
+
+  container.append(btn, menu);
 
   return {
     element: container,
-    minusBtn,
-    readout,
-    plusBtn,
-    getInlineInput: () => currentInlineInput,
+    btn,
+    readout: btn,
+    menu,
+    open,
+    close,
+    toggle,
+    isOpen: () => isOpen,
     getWordsPerChunk: () => wordsPerChunk,
     setWordsPerChunk: (n: number, triggerChange = false) => {
       applyValue(n, triggerChange);
     },
+    step: (delta: number) => {
+      applyValue(wordsPerChunk + delta, true);
+    },
     destroy: () => {
-      if (currentInlineInput?.parentNode) {
-        currentInlineInput.replaceWith(readout);
-      }
+      doc.removeEventListener('click', onDocClick);
+      doc.removeEventListener('keydown', onDocKeydown);
       container.remove();
     },
   };
 }
+
+export const createChunkControl = createChunkPicker;
 
 export interface HighlightMenuOptions {
   readonly initialMode?: HighlightMode | undefined;
