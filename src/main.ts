@@ -634,7 +634,11 @@ window.addEventListener('keydown', (event) => {
       if (pauseView?.isOpen()) {
         pauseView.close();
       } else if (sidebar?.isOpen()) {
-        sidebar.close();
+        if (sidebar.getSubview() !== 'main') {
+          sidebar.showMain();
+        } else {
+          sidebar.close();
+        }
       } else if (activeView === 'reader') {
         setView('hub');
       } else if (activeView === 'hub') {
@@ -684,12 +688,13 @@ sidebar = createSidebar(doc, {
     pauseView?.open();
   },
   onOpenDisplay: () => {
-    typography.open();
+    sidebar?.showSubpanel('Display & Typography', typography.element);
   },
   onOpenDashboard: () => {
     setView('hub');
   },
   getCurrentBookTitle: () => currentBookTitle,
+  typographyContent: typography.element,
 });
 
 hubView = createHubView(doc, {

@@ -483,3 +483,18 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
     },
   };
 }
+
+/**
+ * Creates and returns typography studio elements for embedding directly
+ * inside the sidebar subpanel or standalone.
+ */
+export function createTypographyContent(viewport: ViewportHandle): {
+  readonly element: HTMLElement;
+  readonly studio: TypographyStudio;
+} {
+  const studio = createTypographyStudio(viewport);
+  return {
+    element: studio.element,
+    studio,
+  };
+}

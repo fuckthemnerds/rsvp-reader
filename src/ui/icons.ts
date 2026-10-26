@@ -132,3 +132,23 @@ export function iconTrash(): SVGSVGElement {
     'M12 12h2v12h-2zm6 0h2v12h-2zm6-6h-5V4c0-1.1-.9-2-2-2h-6c-1.1 0-2 .9-2 2v2H4v2h2v20c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8h2V6zm-13-2h6v2h-6V4zm11 24H8V8h16v20z',
   );
 }
+
+/** Carbon Arrow Left 16px */
+export function iconArrowLeft(): SVGSVGElement {
+  return createSvg(
+    16,
+    16,
+    '0 0 32 32',
+    'M14 26l1.4-1.4L7.8 17H28v-2H7.8l7.6-7.6L14 6 4 16l10 10z',
+  );
+}
+
+/** Carbon Checkmark 16px */
+export function iconCheckmark(): SVGSVGElement {
+  return createSvg(
+    16,
+    16,
+    '0 0 32 32',
+    'M13 24L4 15l1.4-1.4 7.6 7.6 13.6-13.6 1.4 1.4z',
+  );
+}
