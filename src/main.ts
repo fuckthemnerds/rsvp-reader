@@ -563,15 +563,7 @@ window.addEventListener('keydown', (event) => {
     case 'h':
     case 'H':
       event.preventDefault();
-      if (activeView === 'hub') {
-        setView('reader');
-      } else if (!player?.getState().playing) {
-        setView('hub');
-      } else if (player !== undefined) {
-        const next = stepWpm(player.getState().wpm, -1);
-        currentWpm = next;
-        player.setWpm(next);
-      }
+      setView(activeView === 'hub' ? 'reader' : 'hub');
       break;
     case 'd':
     case 'D':
@@ -591,7 +583,7 @@ window.addEventListener('keydown', (event) => {
       rebuild(player?.getState().chunkIndex ?? 0);
       break;
     case ']':
-      wordsPerChunk = Math.min(7, wordsPerChunk + 1);
+      wordsPerChunk = Math.min(4, wordsPerChunk + 1);
       badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
       rebuild(player?.getState().chunkIndex ?? 0);
       break;

@@ -207,11 +207,9 @@ describe('astral-plane correctness', () => {
 
     for (const { mode, columns } of columnsForAllModes(chunk)) {
       expect([...columns.center].length, `mode=${mode}`).toBe(1);
-      // orp/bionic/hybrid/uniform anchor on the first content word (5 code
-      // points, P(5) = 1 → 'b'); only phrase-center spans the whole chunk
+      // All modes use phrase-center ORP spanning the whole chunk
       // (9 code points, P(9) = 2 → the astral char).
-      const expectedCentre = mode === 'phrase-center' ? astral : 'b';
-      expect(columns.center, `mode=${mode}`).toBe(expectedCentre);
+      expect(columns.center, `mode=${mode}`).toBe(astral);
       expect(`${columns.left}${columns.center}${columns.right}`, `mode=${mode}`).toBe(chunk.text);
     }
   });

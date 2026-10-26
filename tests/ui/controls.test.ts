@@ -250,7 +250,7 @@ describe('createHighlightControl', () => {
     handle.destroy();
   });
 
-  it('opens menu on pill click and displays all 5 highlight modes with descriptions', () => {
+  it('opens menu on pill click and displays streamlined highlight modes with descriptions', () => {
     const onSelectMode = vi.fn();
     const handle = createHighlightControl(document, { onSelectMode });
 
@@ -259,7 +259,7 @@ describe('createHighlightControl', () => {
     expect(handle.menu.style.display).not.toBe('none');
 
     const items = handle.menu.querySelectorAll<HTMLButtonElement>('.rsvp-highlight-item');
-    expect(items.length).toBe(5);
+    expect(items.length).toBe(2);
 
     const expectedModes = HIGHLIGHT_MODE_DEFS.map((d) => d.id);
     const renderedModes = Array.from(items).map((el) => el.getAttribute('data-mode'));
@@ -375,11 +375,11 @@ describe('createBadgeControls', () => {
 
     // Highlight mode selection
     handle.highlightControl.open();
-    const uniformBtn = handle.highlightControl.menu.querySelector<HTMLButtonElement>(
-      '[data-mode="uniform"]',
+    const bionicBtn = handle.highlightControl.menu.querySelector<HTMLButtonElement>(
+      '[data-mode="bionic"]',
     );
-    uniformBtn?.click();
-    expect(onHighlightModeChange).toHaveBeenCalledWith('uniform');
+    bionicBtn?.click();
+    expect(onHighlightModeChange).toHaveBeenCalledWith('bionic');
 
     handle.destroy();
   });

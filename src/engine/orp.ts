@@ -156,20 +156,6 @@ function bionicRanges(
 }
 
 /**
- * Pivot for the `orp` family of modes: `P(L)` of the **first content word**,
- * anchored at its start offset. Multi-word chunks deliberately anchor on the
- * first word rather than the phrase, so the eye always re-enters each chunk at
- * the left anchor and the reticle keeps a fixed relationship to the phrase
- * start.
- */
-function anchoredPivotIndex(words: readonly WordSpan[]): number {
-  const first = words[0];
-  if (first === undefined) return 0;
-  const pivot = orpPivotIndex(first.chars.length);
-  return clamp(pivot, 0, first.end - 1);
-}
-
-/**
  * Pivot for `phrase-center`: `P(L)` over the combined chunk length, nudged off
  * whitespace. Forward first, so the pivot stays as close to the ideal spot as
  * the text allows; backward only when the chunk ends in whitespace and there is
@@ -201,12 +187,15 @@ function clamp(value: number, min: number, max: number): number {
 /**
  * Resolve a chunk to its pivot geometry for a highlight mode.
  *
- * - `orp` (default) — reticle on the first word's ORP, nothing bolded.
- * - `phrase-center` — reticle on `P(L)` of the whole chunk, shifted off spaces.
- * - `bionic` — reticle as `orp`, plus a bold prefix on every word.
- * - `hybrid` — reticle as `orp`, bold prefix on every word *after* the first
- *   (the first word's own ORP letter already carries the highlight).
- * - `uniform` — reticle as `orp`, nothing bolded.
+ * All modes compute the pivot index using phrase-center ORP geometry, balancing
+ * single-word chunks on the word's ORP letter and multi-word chunks on the optical
+ * phrase center (shifted off whitespace).
+ *
+ * - `orp` (default) — reticle on phrase-center ORP, nothing bolded.
+ * - `phrase-center` — same as `orp`.
+ * - `bionic` — reticle on phrase-center ORP, plus bold prefix on every word.
+ * - `hybrid` — reticle on phrase-center ORP, bold prefix on every word after the first.
+ * - `uniform` — reticle on phrase-center ORP, nothing bolded.
  *
  * @param chunk The rendered frame.
  * @param mode One of {@link HighlightMode}.
@@ -217,11 +206,7 @@ export function resolvePivot(chunk: Chunk, mode: HighlightMode): PivotGeometry {
   const chars = [...chunk.text];
   const words = wordSpans(chars);
 
-  const pivotIndex =
-    mode === 'phrase-center'
-      ? phraseCenterPivotIndex(chars, chunk.charLength)
-      : anchoredPivotIndex(words);
-
+  const pivotIndex = phraseCenterPivotIndex(chars, chunk.charLength);
   const pivotChar = chars[pivotIndex] ?? '';
   const ranges =
     mode === 'bionic'

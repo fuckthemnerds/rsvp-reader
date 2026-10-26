@@ -626,8 +626,7 @@ describe('subscriptions and teardown', () => {
   });
 
   it('switches pivot geometry when the highlight mode changes', () => {
-    // Multi-word chunks: orp anchors on the first word, phrase-center on the
-    // whole chunk, so the two modes land on different letters.
+    // orp and phrase-center share phrase-center pivot; bionic adds bold prefix ranges.
     const chunks = makeChunks(TWO_PARAGRAPHS, 3);
     const player = createPlayer({ chunks, clock: createManualClock() });
 
@@ -641,7 +640,7 @@ describe('subscriptions and teardown', () => {
       throw new Error('expected pivot geometry');
     }
     expect(phrase.pivotChar.length).toBe(1);
-    expect(phrase.pivotChar).not.toBe(orp.pivotChar);
+    expect(orp.bionicRanges).toHaveLength(0);
     expect(bionic.bionicRanges.length).toBeGreaterThan(0);
     player.destroy();
   });

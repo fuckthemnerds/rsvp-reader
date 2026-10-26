@@ -86,4 +86,32 @@ describe('viewport bionic bold rendering', () => {
 
     handle.destroy();
   });
+
+  it('renders single-word chunk with pivot on word ORP letter', () => {
+    const handle = createViewport(document);
+    const chunk = makeChunk(['reading']);
+
+    handle.render(chunk, 'orp');
+    const pivotCell = handle.element.querySelector('.rsvp-viewport__cell--pivot');
+    expect(pivotCell?.textContent).toBe('a');
+
+    handle.destroy();
+  });
+
+  it('renders multi-word chunk with pivot balanced on phrase-center in both orp and bionic modes', () => {
+    const handle = createViewport(document);
+    const chunk = makeChunk(['quick', 'brown', 'fox']);
+
+    // In 'orp' mode, phrase-center pivot is 'k' (index 4)
+    handle.render(chunk, 'orp');
+    const pivotCellOrp = handle.element.querySelector('.rsvp-viewport__cell--pivot');
+    expect(pivotCellOrp?.textContent).toBe('k');
+
+    // In 'bionic' mode, phrase-center pivot is also 'k' (index 4)
+    handle.render(chunk, 'bionic');
+    const pivotCellBionic = handle.element.querySelector('.rsvp-viewport__cell--pivot');
+    expect(pivotCellBionic?.textContent).toBe('k');
+
+    handle.destroy();
+  });
 });

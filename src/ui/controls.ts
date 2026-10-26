@@ -18,28 +18,13 @@ export interface HighlightModeDef {
 export const HIGHLIGHT_MODE_DEFS: readonly HighlightModeDef[] = [
   {
     id: 'orp',
-    title: 'Basic ORP',
-    desc: 'Pivot on first content word (Default)',
-  },
-  {
-    id: 'phrase-center',
-    title: 'Phrase-Center ORP',
-    desc: 'Pivot on chunk visual center',
+    title: 'ORP',
+    desc: 'Optical Recognition Point (phrase-center balanced)',
   },
   {
     id: 'bionic',
-    title: 'Bionic Prefix',
-    desc: 'Bold leading 35% letters',
-  },
-  {
-    id: 'hybrid',
-    title: 'Hybrid ORP+Bionic',
-    desc: 'ORP pivot with bionic bolding',
-  },
-  {
-    id: 'uniform',
-    title: 'Uniform Clean',
-    desc: 'Unembellished uniform text',
+    title: 'Bionic + ORP',
+    desc: 'Bionic bold prefix with phrase-center ORP',
   },
 ];
 
@@ -265,7 +250,7 @@ export function createHighlightControl(
   pill.type = 'button';
   pill.className = 'rsvp-pill-badge rsvp-mode-pill';
   pill.textContent = currentMode.toUpperCase();
-  pill.title = 'Highlight mode: click to choose mode (or H)';
+  pill.title = 'Highlight mode: click to choose mode';
   pill.setAttribute('aria-haspopup', 'true');
   pill.setAttribute('aria-expanded', 'false');
 

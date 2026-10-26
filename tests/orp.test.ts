@@ -106,12 +106,12 @@ describe('resolvePivot: orp', () => {
     expectConsistent(geometry, SINGLE_WORD);
   });
 
-  it('anchors a multi-word chunk on the FIRST word ORP, not the phrase', () => {
+  it('anchors a multi-word chunk on the phrase center', () => {
     const geometry = resolvePivot(THREE_WORD, 'orp');
-    expect(geometry.pivotIndex).toBe(1);
-    expect(geometry.pivotChar).toBe('u');
-    expect(geometry.pre).toBe('q');
-    expect(geometry.post).toBe('ick brown fox');
+    expect(geometry.pivotIndex).toBe(4);
+    expect(geometry.pivotChar).toBe('k');
+    expect(geometry.pre).toBe('quic');
+    expect(geometry.post).toBe(' brown fox');
     expectConsistent(geometry, THREE_WORD);
   });
 
@@ -193,10 +193,10 @@ describe('resolvePivot: bionic', () => {
     expectConsistent(geometry, chunk);
   });
 
-  it('keeps the reticle on the first word ORP', () => {
+  it('keeps the reticle on the phrase-center ORP', () => {
     const geometry = resolvePivot(THREE_WORD, 'bionic');
-    expect(geometry.pivotIndex).toBe(1);
-    expect(geometry.pivotChar).toBe('u');
+    expect(geometry.pivotIndex).toBe(4);
+    expect(geometry.pivotChar).toBe('k');
     expectConsistent(geometry, THREE_WORD);
   });
 });
@@ -216,18 +216,18 @@ describe('resolvePivot: hybrid', () => {
     expect(resolvePivot(SINGLE_WORD, 'hybrid').bionicRanges).toEqual([]);
   });
 
-  it('keeps the reticle on the first word ORP', () => {
+  it('keeps the reticle on the phrase-center ORP', () => {
     const geometry = resolvePivot(THREE_WORD, 'hybrid');
-    expect(geometry.pivotIndex).toBe(1);
+    expect(geometry.pivotIndex).toBe(4);
     expectConsistent(geometry, THREE_WORD);
   });
 });
 
 describe('resolvePivot: uniform', () => {
-  it('keeps the reticle on the first word ORP with no bolding', () => {
+  it('keeps the reticle on the phrase-center ORP with no bolding', () => {
     const geometry = resolvePivot(THREE_WORD, 'uniform');
-    expect(geometry.pivotIndex).toBe(1);
-    expect(geometry.pivotChar).toBe('u');
+    expect(geometry.pivotIndex).toBe(4);
+    expect(geometry.pivotChar).toBe('k');
     expect(geometry.bionicRanges).toEqual([]);
     expectConsistent(geometry, THREE_WORD);
   });
@@ -257,11 +257,11 @@ describe('resolvePivot: invariants across every mode', () => {
 
   it('never lands on whitespace in the mixed punctuation fixture', () => {
     const expected: readonly [HighlightMode, number][] = [
-      ['orp', 2],
+      ['orp', 8],
       ['phrase-center', 8],
-      ['bionic', 2],
-      ['hybrid', 2],
-      ['uniform', 2],
+      ['bionic', 8],
+      ['hybrid', 8],
+      ['uniform', 8],
     ];
     for (const [mode, pivotIndex] of expected) {
       const geometry = resolvePivot(MIXED, mode);
@@ -276,14 +276,14 @@ describe('resolvePivot: invariants across every mode', () => {
   });
 
   it('keeps a whole astral code point as the pivot character', () => {
-    const chunk = makeChunk(['a\u{1F31F}b', 'cd'], 'a\u{1F31F}b cd');
+    const chunk = makeChunk(['a\u{1F31F}b'], 'a\u{1F31F}b');
     const geometry = resolvePivot(chunk, 'orp');
     expect(geometry.pivotIndex).toBe(1);
     expect(geometry.pivotChar).toBe('\u{1F31F}');
     expect(geometry.pivotChar).toHaveLength(2);
     expect([...geometry.pivotChar]).toHaveLength(1);
     expect(geometry.pre).toBe('a');
-    expect(geometry.post).toBe('b cd');
+    expect(geometry.post).toBe('b');
     expectConsistent(geometry, chunk);
   });
 
