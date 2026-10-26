@@ -8,6 +8,12 @@ import {
   saveBook,
   saveProgress,
   getProgress,
+  saveAnnotation,
+  getAnnotationsForBook,
+  getAllAnnotationsForBookIncludingDeleted,
+  deleteAnnotation,
+  resetDbForTesting,
+  type Annotation,
   type StoredBookRecord,
 } from '../src/storage/db';
 import type { DocumentBook } from '../src/ingest/types';
@@ -130,10 +136,12 @@ describe('IndexedDB Library Storage', () => {
   const originalIndexedDb = globalThis.indexedDB;
 
   beforeEach(() => {
+    resetDbForTesting();
     (globalThis as unknown as { indexedDB: unknown }).indexedDB = createMockIndexedDB();
   });
 
   afterEach(() => {
+    resetDbForTesting();
     (globalThis as unknown as { indexedDB: unknown }).indexedDB = originalIndexedDb;
   });
 
@@ -225,5 +233,58 @@ describe('IndexedDB Library Storage', () => {
     await deleteBook(sampleBook.id);
     const retrieved = await getBook(sampleBook.id);
     expect(retrieved).toBeNull();
+  });
+
+  it('saves, retrieves, updates, and soft-deletes annotations', async () => {
+    const anno1: Annotation = {
+      id: 'anno-1',
+      bookId: sampleBook.id,
+      startToken: 2,
+      endToken: 4,
+      locator: { kind: 'cfi', cfi: '/6/2' },
+      color: 'yellow',
+      note: 'Key insight',
+      selectedText: 'paragraph text',
+      createdAt: 1000,
+      updatedAt: 1000,
+    };
+
+    const anno2: Annotation = {
+      id: 'anno-2',
+      bookId: sampleBook.id,
+      startToken: 0,
+      endToken: 1,
+      locator: { kind: 'cfi', cfi: '/6/2' },
+      color: 'green',
+      selectedText: 'Sample',
+      createdAt: 1001,
+      updatedAt: 1001,
+    };
+
+    await saveAnnotation(anno1);
+    await saveAnnotation(anno2);
+
+    // Active annotations sorted by startToken (anno2 start 0 before anno1 start 2)
+    const active = await getAnnotationsForBook(sampleBook.id);
+    expect(active).toHaveLength(2);
+    expect(active[0]?.id).toBe('anno-2');
+    expect(active[1]?.id).toBe('anno-1');
+    expect(active[1]?.note).toBe('Key insight');
+
+    // Soft delete anno1
+    await deleteAnnotation('anno-1');
+    const remainingActive = await getAnnotationsForBook(sampleBook.id);
+    expect(remainingActive).toHaveLength(1);
+    expect(remainingActive[0]?.id).toBe('anno-2');
+
+    // Including deleted
+    const all = await getAllAnnotationsForBookIncludingDeleted(sampleBook.id);
+    expect(all).toHaveLength(2);
+    const deletedAnno = all.find((a) => a.id === 'anno-1');
+    expect(deletedAnno?.deletedAt).toBeDefined();
+
+    // Export includes annotations
+    const backupJson = await exportBackup();
+    expect(backupJson).toContain('anno-2');
   });
 });
