@@ -1,0 +1,503 @@
+/**
+ * Reading Hub & Dashboard View component according to IBM Carbon v11.
+ *
+ * Provides a dedicated, full-screen home view separating reading management
+ * from the active RSVP speed reader canvas:
+ * - Brand badge, title, sync status indicator, "Continue Reading" button
+ * - KPI Summary Grid: Reading time, words read, average WPM, peak WPM
+ * - Library & Progress: Intake bar (file import, URL clip), book cards with progress & actions
+ * - Reading Velocity & Recent Sessions history list
+ * - Sync & Storage Health monitoring with manual sync trigger
+ */
+
+import {
+  type DashboardData,
+  formatDuration,
+  formatWords,
+  formatSpeed,
+  formatPercent,
+} from '../storage/dashboard';
+import { deleteBook } from '../storage/db';
+import { iconUpload, iconLink, iconTrash } from './icons';
+
+export interface HubViewOptions {
+  readonly fetchData: () => Promise<DashboardData>;
+  readonly onSelectBook: (bookId: string) => Promise<void>;
+  readonly onImportFile: (file: File) => Promise<void>;
+  readonly onClipUrl?: (url: string) => Promise<void>;
+  readonly onSyncNow?: () => Promise<void>;
+  readonly onOpenReader: () => void;
+  readonly getActiveBookTitle: () => string;
+}
+
+export interface HubViewHandle {
+  readonly element: HTMLElement;
+  render(): Promise<void>;
+  show(): Promise<void>;
+  hide(): void;
+  isVisible(): boolean;
+  destroy(): void;
+}
+
+function formatBytes(bytes: number | null): string {
+  if (bytes === null || !Number.isFinite(bytes) || bytes <= 0) return 'Unknown';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatDate(timestamp: number): string {
+  if (!timestamp || timestamp <= 0) return 'Never';
+  const d = new Date(timestamp);
+  return d.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function createHubView(doc: Document, options: HubViewOptions): HubViewHandle {
+  let visible = false;
+  let isRendering = false;
+
+  const element = doc.createElement('div');
+  element.className = 'rsvp-hub-view';
+  element.setAttribute('aria-label', 'Reading Hub & Dashboard');
+
+  // Internal scrollable container
+  const container = doc.createElement('div');
+  container.className = 'rsvp-hub-container';
+  element.append(container);
+
+  async function render(): Promise<void> {
+    if (isRendering) return;
+    isRendering = true;
+
+    try {
+      const data = await options.fetchData();
+      container.innerHTML = '';
+
+      // ======================================================================
+      // 1. Header
+      // ======================================================================
+      const header = doc.createElement('header');
+      header.className = 'rsvp-hub-header';
+
+      const headerBrandCol = doc.createElement('div');
+      headerBrandCol.className = 'rsvp-hub-header-brand';
+
+      const brand = doc.createElement('div');
+      brand.className = 'app-brand';
+      brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
+
+      const title = doc.createElement('h1');
+      title.className = 'rsvp-hub-title';
+      title.textContent = 'Reading Hub & Dashboard';
+
+      const syncStatusPill = doc.createElement('span');
+      syncStatusPill.className = `rsvp-hub-sync-pill status-${data.sync.status}`;
+      syncStatusPill.textContent = `${data.sync.transportKind.toUpperCase()} • ${data.sync.status.toUpperCase()}`;
+
+      headerBrandCol.append(brand, title, syncStatusPill);
+
+      const headerActions = doc.createElement('div');
+      headerActions.className = 'rsvp-hub-header-actions';
+
+      const continueBtn = doc.createElement('button');
+      continueBtn.type = 'button';
+      continueBtn.className = 'rsvp-hub-btn rsvp-hub-btn-primary rsvp-hub-continue-btn';
+      const activeTitle = options.getActiveBookTitle();
+      continueBtn.textContent = activeTitle ? `Continue Reading: ${activeTitle}` : 'Continue Reading';
+      continueBtn.addEventListener('click', () => {
+        options.onOpenReader();
+      });
+
+      headerActions.append(continueBtn);
+      header.append(headerBrandCol, headerActions);
+      container.append(header);
+
+      // ======================================================================
+      // 2. KPI Summary Grid
+      // ======================================================================
+      const kpiGrid = doc.createElement('section');
+      kpiGrid.className = 'rsvp-hub-kpis';
+      kpiGrid.setAttribute('aria-label', 'Reading Key Performance Indicators');
+
+      const kpis = [
+        {
+          label: 'Total Reading Time',
+          value: formatDuration(data.stats.totalSeconds),
+          sub: `${data.stats.sessionCount} sessions`,
+        },
+        {
+          label: 'Total Words Read',
+          value: formatWords(data.stats.totalWords),
+          sub: `${data.books.length} books in library`,
+        },
+        {
+          label: 'Average Speed',
+          value: formatSpeed(data.stats.averageWpm),
+          sub: 'Across all completed sessions',
+        },
+        {
+          label: 'Peak Speed',
+          value: formatSpeed(data.peakWpm),
+          sub: 'Fastest recorded speed',
+        },
+      ];
+
+      for (const kpi of kpis) {
+        const card = doc.createElement('div');
+        card.className = 'rsvp-hub-card rsvp-hub-kpi-card';
+
+        const kpiLabel = doc.createElement('div');
+        kpiLabel.className = 'rsvp-hub-kpi-label';
+        kpiLabel.textContent = kpi.label;
+
+        const kpiValue = doc.createElement('div');
+        kpiValue.className = 'rsvp-hub-kpi-value';
+        kpiValue.textContent = kpi.value;
+
+        const kpiSub = doc.createElement('div');
+        kpiSub.className = 'rsvp-hub-kpi-sub';
+        kpiSub.textContent = kpi.sub;
+
+        card.append(kpiLabel, kpiValue, kpiSub);
+        kpiGrid.append(card);
+      }
+
+      container.append(kpiGrid);
+
+      // ======================================================================
+      // 3. Library & Progress Section
+      // ======================================================================
+      const libSection = doc.createElement('section');
+      libSection.className = 'rsvp-hub-section rsvp-hub-library';
+
+      const libHeaderRow = doc.createElement('div');
+      libHeaderRow.className = 'rsvp-hub-section-header';
+
+      const libTitle = doc.createElement('h2');
+      libTitle.textContent = 'Library & Progress';
+
+      libHeaderRow.append(libTitle);
+
+      // Intake Bar
+      const intakeBar = doc.createElement('div');
+      intakeBar.className = 'rsvp-hub-intake';
+
+      const fileInput = doc.createElement('input');
+      fileInput.type = 'file';
+      fileInput.className = 'rsvp-hub-file-input';
+      fileInput.accept = '.epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain';
+      fileInput.style.display = 'none';
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files?.[0];
+        if (file) {
+          await options.onImportFile(file);
+          fileInput.value = '';
+          await render();
+        }
+      });
+
+      const importBtn = doc.createElement('button');
+      importBtn.type = 'button';
+      importBtn.className = 'rsvp-hub-btn rsvp-hub-import-btn';
+      importBtn.append(iconUpload(), doc.createTextNode(' Import Book'));
+      importBtn.addEventListener('click', () => fileInput.click());
+
+      const clipGroup = doc.createElement('div');
+      clipGroup.className = 'rsvp-hub-clip-group';
+
+      const urlInput = doc.createElement('input');
+      urlInput.type = 'url';
+      urlInput.className = 'rsvp-hub-url-input';
+      urlInput.placeholder = 'Paste URL to clip & read…';
+
+      const clipBtn = doc.createElement('button');
+      clipBtn.type = 'button';
+      clipBtn.className = 'rsvp-hub-btn rsvp-hub-clip-btn';
+      clipBtn.append(iconLink(), doc.createTextNode(' Clip'));
+
+      const handleClip = async () => {
+        const url = urlInput.value.trim();
+        if (url && options.onClipUrl) {
+          clipBtn.disabled = true;
+          clipBtn.textContent = 'Clipping…';
+          try {
+            await options.onClipUrl(url);
+            urlInput.value = '';
+            await render();
+          } finally {
+            clipBtn.disabled = false;
+            clipBtn.innerHTML = '';
+            clipBtn.append(iconLink(), doc.createTextNode(' Clip'));
+          }
+        }
+      };
+
+      clipBtn.addEventListener('click', () => void handleClip());
+      urlInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          void handleClip();
+        }
+      });
+
+      clipGroup.append(urlInput, clipBtn);
+      intakeBar.append(fileInput, importBtn, clipGroup);
+
+      libSection.append(libHeaderRow, intakeBar);
+
+      // Books Grid
+      const booksGrid = doc.createElement('div');
+      booksGrid.className = 'rsvp-hub-books-grid';
+
+      if (data.books.length === 0) {
+        const emptyState = doc.createElement('div');
+        emptyState.className = 'rsvp-hub-empty-state';
+        emptyState.textContent = 'No books in library yet. Import an EPUB, PDF, or text file above.';
+        booksGrid.append(emptyState);
+      } else {
+        for (const book of data.books) {
+          const card = doc.createElement('div');
+          card.className = 'rsvp-hub-book-card';
+          card.dataset.bookId = book.bookId;
+
+          const bookInfo = doc.createElement('div');
+          bookInfo.className = 'rsvp-hub-book-info';
+
+          const bookTitle = doc.createElement('h3');
+          bookTitle.className = 'rsvp-hub-book-title';
+          bookTitle.textContent = book.title;
+          bookTitle.title = book.title;
+
+          const bookAuthor = doc.createElement('div');
+          bookAuthor.className = 'rsvp-hub-book-author';
+          bookAuthor.textContent = book.author || 'Unknown Author';
+
+          bookInfo.append(bookTitle, bookAuthor);
+
+          // Progress bar
+          const progressGroup = doc.createElement('div');
+          progressGroup.className = 'rsvp-hub-book-progress-group';
+
+          const track = doc.createElement('div');
+          track.className = 'rsvp-hub-book-progress-track';
+
+          const fill = doc.createElement('div');
+          fill.className = 'rsvp-hub-book-progress-fill';
+          fill.style.width = `${Math.min(100, Math.max(0, book.percentComplete))}%`;
+          track.append(fill);
+
+          const progressMeta = doc.createElement('div');
+          progressMeta.className = 'rsvp-hub-book-meta';
+
+          const pctSpan = doc.createElement('span');
+          pctSpan.className = 'rsvp-hub-book-pct';
+          pctSpan.textContent = formatPercent(book.percentComplete);
+
+          const lastReadSpan = doc.createElement('span');
+          lastReadSpan.className = 'rsvp-hub-book-last-read';
+          lastReadSpan.textContent = `Last read: ${formatDate(book.lastReadAt)}`;
+
+          progressMeta.append(pctSpan, lastReadSpan);
+          progressGroup.append(track, progressMeta);
+
+          // Actions
+          const actions = doc.createElement('div');
+          actions.className = 'rsvp-hub-book-actions';
+
+          const readBtn = doc.createElement('button');
+          readBtn.type = 'button';
+          readBtn.className = 'rsvp-hub-btn rsvp-hub-btn-read';
+          readBtn.textContent = 'Read';
+          readBtn.addEventListener('click', async () => {
+            await options.onSelectBook(book.bookId);
+            options.onOpenReader();
+          });
+
+          const delBtn = doc.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'rsvp-hub-btn-icon rsvp-hub-btn-delete';
+          delBtn.title = `Delete ${book.title}`;
+          delBtn.setAttribute('aria-label', `Delete ${book.title}`);
+          delBtn.append(iconTrash());
+          delBtn.addEventListener('click', async () => {
+            if (confirm(`Remove "${book.title}" from your library?`)) {
+              await deleteBook(book.bookId);
+              await render();
+            }
+          });
+
+          actions.append(readBtn, delBtn);
+          card.append(bookInfo, progressGroup, actions);
+          booksGrid.append(card);
+        }
+      }
+
+      libSection.append(booksGrid);
+      container.append(libSection);
+
+      // ======================================================================
+      // 4. Reading Velocity & Recent Sessions Section
+      // ======================================================================
+      const sessionsSection = doc.createElement('section');
+      sessionsSection.className = 'rsvp-hub-section rsvp-hub-sessions';
+
+      const sessionsHeader = doc.createElement('div');
+      sessionsHeader.className = 'rsvp-hub-section-header';
+
+      const sessionsTitle = doc.createElement('h2');
+      sessionsTitle.textContent = 'Recent Reading Sessions';
+
+      sessionsHeader.append(sessionsTitle);
+      sessionsSection.append(sessionsHeader);
+
+      if (data.stats.sessions.length === 0) {
+        const emptySessions = doc.createElement('div');
+        emptySessions.className = 'rsvp-hub-empty-state';
+        emptySessions.textContent = 'No reading sessions recorded yet. Start reading to track velocity!';
+        sessionsSection.append(emptySessions);
+      } else {
+        const table = doc.createElement('table');
+        table.className = 'rsvp-hub-sessions-table';
+
+        const thead = doc.createElement('thead');
+        thead.innerHTML = `
+          <tr>
+            <th>Date & Time</th>
+            <th>Duration</th>
+            <th>Words</th>
+            <th>Speed</th>
+          </tr>
+        `;
+        table.append(thead);
+
+        const tbody = doc.createElement('tbody');
+        const recentSessions = [...data.stats.sessions].reverse().slice(0, 10);
+
+        for (const session of recentSessions) {
+          const tr = doc.createElement('tr');
+          const dateCell = doc.createElement('td');
+          dateCell.textContent = formatDate(session.startedAt);
+
+          const durCell = doc.createElement('td');
+          durCell.textContent = formatDuration(session.durationSeconds);
+
+          const wordsCell = doc.createElement('td');
+          wordsCell.textContent = formatWords(session.wordsRead);
+
+          const speedCell = doc.createElement('td');
+          speedCell.textContent = formatSpeed(session.wpm);
+
+          tr.append(dateCell, durCell, wordsCell, speedCell);
+          tbody.append(tr);
+        }
+
+        table.append(tbody);
+        sessionsSection.append(table);
+      }
+
+      container.append(sessionsSection);
+
+      // ======================================================================
+      // 5. Sync & Storage Health Section
+      // ======================================================================
+      const healthSection = doc.createElement('section');
+      healthSection.className = 'rsvp-hub-section rsvp-hub-health';
+
+      const healthHeader = doc.createElement('div');
+      healthHeader.className = 'rsvp-hub-section-header';
+
+      const healthTitle = doc.createElement('h2');
+      healthTitle.textContent = 'Sync & Storage Health';
+
+      healthHeader.append(healthTitle);
+
+      const healthGrid = doc.createElement('div');
+      healthGrid.className = 'rsvp-hub-health-grid';
+
+      // Sync Card
+      const syncCard = doc.createElement('div');
+      syncCard.className = 'rsvp-hub-card rsvp-hub-sync-card';
+
+      const syncCardTitle = doc.createElement('h3');
+      syncCardTitle.textContent = 'Sync Engine';
+
+      const syncMeta = doc.createElement('div');
+      syncMeta.className = 'rsvp-hub-health-meta';
+      syncMeta.innerHTML = `
+        <div><strong>Transport:</strong> <span class="rsvp-hub-badge">${data.sync.transportKind.toUpperCase()}</span></div>
+        <div><strong>Status:</strong> <span class="rsvp-hub-status-text status-${data.sync.status}">${data.sync.status}</span></div>
+        ${data.sync.errorSummary ? `<div class="rsvp-hub-error-text">${data.sync.errorSummary}</div>` : ''}
+      `;
+
+      const syncBtn = doc.createElement('button');
+      syncBtn.type = 'button';
+      syncBtn.className = 'rsvp-hub-btn rsvp-hub-sync-btn';
+      syncBtn.textContent = 'Sync Now';
+      syncBtn.addEventListener('click', async () => {
+        if (options.onSyncNow) {
+          syncBtn.disabled = true;
+          syncBtn.textContent = 'Syncing…';
+          try {
+            await options.onSyncNow();
+            await render();
+          } finally {
+            syncBtn.disabled = false;
+            syncBtn.textContent = 'Sync Now';
+          }
+        }
+      });
+
+      syncCard.append(syncCardTitle, syncMeta, syncBtn);
+
+      // Storage Card
+      const storageCard = doc.createElement('div');
+      storageCard.className = 'rsvp-hub-card rsvp-hub-storage-card';
+
+      const storageCardTitle = doc.createElement('h3');
+      storageCardTitle.textContent = 'Local Storage Health';
+
+      const storageMeta = doc.createElement('div');
+      storageMeta.className = 'rsvp-hub-health-meta';
+      storageMeta.innerHTML = `
+        <div><strong>Analytics Sessions:</strong> ${data.storage.sessionCount} / ${data.storage.maxSessions}</div>
+        <div><strong>Stored Books:</strong> ${data.storage.bookCount}</div>
+        <div><strong>Storage Usage:</strong> ${formatBytes(data.storage.usageBytes)} ${data.storage.quotaBytes ? `/ ${formatBytes(data.storage.quotaBytes)}` : ''}</div>
+      `;
+
+      storageCard.append(storageCardTitle, storageMeta);
+
+      healthGrid.append(syncCard, storageCard);
+      healthSection.append(healthHeader, healthGrid);
+      container.append(healthSection);
+    } finally {
+      isRendering = false;
+    }
+  }
+
+  return {
+    get element() {
+      return element;
+    },
+    render,
+    async show() {
+      visible = true;
+      element.classList.add('is-active');
+      await render();
+    },
+    hide() {
+      visible = false;
+      element.classList.remove('is-active');
+    },
+    isVisible() {
+      return visible;
+    },
+    destroy() {
+      element.remove();
+    },
+  };
+}
