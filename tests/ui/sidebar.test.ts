@@ -474,19 +474,30 @@ describe('createNotesPanel', () => {
       }),
     );
 
-    // Inline delete confirmation
+    // Native delete confirmation
+    const confirmSpy = vi.spyOn(window, 'confirm');
     const itemsAfterEdit = panel.element.querySelectorAll('.rsvp-notes-item');
     const deleteBtn = itemsAfterEdit[0]?.querySelector<HTMLButtonElement>('[data-action="delete"]');
+    expect(deleteBtn?.classList.contains('rsvp-notes-delete-btn')).toBe(true);
+
+    // Cancel does not delete
+    confirmSpy.mockReturnValueOnce(false);
     deleteBtn?.click();
-    const confirmDelBtn = panel.element.querySelector<HTMLButtonElement>(
-      '[data-action="confirm-delete"]',
-    );
-    expect(confirmDelBtn).not.toBeNull();
-    confirmDelBtn?.click();
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(onDelete).not.toHaveBeenCalled();
+
+    // Confirm triggers delete
+    confirmSpy.mockReturnValueOnce(true);
+    deleteBtn?.click();
+    expect(confirmSpy).toHaveBeenCalledTimes(2);
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onDelete).toHaveBeenCalledWith(sampleAnnotations[1]);
+    confirmSpy.mockRestore();
 
+    const exportWrap = panel.element.querySelector('.rsvp-notes-export-wrap');
+    expect(exportWrap).not.toBeNull();
     const exportBtn = panel.element.querySelector<HTMLButtonElement>('[data-action="export-markdown"]');
+    expect(exportWrap?.contains(exportBtn)).toBe(true);
     exportBtn?.click();
     expect(onExport).toHaveBeenCalledTimes(1);
   });

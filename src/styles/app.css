@@ -2063,9 +2063,8 @@ body.is-reading .controls-wrapper:hover {
 
 .rsvp-notes-panel__actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  gap: 10px;
   padding-bottom: var(--cds-spacing-03, 8px);
   border-bottom: 1px solid var(--cds-border-subtle, #393939);
 }
@@ -2073,6 +2072,8 @@ body.is-reading .controls-wrapper:hover {
 .rsvp-notes-add-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: 100%;
   gap: 6px;
   padding: 6px 12px;
   font-size: 13px;
@@ -2088,9 +2089,18 @@ body.is-reading .controls-wrapper:hover {
   background: var(--cds-interactive-hover, #0353e9);
 }
 
+.rsvp-notes-export-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
 .rsvp-notes-export-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  margin: 0 auto;
   gap: 6px;
   padding: 6px 12px;
   font-size: 13px;
@@ -2364,7 +2374,14 @@ body.is-reading .controls-wrapper:hover {
   background: var(--cds-layer-hover, #4c4c4c);
   color: #ffffff;
 }
+.rsvp-notes-action-btn.rsvp-notes-delete-btn {
+  background: var(--cds-support-error, #da1e28);
+  color: #ffffff;
+  border: 1px solid var(--cds-support-error, #da1e28);
+  font-weight: 500;
+}
 .rsvp-notes-action-btn.rsvp-notes-delete-btn:hover {
-  border-color: var(--cds-support-error, #da1e28);
-  color: var(--cds-support-error, #da1e28);
+  background: #ba1b23;
+  border-color: #ba1b23;
+  color: #ffffff;
 }

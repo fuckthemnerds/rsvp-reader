@@ -84,7 +84,6 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
   let currentAnnotations = options.annotations;
   let activeComposerDraft: DraftAnnotation | null = null;
   let editingAnnoId: string | null = null;
-  let deletingAnnoId: string | null = null;
 
   const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
     'yellow',
@@ -118,6 +117,9 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
       options.onRequestAddNote?.();
     });
 
+    const exportWrap = doc.createElement('div');
+    exportWrap.className = 'rsvp-notes-export-wrap';
+
     const exportBtn = doc.createElement('button');
     exportBtn.type = 'button';
     exportBtn.className = 'rsvp-notes-export-btn';
@@ -130,8 +132,9 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
     exportBtn.addEventListener('click', () => {
       options.onExport?.();
     });
+    exportWrap.append(exportBtn);
 
-    topBar.append(addBtn, exportBtn);
+    topBar.append(addBtn, exportWrap);
     container.append(topBar);
 
     // Composer box if active
@@ -395,70 +398,42 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
         const actions = doc.createElement('div');
         actions.className = 'rsvp-notes-item__actions';
 
-        if (deletingAnnoId === anno.id) {
-          const confirmText = doc.createElement('span');
-          confirmText.className = 'rsvp-notes-confirm-text';
-          confirmText.textContent = 'Delete?';
+        const jumpBtn = doc.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'rsvp-notes-action-btn rsvp-notes-jump-btn';
+        jumpBtn.setAttribute('data-action', 'jump');
+        jumpBtn.textContent = 'Jump';
+        jumpBtn.title = 'Jump to this passage';
+        jumpBtn.addEventListener('click', () => {
+          options.onJump(anno);
+        });
 
-          const confirmBtn = doc.createElement('button');
-          confirmBtn.type = 'button';
-          confirmBtn.className = 'rsvp-notes-action-btn rsvp-notes-delete-btn';
-          confirmBtn.setAttribute('data-action', 'confirm-delete');
-          confirmBtn.textContent = 'Delete';
-          confirmBtn.addEventListener('click', () => {
+        const editBtn = doc.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'rsvp-notes-action-btn rsvp-notes-edit-btn';
+        editBtn.setAttribute('data-action', 'edit');
+        editBtn.textContent = 'Edit';
+        editBtn.title = 'Edit note';
+        editBtn.addEventListener('click', () => {
+          editingAnnoId = anno.id;
+          render();
+        });
+
+        const deleteBtn = doc.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'rsvp-notes-action-btn rsvp-notes-delete-btn';
+        deleteBtn.setAttribute('data-action', 'delete');
+        deleteBtn.textContent = 'Delete';
+        deleteBtn.title = 'Delete note/highlight';
+        deleteBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const confirmed = window.confirm('Are you sure you want to delete this note/highlight?');
+          if (confirmed) {
             options.onDelete?.(anno);
-            deletingAnnoId = null;
-            render();
-          });
+          }
+        });
 
-          const cancelDelBtn = doc.createElement('button');
-          cancelDelBtn.type = 'button';
-          cancelDelBtn.className = 'rsvp-notes-action-btn';
-          cancelDelBtn.setAttribute('data-action', 'cancel-delete');
-          cancelDelBtn.textContent = 'Cancel';
-          cancelDelBtn.addEventListener('click', () => {
-            deletingAnnoId = null;
-            render();
-          });
-
-          actions.append(confirmText, confirmBtn, cancelDelBtn);
-        } else {
-          const jumpBtn = doc.createElement('button');
-          jumpBtn.type = 'button';
-          jumpBtn.className = 'rsvp-notes-action-btn rsvp-notes-jump-btn';
-          jumpBtn.setAttribute('data-action', 'jump');
-          jumpBtn.textContent = 'Jump';
-          jumpBtn.title = 'Jump to this passage';
-          jumpBtn.addEventListener('click', () => {
-            options.onJump(anno);
-          });
-
-          const editBtn = doc.createElement('button');
-          editBtn.type = 'button';
-          editBtn.className = 'rsvp-notes-action-btn rsvp-notes-edit-btn';
-          editBtn.setAttribute('data-action', 'edit');
-          editBtn.textContent = 'Edit';
-          editBtn.title = 'Edit note';
-          editBtn.addEventListener('click', () => {
-            editingAnnoId = anno.id;
-            deletingAnnoId = null;
-            render();
-          });
-
-          const deleteBtn = doc.createElement('button');
-          deleteBtn.type = 'button';
-          deleteBtn.className = 'rsvp-notes-action-btn rsvp-notes-delete-btn';
-          deleteBtn.setAttribute('data-action', 'delete');
-          deleteBtn.textContent = 'Delete';
-          deleteBtn.title = 'Delete note/highlight';
-          deleteBtn.addEventListener('click', () => {
-            deletingAnnoId = anno.id;
-            editingAnnoId = null;
-            render();
-          });
-
-          actions.append(jumpBtn, editBtn, deleteBtn);
-        }
+        actions.append(jumpBtn, editBtn, deleteBtn);
 
         item.append(actions);
       }
