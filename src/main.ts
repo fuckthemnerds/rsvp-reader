@@ -667,26 +667,18 @@ window.addEventListener('keydown', (event) => {
       player?.pause();
       const state = player?.getState();
       if (state && state.chunk) {
-        const noteText = window.prompt(`Add note for "${state.chunk.text}":`);
-        if (noteText && noteText.trim().length > 0) {
-          const startToken = state.chunk.startIndex;
-          const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
-          const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
-          const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-          const anno: Annotation = {
-            id,
-            bookId: currentBookId,
-            startToken,
-            endToken,
-            locator,
-            color: 'yellow',
-            note: noteText.trim(),
-            selectedText: state.chunk.text,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-          };
-          void saveAnnotation(anno).then(refreshAnnotations);
-        }
+        const startToken = state.chunk.startIndex;
+        const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
+        const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
+        sidebar?.open();
+        sidebar?.showSubpanel('Notes & Highlights', notesPanel?.element);
+        notesPanel?.openComposer({
+          startToken,
+          endToken,
+          locator,
+          selectedText: state.chunk.text,
+          color: 'yellow',
+        });
       }
       break;
     }
@@ -754,6 +746,14 @@ pauseView.setOnAddAnnotation(async (newAnno) => {
   await saveAnnotation(fullAnno);
   await refreshAnnotations();
 });
+pauseView.setOnOpenNoteInSidebar?.((draft) => {
+  sidebar?.open();
+  sidebar?.showSubpanel('Notes & Highlights', notesPanel?.element);
+  notesPanel?.openComposer({
+    ...draft,
+    color: 'yellow',
+  });
+});
 
 notesPanel = createNotesPanel(doc, {
   annotations: bookAnnotations,
@@ -763,29 +763,40 @@ notesPanel = createNotesPanel(doc, {
     player?.seek(targetChunkIndex);
     sidebar?.close();
   },
-  onEdit: async (anno) => {
-    const nextNote = window.prompt('Edit note:', anno.note ?? '');
-    if (nextNote === null) return;
-    const trimmed = nextNote.trim();
-    const updated: Annotation = {
-      ...anno,
-      ...(trimmed.length > 0 ? { note: trimmed } : {}),
+  onAddAnnotation: async (draft) => {
+    const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const fullAnno: Annotation = {
+      ...draft,
+      id,
+      bookId: currentBookId,
+      createdAt: Date.now(),
       updatedAt: Date.now(),
     };
-    if (trimmed.length === 0) {
-      const copy: any = { ...updated };
-      delete copy.note;
-      await saveAnnotation(copy);
-    } else {
-      await saveAnnotation(updated);
+    await saveAnnotation(fullAnno);
+    await refreshAnnotations();
+  },
+  onRequestAddNote: () => {
+    const state = player?.getState();
+    if (state && state.chunk) {
+      const startToken = state.chunk.startIndex;
+      const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
+      const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
+      notesPanel?.openComposer({
+        startToken,
+        endToken,
+        locator,
+        selectedText: state.chunk.text,
+        color: 'yellow',
+      });
     }
+  },
+  onEdit: async (updatedAnno) => {
+    await saveAnnotation(updatedAnno);
     await refreshAnnotations();
   },
   onDelete: async (anno) => {
-    if (window.confirm('Delete this highlight/note?')) {
-      await deleteAnnotation(anno.id);
-      await refreshAnnotations();
-    }
+    await deleteAnnotation(anno.id);
+    await refreshAnnotations();
   },
   onExport: () => {
     const md = formatNotesAsMarkdown(currentBookTitle, bookAnnotations);

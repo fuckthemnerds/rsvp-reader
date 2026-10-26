@@ -7,6 +7,7 @@
  */
 
 import {
+  iconAdd,
   iconArrowLeft,
   iconClose,
   iconContext,
@@ -16,19 +17,40 @@ import {
   iconNote,
   iconTypography,
 } from './icons';
-import type { Annotation } from '../storage/db';
+import type { Annotation, HighlightColor } from '../storage/db';
+import type { SourceLocator } from '../engine/types';
+
+export interface DraftAnnotation {
+  readonly startToken: number;
+  readonly endToken: number;
+  readonly locator: SourceLocator;
+  readonly selectedText: string;
+  readonly color?: HighlightColor;
+  readonly note?: string;
+}
 
 export interface NotesPanelOptions {
   readonly annotations: readonly Annotation[];
   readonly onJump: (annotation: Annotation) => void;
+  readonly onAddAnnotation?: (draft: {
+    startToken: number;
+    endToken: number;
+    locator: SourceLocator;
+    color: HighlightColor;
+    note?: string;
+    selectedText: string;
+  }) => void;
   readonly onEdit?: (annotation: Annotation) => void;
   readonly onDelete?: (annotation: Annotation) => void;
   readonly onExport?: () => void;
+  readonly onRequestAddNote?: () => void;
 }
 
 export interface NotesPanelHandle {
   readonly element: HTMLElement;
   update(annotations: readonly Annotation[]): void;
+  openComposer(draft: DraftAnnotation): void;
+  closeComposer(): void;
 }
 
 export interface SidebarOptions {
@@ -60,6 +82,17 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
   container.className = 'rsvp-notes-panel';
 
   let currentAnnotations = options.annotations;
+  let activeComposerDraft: DraftAnnotation | null = null;
+  let editingAnnoId: string | null = null;
+  let deletingAnnoId: string | null = null;
+
+  const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
+    'yellow',
+    'green',
+    'blue',
+    'pink',
+    'purple',
+  ];
 
   function render(): void {
     container.innerHTML = '';
@@ -68,9 +101,22 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
       .filter((a) => a.deletedAt === undefined)
       .sort((a, b) => a.startToken - b.startToken || a.createdAt - b.createdAt);
 
-    // Top action bar with Export to Markdown
+    // Top action bar
     const topBar = doc.createElement('div');
     topBar.className = 'rsvp-notes-panel__actions';
+
+    const addBtn = doc.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'rsvp-notes-btn rsvp-notes-btn--primary rsvp-notes-add-btn';
+    addBtn.setAttribute('data-action', 'add-note');
+    addBtn.title = 'Add note at current position';
+    addBtn.append(iconAdd());
+    const addText = doc.createElement('span');
+    addText.textContent = '+ Add Note';
+    addBtn.append(addText);
+    addBtn.addEventListener('click', () => {
+      options.onRequestAddNote?.();
+    });
 
     const exportBtn = doc.createElement('button');
     exportBtn.type = 'button';
@@ -84,10 +130,123 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
     exportBtn.addEventListener('click', () => {
       options.onExport?.();
     });
-    topBar.append(exportBtn);
+
+    topBar.append(addBtn, exportBtn);
     container.append(topBar);
 
-    if (active.length === 0) {
+    // Composer box if active
+    if (activeComposerDraft !== null) {
+      const draft = activeComposerDraft;
+      const composer = doc.createElement('div');
+      composer.className = 'rsvp-notes-composer';
+      composer.setAttribute('data-action', 'new-note-composer');
+
+      const compHeader = doc.createElement('div');
+      compHeader.className = 'rsvp-notes-composer__header';
+
+      const compTitle = doc.createElement('span');
+      compTitle.className = 'rsvp-notes-composer__title';
+      compTitle.textContent = `New Note (Tokens ${draft.startToken + 1}–${draft.endToken + 1})`;
+
+      const closeBtn = doc.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'rsvp-notes-composer__close';
+      closeBtn.setAttribute('aria-label', 'Cancel note');
+      closeBtn.title = 'Cancel note';
+      closeBtn.textContent = '✕';
+      closeBtn.addEventListener('click', () => {
+        activeComposerDraft = null;
+        render();
+      });
+
+      compHeader.append(compTitle, closeBtn);
+
+      const quote = doc.createElement('blockquote');
+      quote.className = 'rsvp-notes-composer__quote';
+      quote.textContent = `"${draft.selectedText}"`;
+
+      let selectedColor: HighlightColor = draft.color ?? 'yellow';
+
+      const colorBox = doc.createElement('div');
+      colorBox.className = 'rsvp-notes-composer__colors';
+
+      const colorButtons: HTMLButtonElement[] = [];
+      for (const col of HIGHLIGHT_COLORS) {
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.className = `rsvp-color-dot-choice rsvp-highlight-dot--${col}${col === selectedColor ? ' is-selected' : ''}`;
+        btn.title = col;
+        btn.setAttribute('data-color', col);
+        btn.addEventListener('click', () => {
+          selectedColor = col;
+          for (const b of colorButtons) {
+            b.classList.toggle('is-selected', b.getAttribute('data-color') === col);
+          }
+        });
+        colorButtons.push(btn);
+        colorBox.append(btn);
+      }
+
+      const textarea = doc.createElement('textarea');
+      textarea.className = 'rsvp-notes-composer__textarea';
+      textarea.placeholder = 'Type your note here... (Ctrl+Enter to save)';
+      textarea.rows = 3;
+      if (draft.note) {
+        textarea.value = draft.note;
+      }
+
+      const compActions = doc.createElement('div');
+      compActions.className = 'rsvp-notes-composer__actions';
+
+      const saveBtn = doc.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'rsvp-notes-btn rsvp-notes-btn--primary';
+      saveBtn.setAttribute('data-action', 'save-composer');
+      saveBtn.textContent = 'Save Note';
+
+      const cancelBtn = doc.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'rsvp-notes-btn rsvp-notes-btn--secondary';
+      cancelBtn.setAttribute('data-action', 'cancel-composer');
+      cancelBtn.textContent = 'Cancel';
+
+      saveBtn.addEventListener('click', () => {
+        const noteText = textarea.value.trim();
+        options.onAddAnnotation?.({
+          startToken: draft.startToken,
+          endToken: draft.endToken,
+          locator: draft.locator,
+          color: selectedColor,
+          selectedText: draft.selectedText,
+          ...(noteText.length > 0 ? { note: noteText } : {}),
+        });
+        activeComposerDraft = null;
+        render();
+      });
+
+      cancelBtn.addEventListener('click', () => {
+        activeComposerDraft = null;
+        render();
+      });
+
+      textarea.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          saveBtn.click();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          cancelBtn.click();
+        }
+      });
+
+      compActions.append(cancelBtn, saveBtn);
+      composer.append(compHeader, quote, colorBox, textarea, compActions);
+      container.append(composer);
+
+      setTimeout(() => textarea.focus(), 20);
+    }
+
+    if (active.length === 0 && activeComposerDraft === null) {
       const empty = doc.createElement('div');
       empty.className = 'rsvp-notes-empty';
       empty.textContent = 'No notes or highlights yet.';
@@ -95,7 +254,7 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
       const hint = doc.createElement('div');
       hint.className = 'rsvp-notes-empty-hint';
       hint.innerHTML =
-        'Press <b>B</b> to highlight or <b>N</b> to leave a note while reading, or select words in the chapter pause view.';
+        'Press <b>B</b> to highlight or <b>N</b> to add a note while reading, or select words in the chapter pause view.';
       empty.append(hint);
 
       container.append(empty);
@@ -112,73 +271,197 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
       item.setAttribute('data-id', anno.id);
       item.setAttribute('role', 'listitem');
 
-      const header = doc.createElement('div');
-      header.className = 'rsvp-notes-item__header';
+      if (editingAnnoId === anno.id) {
+        item.classList.add('is-editing');
 
-      const dot = doc.createElement('span');
-      dot.className = `rsvp-notes-item__dot rsvp-highlight-dot--${anno.color}`;
-      dot.title = anno.color;
+        const header = doc.createElement('div');
+        header.className = 'rsvp-notes-item__header';
 
-      const tokensLabel = doc.createElement('span');
-      tokensLabel.className = 'rsvp-notes-item__tokens';
-      tokensLabel.textContent = `Tokens ${anno.startToken + 1}–${anno.endToken + 1}`;
+        const tokensLabel = doc.createElement('span');
+        tokensLabel.className = 'rsvp-notes-item__tokens';
+        tokensLabel.textContent = `Editing Note (Tokens ${anno.startToken + 1}–${anno.endToken + 1})`;
+        header.append(tokensLabel);
 
-      header.append(dot, tokensLabel);
+        const quote = doc.createElement('blockquote');
+        quote.className = 'rsvp-notes-item__quote';
+        quote.textContent = `"${anno.selectedText}"`;
 
-      const quote = doc.createElement('blockquote');
-      quote.className = 'rsvp-notes-item__quote';
-      quote.textContent = `"${anno.selectedText}"`;
+        let editColor: HighlightColor = anno.color;
+        const colorBox = doc.createElement('div');
+        colorBox.className = 'rsvp-notes-edit__colors';
 
-      item.append(header, quote);
+        const colorButtons: HTMLButtonElement[] = [];
+        for (const col of HIGHLIGHT_COLORS) {
+          const btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.className = `rsvp-color-dot-choice rsvp-highlight-dot--${col}${col === editColor ? ' is-selected' : ''}`;
+          btn.title = col;
+          btn.setAttribute('data-color', col);
+          btn.addEventListener('click', () => {
+            editColor = col;
+            for (const b of colorButtons) {
+              b.classList.toggle('is-selected', b.getAttribute('data-color') === col);
+            }
+          });
+          colorButtons.push(btn);
+          colorBox.append(btn);
+        }
 
-      if (anno.note && anno.note.trim().length > 0) {
-        const noteBox = doc.createElement('div');
-        noteBox.className = 'rsvp-notes-item__note';
-        const noteLabel = doc.createElement('span');
-        noteLabel.className = 'rsvp-notes-item__note-label';
-        noteLabel.textContent = 'Note: ';
-        const noteText = doc.createElement('span');
-        noteText.className = 'rsvp-notes-item__note-text';
-        noteText.textContent = anno.note;
-        noteBox.append(noteLabel, noteText);
-        item.append(noteBox);
+        const textarea = doc.createElement('textarea');
+        textarea.className = 'rsvp-notes-edit__textarea';
+        textarea.placeholder = 'Type note here...';
+        textarea.rows = 3;
+        textarea.value = anno.note ?? '';
+
+        const actions = doc.createElement('div');
+        actions.className = 'rsvp-notes-edit__actions';
+
+        const saveBtn = doc.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'rsvp-notes-btn rsvp-notes-btn--primary';
+        saveBtn.setAttribute('data-action', 'save-edit');
+        saveBtn.textContent = 'Save';
+
+        const cancelBtn = doc.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'rsvp-notes-btn rsvp-notes-btn--secondary';
+        cancelBtn.setAttribute('data-action', 'cancel-edit');
+        cancelBtn.textContent = 'Cancel';
+
+        saveBtn.addEventListener('click', () => {
+          const nextText = textarea.value.trim();
+          options.onEdit?.({
+            ...anno,
+            ...(nextText.length > 0 ? { note: nextText } : {}),
+            color: editColor,
+            updatedAt: Date.now(),
+          });
+          editingAnnoId = null;
+          render();
+        });
+
+        cancelBtn.addEventListener('click', () => {
+          editingAnnoId = null;
+          render();
+        });
+
+        textarea.addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            saveBtn.click();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            cancelBtn.click();
+          }
+        });
+
+        actions.append(cancelBtn, saveBtn);
+        item.append(header, quote, colorBox, textarea, actions);
+
+        setTimeout(() => textarea.focus(), 20);
+      } else {
+        const header = doc.createElement('div');
+        header.className = 'rsvp-notes-item__header';
+
+        const dot = doc.createElement('span');
+        dot.className = `rsvp-notes-item__dot rsvp-highlight-dot--${anno.color}`;
+        dot.title = anno.color;
+
+        const tokensLabel = doc.createElement('span');
+        tokensLabel.className = 'rsvp-notes-item__tokens';
+        tokensLabel.textContent = `Tokens ${anno.startToken + 1}–${anno.endToken + 1}`;
+
+        header.append(dot, tokensLabel);
+
+        const quote = doc.createElement('blockquote');
+        quote.className = 'rsvp-notes-item__quote';
+        quote.textContent = `"${anno.selectedText}"`;
+
+        item.append(header, quote);
+
+        if (anno.note && anno.note.trim().length > 0) {
+          const noteBox = doc.createElement('div');
+          noteBox.className = 'rsvp-notes-item__note';
+          const noteLabel = doc.createElement('span');
+          noteLabel.className = 'rsvp-notes-item__note-label';
+          noteLabel.textContent = 'Note: ';
+          const noteText = doc.createElement('span');
+          noteText.className = 'rsvp-notes-item__note-text';
+          noteText.textContent = anno.note;
+          noteBox.append(noteLabel, noteText);
+          item.append(noteBox);
+        }
+
+        const actions = doc.createElement('div');
+        actions.className = 'rsvp-notes-item__actions';
+
+        if (deletingAnnoId === anno.id) {
+          const confirmText = doc.createElement('span');
+          confirmText.className = 'rsvp-notes-confirm-text';
+          confirmText.textContent = 'Delete?';
+
+          const confirmBtn = doc.createElement('button');
+          confirmBtn.type = 'button';
+          confirmBtn.className = 'rsvp-notes-action-btn rsvp-notes-delete-btn';
+          confirmBtn.setAttribute('data-action', 'confirm-delete');
+          confirmBtn.textContent = 'Delete';
+          confirmBtn.addEventListener('click', () => {
+            options.onDelete?.(anno);
+            deletingAnnoId = null;
+            render();
+          });
+
+          const cancelDelBtn = doc.createElement('button');
+          cancelDelBtn.type = 'button';
+          cancelDelBtn.className = 'rsvp-notes-action-btn';
+          cancelDelBtn.setAttribute('data-action', 'cancel-delete');
+          cancelDelBtn.textContent = 'Cancel';
+          cancelDelBtn.addEventListener('click', () => {
+            deletingAnnoId = null;
+            render();
+          });
+
+          actions.append(confirmText, confirmBtn, cancelDelBtn);
+        } else {
+          const jumpBtn = doc.createElement('button');
+          jumpBtn.type = 'button';
+          jumpBtn.className = 'rsvp-notes-action-btn rsvp-notes-jump-btn';
+          jumpBtn.setAttribute('data-action', 'jump');
+          jumpBtn.textContent = 'Jump';
+          jumpBtn.title = 'Jump to this passage';
+          jumpBtn.addEventListener('click', () => {
+            options.onJump(anno);
+          });
+
+          const editBtn = doc.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'rsvp-notes-action-btn rsvp-notes-edit-btn';
+          editBtn.setAttribute('data-action', 'edit');
+          editBtn.textContent = 'Edit';
+          editBtn.title = 'Edit note';
+          editBtn.addEventListener('click', () => {
+            editingAnnoId = anno.id;
+            deletingAnnoId = null;
+            render();
+          });
+
+          const deleteBtn = doc.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.className = 'rsvp-notes-action-btn rsvp-notes-delete-btn';
+          deleteBtn.setAttribute('data-action', 'delete');
+          deleteBtn.textContent = 'Delete';
+          deleteBtn.title = 'Delete note/highlight';
+          deleteBtn.addEventListener('click', () => {
+            deletingAnnoId = anno.id;
+            editingAnnoId = null;
+            render();
+          });
+
+          actions.append(jumpBtn, editBtn, deleteBtn);
+        }
+
+        item.append(actions);
       }
-
-      const actions = doc.createElement('div');
-      actions.className = 'rsvp-notes-item__actions';
-
-      const jumpBtn = doc.createElement('button');
-      jumpBtn.type = 'button';
-      jumpBtn.className = 'rsvp-notes-action-btn rsvp-notes-jump-btn';
-      jumpBtn.setAttribute('data-action', 'jump');
-      jumpBtn.textContent = 'Jump';
-      jumpBtn.title = 'Jump to this passage';
-      jumpBtn.addEventListener('click', () => {
-        options.onJump(anno);
-      });
-
-      const editBtn = doc.createElement('button');
-      editBtn.type = 'button';
-      editBtn.className = 'rsvp-notes-action-btn rsvp-notes-edit-btn';
-      editBtn.setAttribute('data-action', 'edit');
-      editBtn.textContent = 'Edit';
-      editBtn.title = 'Edit note';
-      editBtn.addEventListener('click', () => {
-        options.onEdit?.(anno);
-      });
-
-      const deleteBtn = doc.createElement('button');
-      deleteBtn.type = 'button';
-      deleteBtn.className = 'rsvp-notes-action-btn rsvp-notes-delete-btn';
-      deleteBtn.setAttribute('data-action', 'delete');
-      deleteBtn.textContent = 'Delete';
-      deleteBtn.title = 'Delete note/highlight';
-      deleteBtn.addEventListener('click', () => {
-        options.onDelete?.(anno);
-      });
-
-      actions.append(jumpBtn, editBtn, deleteBtn);
-      item.append(actions);
 
       list.append(item);
     }
@@ -192,6 +475,14 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
     element: container,
     update(annotations: readonly Annotation[]) {
       currentAnnotations = annotations;
+      render();
+    },
+    openComposer(draft: DraftAnnotation) {
+      activeComposerDraft = draft;
+      render();
+    },
+    closeComposer() {
+      activeComposerDraft = null;
       render();
     },
   };

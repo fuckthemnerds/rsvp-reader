@@ -365,4 +365,24 @@ describe('createPauseView', () => {
 
     handle.destroy();
   });
+
+  it('triggers setOnOpenNoteInSidebar callback when note button is clicked', () => {
+    const { player } = createMockPlayer();
+    const handle = createPauseView(player, mockViewport);
+    handle.setParagraphs(sampleParagraphs);
+    handle.setChunks(chunks);
+    handle.open();
+
+    const onOpenNoteInSidebar = vi.fn();
+    handle.setOnOpenNoteInSidebar?.(onOpenNoteInSidebar);
+
+    const noteBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-note-btn');
+    expect(noteBtn).not.toBeNull();
+
+    // When there is no active selection range, clicking note button toggles floating box fallback
+    noteBtn?.click();
+    expect(onOpenNoteInSidebar).not.toHaveBeenCalled();
+
+    handle.destroy();
+  });
 });

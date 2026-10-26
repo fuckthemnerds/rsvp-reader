@@ -28,6 +28,14 @@ export interface PauseViewHandle {
   setOnAddAnnotation(
     cb: (annotation: Omit<Annotation, 'id' | 'createdAt' | 'updatedAt'>) => void,
   ): void;
+  setOnOpenNoteInSidebar?(
+    cb: (draft: {
+      startToken: number;
+      endToken: number;
+      locator: SourceLocator;
+      selectedText: string;
+    }) => void,
+  ): void;
   setSource(paragraphs: readonly StructuredParagraphInput[]): void;
   setChapters(paragraphs: readonly StructuredParagraphInput[]): void;
   setPlayer(player: Player): void;
@@ -122,6 +130,14 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   let annotations: readonly Annotation[] = [];
   let onAddAnnotationCallback:
     | ((annotation: Omit<Annotation, 'id' | 'createdAt' | 'updatedAt'>) => void)
+    | null = null;
+  let onOpenNoteInSidebarCallback:
+    | ((draft: {
+        startToken: number;
+        endToken: number;
+        locator: SourceLocator;
+        selectedText: string;
+      }) => void)
     | null = null;
   let unsubscribe: (() => void) | null = null;
 
@@ -392,6 +408,17 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   noteBtn.textContent = 'Note';
   noteBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (currentSelectionRange && onOpenNoteInSidebarCallback) {
+      onOpenNoteInSidebarCallback({
+        startToken: currentSelectionRange.startToken,
+        endToken: currentSelectionRange.endToken,
+        locator: (currentSelectionRange.locator as SourceLocator) ?? { kind: 'cfi', cfi: '' },
+        selectedText: currentSelectionRange.selectedText,
+      });
+      hideToolbar();
+      doc.getSelection()?.removeAllRanges();
+      return;
+    }
     noteInputContainer.style.display =
       noteInputContainer.style.display === 'none' ? 'flex' : 'none';
     if (noteInputContainer.style.display === 'flex') {
@@ -550,6 +577,9 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
     },
     setOnAddAnnotation: (cb) => {
       onAddAnnotationCallback = cb;
+    },
+    setOnOpenNoteInSidebar: (cb) => {
+      onOpenNoteInSidebarCallback = cb;
     },
     setSource: setParagraphsImpl,
     setChapters: setParagraphsImpl,

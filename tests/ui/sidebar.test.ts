@@ -455,19 +455,94 @@ describe('createNotesPanel', () => {
     expect(onJump).toHaveBeenCalledTimes(1);
     expect(onJump).toHaveBeenCalledWith(sampleAnnotations[1]);
 
+    // Inline edit
     const editBtn = items[1]?.querySelector<HTMLButtonElement>('[data-action="edit"]');
     editBtn?.click();
+    // Enters edit mode with inline textarea and save button
+    const editingItem = panel.element.querySelector('.rsvp-notes-item.is-editing');
+    expect(editingItem).not.toBeNull();
+    const editTextarea = editingItem?.querySelector<HTMLTextAreaElement>('.rsvp-notes-edit__textarea');
+    expect(editTextarea?.value).toBe('Interesting point on cadence');
+    editTextarea!.value = 'Updated cadence observation';
+    const saveEditBtn = editingItem?.querySelector<HTMLButtonElement>('[data-action="save-edit"]');
+    saveEditBtn?.click();
     expect(onEdit).toHaveBeenCalledTimes(1);
-    expect(onEdit).toHaveBeenCalledWith(sampleAnnotations[0]);
+    expect(onEdit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'anno-2',
+        note: 'Updated cadence observation',
+      }),
+    );
 
-    const deleteBtn = items[0]?.querySelector<HTMLButtonElement>('[data-action="delete"]');
+    // Inline delete confirmation
+    const itemsAfterEdit = panel.element.querySelectorAll('.rsvp-notes-item');
+    const deleteBtn = itemsAfterEdit[0]?.querySelector<HTMLButtonElement>('[data-action="delete"]');
     deleteBtn?.click();
+    const confirmDelBtn = panel.element.querySelector<HTMLButtonElement>(
+      '[data-action="confirm-delete"]',
+    );
+    expect(confirmDelBtn).not.toBeNull();
+    confirmDelBtn?.click();
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onDelete).toHaveBeenCalledWith(sampleAnnotations[1]);
 
     const exportBtn = panel.element.querySelector<HTMLButtonElement>('[data-action="export-markdown"]');
     exportBtn?.click();
     expect(onExport).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports opening and saving from the in-sidebar note composer', () => {
+    const onJump = vi.fn();
+    const onAddAnnotation = vi.fn();
+    const onRequestAddNote = vi.fn();
+
+    const panel = createNotesPanel(document, {
+      annotations: [],
+      onJump,
+      onAddAnnotation,
+      onRequestAddNote,
+    });
+
+    const addNoteBtn = panel.element.querySelector<HTMLButtonElement>('[data-action="add-note"]');
+    expect(addNoteBtn).not.toBeNull();
+    addNoteBtn?.click();
+    expect(onRequestAddNote).toHaveBeenCalledTimes(1);
+
+    expect(panel.element.querySelector('.rsvp-notes-composer')).toBeNull();
+
+    panel.openComposer({
+      startToken: 10,
+      endToken: 12,
+      locator: { kind: 'cfi', cfi: '/4/2/4' },
+      selectedText: 'rapid serial visual',
+      color: 'green',
+    });
+
+    const composer = panel.element.querySelector('.rsvp-notes-composer');
+    expect(composer).not.toBeNull();
+    expect(composer?.querySelector('.rsvp-notes-composer__quote')?.textContent).toBe(
+      '"rapid serial visual"',
+    );
+
+    const textarea = composer?.querySelector<HTMLTextAreaElement>('.rsvp-notes-composer__textarea');
+    expect(textarea).not.toBeNull();
+    textarea!.value = 'Great concept to practice';
+
+    const saveBtn = composer?.querySelector<HTMLButtonElement>('[data-action="save-composer"]');
+    saveBtn?.click();
+
+    expect(onAddAnnotation).toHaveBeenCalledTimes(1);
+    expect(onAddAnnotation).toHaveBeenCalledWith({
+      startToken: 10,
+      endToken: 12,
+      locator: { kind: 'cfi', cfi: '/4/2/4' },
+      selectedText: 'rapid serial visual',
+      color: 'green',
+      note: 'Great concept to practice',
+    });
+
+    // Composer closes on save
+    expect(panel.element.querySelector('.rsvp-notes-composer')).toBeNull();
   });
 
   it('updates annotations when update() is called', () => {
