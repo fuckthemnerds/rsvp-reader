@@ -152,3 +152,41 @@ export function buildChunks(tokens: readonly Token[], wordsPerChunk: number): Ch
 
   return chunks;
 }
+
+/**
+ * Return the chunk index containing `tokenIndex`.
+ * If `tokenIndex` is <= first chunk's start, returns 0.
+ * If `tokenIndex` is >= last chunk's start, returns the last chunk's index (or chunk containing it).
+ * For empty chunks array, returns 0.
+ */
+export function findChunkIndexForToken(chunks: readonly Chunk[], tokenIndex: number): number {
+  if (chunks.length === 0) return 0;
+  if (tokenIndex <= (chunks[0]?.startIndex ?? 0)) return 0;
+
+  let low = 0;
+  let high = chunks.length - 1;
+  let best = 0;
+
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const chunk = chunks[mid];
+    if (chunk !== undefined && chunk.startIndex <= tokenIndex) {
+      best = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * Return the starting token index of the chunk at `chunkIndex`.
+ * Clamps `chunkIndex` into `[0, chunks.length - 1]`.
+ */
+export function getTokenIndexForChunk(chunks: readonly Chunk[], chunkIndex: number): number {
+  if (chunks.length === 0) return 0;
+  const clamped = Math.max(0, Math.min(chunks.length - 1, chunkIndex));
+  return chunks[clamped]?.startIndex ?? 0;
+}

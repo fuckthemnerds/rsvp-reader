@@ -5,6 +5,8 @@ import {
   MAX_CHUNK_WORDS,
   MIN_CHUNK_WORDS,
   buildChunks,
+  findChunkIndexForToken,
+  getTokenIndexForChunk,
 } from '../src/engine/chunk';
 import type { Chunk, PunctuationKind, Token } from '../src/engine/types';
 
@@ -460,6 +462,71 @@ describe('buildChunks — losslessness', () => {
         seen.add(index);
       }
       expect(seen.size).toBe(tokens.length);
+    }
+  });
+});
+
+describe('chunk index <-> token index mapping and stability', () => {
+  it('returns 0 for empty chunks or non-positive token index', () => {
+    expect(findChunkIndexForToken([], 5)).toBe(0);
+    expect(getTokenIndexForChunk([], 0)).toBe(0);
+
+    const tokens = plainRun(['one', 'two', 'three']);
+    const chunks = buildChunks(tokens, 1);
+    expect(findChunkIndexForToken(chunks, -10)).toBe(0);
+    expect(findChunkIndexForToken(chunks, 0)).toBe(0);
+  });
+
+  it('correctly maps token index to chunk index for multi-word chunks', () => {
+    const tokens = plainRun(['one', 'two', 'three', 'four', 'five', 'six', 'seven']);
+    const chunks3w = buildChunks(tokens, 3);
+    // chunks3w: [one two three (0,1,2)], [four five six (3,4,5)], [seven (6)]
+    expect(findChunkIndexForToken(chunks3w, 0)).toBe(0);
+    expect(findChunkIndexForToken(chunks3w, 1)).toBe(0);
+    expect(findChunkIndexForToken(chunks3w, 2)).toBe(0);
+    expect(findChunkIndexForToken(chunks3w, 3)).toBe(1);
+    expect(findChunkIndexForToken(chunks3w, 4)).toBe(1);
+    expect(findChunkIndexForToken(chunks3w, 5)).toBe(1);
+    expect(findChunkIndexForToken(chunks3w, 6)).toBe(2);
+    expect(findChunkIndexForToken(chunks3w, 100)).toBe(2);
+
+    expect(getTokenIndexForChunk(chunks3w, 0)).toBe(0);
+    expect(getTokenIndexForChunk(chunks3w, 1)).toBe(3);
+    expect(getTokenIndexForChunk(chunks3w, 2)).toBe(6);
+    expect(getTokenIndexForChunk(chunks3w, 99)).toBe(6);
+  });
+
+  it('preserves exact reading word across chunk size transitions (1w <-> 2w <-> 3w <-> 4w)', () => {
+    const specs: readonly TokenSpec[] = [
+      { text: 'The', index: 0 },
+      { text: 'quick,', index: 1, punctuation: 'clause' },
+      { text: 'brown', index: 2 },
+      { text: 'fox', index: 3 },
+      { text: 'jumps', index: 4, endsLine: true },
+      { text: 'over', index: 5 },
+      { text: 'the', index: 6 },
+      { text: 'very', index: 7 },
+      { text: 'lazy', index: 8 },
+      { text: 'dog!', index: 9, punctuation: 'sentence', paragraphEnd: true },
+    ];
+    const tokens = specs.map((spec) => token(spec));
+    // For every token in the text
+    for (let targetToken = 0; targetToken < tokens.length; targetToken += 1) {
+      for (let sizeA = 1; sizeA <= 4; sizeA += 1) {
+        const chunksA = buildChunks(tokens, sizeA);
+        const chunkIndexA = findChunkIndexForToken(chunksA, targetToken);
+        const activeToken = getTokenIndexForChunk(chunksA, chunkIndexA);
+
+        for (let sizeB = 1; sizeB <= 4; sizeB += 1) {
+          const chunksB = buildChunks(tokens, sizeB);
+          const chunkIndexB = findChunkIndexForToken(chunksB, activeToken);
+          const targetChunk = chunksB[chunkIndexB];
+          expect(targetChunk).toBeDefined();
+          // The target chunk in B must contain the activeToken or the nearest preceding token
+          const tokensInB = targetChunk!.tokens.map((t) => t.index);
+          expect(tokensInB).toContain(activeToken);
+        }
+      }
     }
   });
 });
