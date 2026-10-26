@@ -30,6 +30,9 @@ import {
   getProgress,
   saveBook,
   saveProgress,
+  getAnnotationsForBook,
+  saveAnnotation,
+  type Annotation,
   type StoredBookRecord,
   listBooks,
 } from './storage/db';
@@ -58,6 +61,7 @@ let wordsPerChunk = 3;
 let highlightMode: HighlightMode = 'orp';
 let currentWpm = DEFAULT_WPM;
 let chunks: readonly Chunk[] = [];
+let bookAnnotations: Annotation[] = [];
 let player: Player | undefined;
 let pauseView: ReturnType<typeof createPauseView> | undefined;
 let sidebar: ReturnType<typeof createSidebar> | undefined;
@@ -281,7 +285,14 @@ function handleSessionEnd(state: PlayerState): void {
 function render(state: PlayerState): void {
   doc.body.classList.toggle('is-reading', state.playing);
 
-  if (state.chunk !== undefined) viewport.render(state.chunk, state.highlightMode);
+  if (state.chunk !== undefined) {
+    const startTok = state.chunk.startIndex;
+    const endTok = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startTok;
+    const anno = bookAnnotations.find(
+      (a) => a.deletedAt === undefined && a.startToken <= endTok && a.endToken >= startTok,
+    );
+    viewport.render(state.chunk, state.highlightMode, anno?.color);
+  }
 
   const count = typography.getContextLineCount();
   const index = state.chunkIndex;
@@ -376,6 +387,9 @@ export async function loadDocumentBook(
   headerBookTitle.title = book.title;
   doc.title = `${book.title} — RSVP Reader`;
   paragraphs = book.paragraphs;
+
+  bookAnnotations = await getAnnotationsForBook(book.id);
+  pauseView?.setAnnotations(bookAnnotations);
 
   let targetTokenIndex = resumeTokenIndex ?? 0;
   if (resumeTokenIndex === undefined) {
@@ -612,6 +626,65 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       sidebar?.toggle();
       break;
+    case 'b':
+    case 'B': {
+      const state = player?.getState();
+      if (state && state.chunk) {
+        const startToken = state.chunk.startIndex;
+        const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
+        const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
+        const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const anno: Annotation = {
+          id,
+          bookId: currentBookId,
+          startToken,
+          endToken,
+          locator,
+          color: 'yellow',
+          selectedText: state.chunk.text,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+        void saveAnnotation(anno).then(async () => {
+          bookAnnotations = await getAnnotationsForBook(currentBookId);
+          pauseView?.setAnnotations(bookAnnotations);
+          render(player!.getState());
+        });
+      }
+      break;
+    }
+    case 'n':
+    case 'N': {
+      player?.pause();
+      const state = player?.getState();
+      if (state && state.chunk) {
+        const noteText = window.prompt(`Add note for "${state.chunk.text}":`);
+        if (noteText && noteText.trim().length > 0) {
+          const startToken = state.chunk.startIndex;
+          const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
+          const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
+          const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+          const anno: Annotation = {
+            id,
+            bookId: currentBookId,
+            startToken,
+            endToken,
+            locator,
+            color: 'yellow',
+            note: noteText.trim(),
+            selectedText: state.chunk.text,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+          void saveAnnotation(anno).then(async () => {
+            bookAnnotations = await getAnnotationsForBook(currentBookId);
+            pauseView?.setAnnotations(bookAnnotations);
+            render(player!.getState());
+          });
+        }
+      }
+      break;
+    }
     case 'Escape':
       if (badgeControls.highlightControl.isOpen()) {
         badgeControls.highlightControl.close();
@@ -663,6 +736,21 @@ if (player === undefined) {
 pauseView = createPauseView(player, viewport);
 pauseView.setParagraphs(paragraphs);
 pauseView.setChunks(chunks);
+pauseView.setAnnotations(bookAnnotations);
+pauseView.setOnAddAnnotation(async (newAnno) => {
+  const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const fullAnno: Annotation = {
+    ...newAnno,
+    id,
+    bookId: currentBookId,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  await saveAnnotation(fullAnno);
+  bookAnnotations = await getAnnotationsForBook(currentBookId);
+  pauseView?.setAnnotations(bookAnnotations);
+  render(player!.getState());
+});
 
 sidebar = createSidebar(doc, {
   onOpenLibrary: () => {

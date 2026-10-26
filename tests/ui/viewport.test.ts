@@ -114,4 +114,18 @@ describe('viewport bionic bold rendering', () => {
 
     handle.destroy();
   });
+
+  it('renders active highlight color on the grid without altering pivot coordinates', () => {
+    const handle = createViewport(document);
+    const chunk = makeChunk(['highlighted', 'word']);
+
+    handle.render(chunk, 'orp', 'yellow');
+    const grid = handle.element.querySelector('.rsvp-viewport__grid') as HTMLElement;
+    expect(grid.dataset.highlightColor).toBe('yellow');
+
+    handle.render(chunk, 'orp');
+    expect(grid.dataset.highlightColor).toBeUndefined();
+
+    handle.destroy();
+  });
 });

@@ -55,6 +55,7 @@
 
 import { resolvePivot } from '../engine/orp';
 import type { Chunk, HighlightMode, PivotGeometry } from '../engine/types';
+import type { HighlightColor } from '../storage/db';
 
 /**
  * The three-column split of one chunk.
@@ -89,7 +90,7 @@ export interface ViewportHandle {
   /** Root element, ready to mount anywhere in the caller's tree. */
   readonly element: HTMLElement;
   /** Paint one chunk. Structure is never rebuilt. */
-  render(chunk: Chunk, mode: HighlightMode): void;
+  render(chunk: Chunk, mode: HighlightMode, activeColor?: HighlightColor): void;
   /** Shift the grid horizontally by `px` via `--reticle-offset`. */
   setReticleOffset(px: number): void;
   /** Detach the injected stylesheet and drop the tree. Idempotent. */
@@ -240,6 +241,12 @@ export function viewportStylesheet(): string {
     '  font-weight: calc(var(--rsvp-weight, 400) + 200) !important;',
     "  font-variation-settings: 'wght' calc(var(--rsvp-weight, 400) + 200) !important;",
     '}',
+    '',
+    `  .${GRID_CLASS}[data-highlight-color="yellow"] { background: rgba(230, 198, 13, 0.22); border-radius: 4px; }`,
+    `  .${GRID_CLASS}[data-highlight-color="green"] { background: rgba(66, 190, 101, 0.22); border-radius: 4px; }`,
+    `  .${GRID_CLASS}[data-highlight-color="blue"] { background: rgba(69, 137, 255, 0.22); border-radius: 4px; }`,
+    `  .${GRID_CLASS}[data-highlight-color="pink"] { background: rgba(255, 126, 182, 0.22); border-radius: 4px; }`,
+    `  .${GRID_CLASS}[data-highlight-color="purple"] { background: rgba(190, 149, 255, 0.22); border-radius: 4px; }`,
   ].join('\n');
 }
 
@@ -294,8 +301,14 @@ export function createViewport(doc: Document, options: ViewportOptions = {}): Vi
 
   setReticleOffset(options.reticleOffsetPx ?? 0);
 
-  const render = (chunk: Chunk, mode: HighlightMode): void => {
+  const render = (chunk: Chunk, mode: HighlightMode, activeColor?: HighlightColor): void => {
     if (destroyed) return;
+
+    if (activeColor) {
+      grid.dataset.highlightColor = activeColor;
+    } else {
+      delete grid.dataset.highlightColor;
+    }
 
     const geometry = resolvePivot(chunk, mode);
     const columns = computeColumns(geometry, chunk.text);
