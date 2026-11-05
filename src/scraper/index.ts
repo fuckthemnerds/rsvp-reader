@@ -99,14 +99,36 @@ export async function ingestRustHttp(html: string, url: string): Promise<WebClip
 
 /**
  * Fetch and ingest a URL using native Tauri HTTP if available, or fetch().
+ * If the input is raw article text (contains newlines or sentence spaces without a domain),
+ * it is directly ingested as a text clip.
  */
 export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
   const trimmed = url.trim();
   if (!trimmed) {
     return {
       ok: false,
-      error: { kind: 'empty-clip', reason: 'URL cannot be empty' },
+      error: { kind: 'empty-clip', reason: 'URL or text cannot be empty' },
     };
+  }
+
+  // Detect direct pasted article text instead of a URL
+  if (
+    trimmed.includes('\n') ||
+    (trimmed.includes(' ') &&
+      !/^https?:\/\//i.test(trimmed) &&
+      !/^[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(trimmed))
+  ) {
+    const lines = trimmed
+      .split(/\n+/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const html = lines.map((p) => `<p>${p}</p>`).join('\n');
+    return processWebClip({
+      html: `<html><body>${html}</body></html>`,
+      url: 'pasted:text',
+      timestamp: Date.now(),
+      route: 'webview',
+    });
   }
 
   const normalizedUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
@@ -119,6 +141,16 @@ export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
     } else {
       const response = await fetch(normalizedUrl);
       if (!response.ok) {
+        if (response.status === 403) {
+          return {
+            ok: false,
+            error: {
+              kind: 'readability-failed',
+              reason:
+                'Access blocked by website (HTTP 403 Forbidden). The site may block automated readers or require login/CAPTCHA. Tip: You can copy and paste the article text directly into this box to speed-read it!',
+            },
+          };
+        }
         return {
           ok: false,
           error: {
@@ -131,12 +163,23 @@ export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
     }
   } catch (err) {
     const isBrowser = !isTauriEnvironment();
+    const errMsg = String(err);
+    if (errMsg.includes('403')) {
+      return {
+        ok: false,
+        error: {
+          kind: 'readability-failed',
+          reason:
+            'Access blocked by website (HTTP 403 Forbidden). The site may block automated readers or require login/CAPTCHA. Tip: You can copy and paste the article text directly into this box to speed-read it!',
+        },
+      };
+    }
     const hint = isBrowser
       ? ' (Cross-origin fetch blocked by browser CORS policy. Please use the Tauri desktop or mobile app to clip external URLs)'
       : '';
     return {
       ok: false,
-      error: { kind: 'readability-failed', reason: `Failed to fetch URL: ${String(err)}${hint}` },
+      error: { kind: 'readability-failed', reason: `Failed to fetch URL: ${errMsg}${hint}` },
     };
   }
   return ingestRustHttp(html, normalizedUrl);

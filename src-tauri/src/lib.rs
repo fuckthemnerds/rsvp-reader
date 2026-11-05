@@ -47,6 +47,34 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+async fn fetch_via_curl(url: &str) -> Result<String, String> {
+    let output = tokio::process::Command::new("curl")
+        .args([
+            "-sL",
+            "--max-time",
+            "15",
+            "-H",
+            "User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0",
+            "-H",
+            "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "-H",
+            "Accept-Language: en-US,en;q=0.5",
+            "--compressed",
+            url,
+        ])
+        .output()
+        .await
+        .map_err(|e| format!("curl execution error: {}", e))?;
+
+    if output.status.success() {
+        let text = String::from_utf8_lossy(&output.stdout).to_string();
+        if text.trim().len() > 50 {
+            return Ok(text);
+        }
+    }
+    Err("curl returned empty or error response".to_string())
+}
+
 #[tauri::command]
 async fn fetch_url(url: String) -> Result<String, String> {
     let mut normalized = url.trim().to_string();
@@ -59,26 +87,47 @@ async fn fetch_url(url: String) -> Result<String, String> {
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
-    let response = client
+    let req_res = client
         .get(&normalized)
         .header(
             "User-Agent",
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0",
         )
         .header(
             "Accept",
             "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
         )
-        .header("Accept-Language", "en-US,en;q=0.9")
+        .header("Accept-Language", "en-US,en;q=0.5")
+        .header("Upgrade-Insecure-Requests", "1")
+        .header("Sec-Fetch-Dest", "document")
+        .header("Sec-Fetch-Mode", "navigate")
+        .header("Sec-Fetch-Site", "none")
+        .header("Sec-Fetch-User", "?1")
         .send()
-        .await
-        .map_err(|e| format!("Request failed: {}", e))?;
+        .await;
+
+    let need_fallback = match &req_res {
+        Ok(r) => r.status() == reqwest::StatusCode::FORBIDDEN || !r.status().is_success(),
+        Err(_) => true,
+    };
+
+    if need_fallback {
+        if let Ok(curl_text) = fetch_via_curl(&normalized).await {
+            return Ok(curl_text);
+        }
+    }
+
+    let response = req_res.map_err(|e| format!("Request failed: {}", e))?;
 
     if !response.status().is_success() {
+        let status = response.status();
+        if status == reqwest::StatusCode::FORBIDDEN {
+            return Err("HTTP 403: Forbidden (This website blocks automated scrapers or requires login/CAPTCHA verification)".to_string());
+        }
         return Err(format!(
             "HTTP {}: {}",
-            response.status().as_u16(),
-            response.status().canonical_reason().unwrap_or("Error")
+            status.as_u16(),
+            status.canonical_reason().unwrap_or("Error")
         ));
     }
 

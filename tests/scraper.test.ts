@@ -139,5 +139,45 @@ describe('fetchAndIngestUrl pipeline', () => {
       global.fetch = originalFetch;
     }
   });
+
+  it('provides helpful message when HTTP 403 occurs', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      statusText: 'Forbidden',
+    } as unknown as Response);
+
+    try {
+      const res = await fetchAndIngestUrl('https://example.com/blocked');
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.reason).toContain('HTTP 403 Forbidden');
+        expect(res.error.reason).toContain('copy and paste');
+      }
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('directly ingests pasted raw article text without network request', async () => {
+    const originalFetch = global.fetch;
+    const fetchMock = vi.fn();
+    global.fetch = fetchMock;
+
+    try {
+      const rawText =
+        'Rapid Serial Visual Presentation presents words sequentially at a single focal point.\n\nBy keeping the optimal recognition point anchored at a reticle line, cognitive load is significantly reduced.';
+      const res = await fetchAndIngestUrl(rawText);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.book.format).toBe('web');
+        expect(res.book.paragraphs.length).toBeGreaterThanOrEqual(2);
+      }
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });
 
