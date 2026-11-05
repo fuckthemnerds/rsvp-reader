@@ -274,7 +274,7 @@ describe('createHubView', () => {
     const browseBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sync-folder-browse-btn');
     const input = handle.element.querySelector<HTMLInputElement>('.rsvp-sync-folder-input');
     expect(browseBtn).not.toBeNull();
-    expect(browseBtn?.textContent).toBe('Browse...');
+    expect(browseBtn?.textContent).toBe('Browse');
     expect(input).not.toBeNull();
 
     browseBtn?.click();

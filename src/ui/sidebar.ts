@@ -194,10 +194,10 @@ export async function pickSyncDirectory(doc?: Document): Promise<string | null> 
 
   try {
     const dialogMod = (await import('@tauri-apps/plugin-dialog')) as {
-      open?: (options: { directory?: boolean; multiple?: boolean }) => Promise<string | string[] | null>;
+      open?: (options: { title?: string; directory?: boolean; multiple?: boolean }) => Promise<string | string[] | null>;
     };
     if (typeof dialogMod?.open === 'function') {
-      const res = await dialogMod.open({ directory: true, multiple: false });
+      const res = await dialogMod.open({ title: 'Select Syncthing Sync Folder', directory: true, multiple: false });
       if (typeof res === 'string') return res;
       if (Array.isArray(res) && res.length > 0 && typeof res[0] === 'string') return res[0];
       return null;
@@ -210,13 +210,22 @@ export async function pickSyncDirectory(doc?: Document): Promise<string | null> 
     const coreMod = await import('@tauri-apps/api/core');
     if (typeof coreMod?.invoke === 'function') {
       const res = await coreMod.invoke<string | string[] | null>('plugin:dialog|open', {
-        options: { directory: true, multiple: false },
+        options: { title: 'Select Syncthing Sync Folder', directory: true, multiple: false },
       });
       if (typeof res === 'string') return res;
       if (Array.isArray(res) && res.length > 0 && typeof res[0] === 'string') return res[0];
     }
   } catch {
     // ignore
+  }
+
+  if (typeof window !== 'undefined' && 'showDirectoryPicker' in window) {
+    try {
+      const handle = await (window as unknown as { showDirectoryPicker: () => Promise<{ name: string }> }).showDirectoryPicker();
+      if (handle?.name) return handle.name;
+    } catch {
+      return null;
+    }
   }
 
   const documentObj = doc ?? (typeof document !== 'undefined' ? document : null);
@@ -863,7 +872,7 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
   const syncBrowseBtn = doc.createElement('button');
   syncBrowseBtn.type = 'button';
   syncBrowseBtn.className = 'rsvp-sidebar-sync-browse';
-  syncBrowseBtn.textContent = 'Browse...';
+  syncBrowseBtn.textContent = 'Browse';
   syncBrowseBtn.setAttribute('aria-label', 'Browse sync directory');
   syncBrowseBtn.title = 'Browse sync directory';
 

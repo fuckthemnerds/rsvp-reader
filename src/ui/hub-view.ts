@@ -550,7 +550,7 @@ export function createHubView(doc: Document, options: HubViewOptions): HubViewHa
       const folderBrowseBtn = doc.createElement('button');
       folderBrowseBtn.type = 'button';
       folderBrowseBtn.className = 'rsvp-hub-btn rsvp-sync-folder-browse-btn';
-      folderBrowseBtn.textContent = 'Browse...';
+      folderBrowseBtn.textContent = 'Browse';
       folderBrowseBtn.setAttribute('aria-label', 'Browse sync directory');
       folderBrowseBtn.title = 'Browse sync directory';
 

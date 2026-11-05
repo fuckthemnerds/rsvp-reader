@@ -368,7 +368,7 @@ describe('createSidebar', () => {
     const browseBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sidebar-sync-browse');
     const input = handle.element.querySelector<HTMLInputElement>('.rsvp-sidebar-sync-input');
     expect(browseBtn).not.toBeNull();
-    expect(browseBtn?.textContent).toBe('Browse...');
+    expect(browseBtn?.textContent).toBe('Browse');
     expect(input).not.toBeNull();
 
     browseBtn?.click();
