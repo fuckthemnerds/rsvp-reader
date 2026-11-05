@@ -418,6 +418,15 @@ export async function loadDocumentBook(
   book: StoredBookRecord | DocumentBook,
   resumeTokenIndex?: number,
 ): Promise<void> {
+  try {
+    const existing = await getBook(book.id);
+    if (!existing) {
+      await saveBook(book);
+    }
+  } catch (err) {
+    console.error('Failed to ensure book is saved in SQLite:', err);
+  }
+
   currentBookId = book.id;
   currentBookTitle = book.title;
   headerBookTitle.textContent = book.title;
@@ -827,18 +836,25 @@ pauseView.setParagraphs(paragraphs);
 pauseView.setChunks(chunks);
 pauseView.setAnnotations(bookAnnotations);
 pauseView.setOnAddAnnotation(async (newAnno) => {
-  const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const fullAnno: Annotation = {
-    ...newAnno,
-    id,
-    bookId: currentBookId,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  };
-  await saveAnnotation(fullAnno);
-  await refreshAnnotations();
-  if (syncEngine.isConfigured()) {
-    void syncNotesWithRemote(currentBookId, bookAnnotations, syncEngine.getTransport()).catch(() => {});
+  try {
+    const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const fullAnno: Annotation = {
+      ...newAnno,
+      id,
+      bookId: currentBookId,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    await saveAnnotation(fullAnno);
+    await refreshAnnotations();
+    if (syncEngine.isConfigured()) {
+      void syncNotesWithRemote(currentBookId, bookAnnotations, syncEngine.getTransport()).catch((err) => {
+        console.error('Failed to sync notes with remote:', err);
+      });
+    }
+  } catch (err) {
+    console.error('Failed to save annotation from pause view:', err);
+    throw err;
   }
 });
 pauseView.setOnOpenNoteInSidebar?.((draft) => {
@@ -859,18 +875,25 @@ notesPanel = createNotesPanel(doc, {
     sidebar?.close();
   },
   onAddAnnotation: async (draft) => {
-    const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const fullAnno: Annotation = {
-      ...draft,
-      id,
-      bookId: currentBookId,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    await saveAnnotation(fullAnno);
-    await refreshAnnotations();
-    if (syncEngine.isConfigured()) {
-      void syncNotesWithRemote(currentBookId, bookAnnotations, syncEngine.getTransport()).catch(() => {});
+    try {
+      const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const fullAnno: Annotation = {
+        ...draft,
+        id,
+        bookId: currentBookId,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      await saveAnnotation(fullAnno);
+      await refreshAnnotations();
+      if (syncEngine.isConfigured()) {
+        void syncNotesWithRemote(currentBookId, bookAnnotations, syncEngine.getTransport()).catch((err) => {
+          console.error('Failed to sync notes with remote:', err);
+        });
+      }
+    } catch (err) {
+      console.error('Failed to save annotation from composer:', err);
+      throw err;
     }
   },
   onRequestAddNote: () => {
@@ -1008,6 +1031,10 @@ void (async () => {
     const driver = getSqlDriver();
     await migrateLegacyDataToSqlite(driver);
     await initializeSyncFromStorage();
+    const existingSample = await getBook(SAMPLE_BOOK.id);
+    if (!existingSample) {
+      await saveBook(SAMPLE_BOOK);
+    }
     const books = await listBooks();
     const first = books[0];
     if (first) {
@@ -1019,6 +1046,14 @@ void (async () => {
       await loadDocumentBook(SAMPLE_BOOK);
     }
   } catch {
+    try {
+      const existingSample = await getBook(SAMPLE_BOOK.id);
+      if (!existingSample) {
+        await saveBook(SAMPLE_BOOK);
+      }
+    } catch {
+      // ignore
+    }
     await loadDocumentBook(SAMPLE_BOOK);
   }
 

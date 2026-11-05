@@ -129,7 +129,7 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   let chunks: Chunk[] = [];
   let annotations: readonly Annotation[] = [];
   let onAddAnnotationCallback:
-    | ((annotation: Omit<Annotation, 'id' | 'createdAt' | 'updatedAt'>) => void)
+    | ((annotation: Omit<Annotation, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void> | void)
     | null = null;
   let onOpenNoteInSidebarCallback:
     | ((draft: {
@@ -385,17 +385,21 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
     btn.className = `rsvp-color-btn rsvp-color-${c.name}`;
     btn.setAttribute('aria-label', `Highlight ${c.name}`);
     btn.style.backgroundColor = c.hex;
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', async (e) => {
       e.stopPropagation();
       if (!currentSelectionRange) return;
-      onAddAnnotationCallback?.({
-        bookId: '',
-        startToken: currentSelectionRange.startToken,
-        endToken: currentSelectionRange.endToken,
-        locator: (currentSelectionRange.locator as SourceLocator) ?? { kind: 'cfi', cfi: '' },
-        color: c.name,
-        selectedText: currentSelectionRange.selectedText,
-      });
+      try {
+        await onAddAnnotationCallback?.({
+          bookId: '',
+          startToken: currentSelectionRange.startToken,
+          endToken: currentSelectionRange.endToken,
+          locator: (currentSelectionRange.locator as SourceLocator) ?? { kind: 'cfi', cfi: '' },
+          color: c.name,
+          selectedText: currentSelectionRange.selectedText,
+        });
+      } catch (err) {
+        console.error('Failed to add highlight annotation:', err);
+      }
       hideToolbar();
       doc.getSelection()?.removeAllRanges();
     });
@@ -439,19 +443,23 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
   saveNoteBtn.type = 'button';
   saveNoteBtn.textContent = 'Save';
   saveNoteBtn.className = 'rsvp-selection-note-save';
-  saveNoteBtn.addEventListener('click', (e) => {
+  saveNoteBtn.addEventListener('click', async (e) => {
     e.stopPropagation();
     if (!currentSelectionRange) return;
     const noteText = noteInput.value.trim();
-    onAddAnnotationCallback?.({
-      bookId: '',
-      startToken: currentSelectionRange.startToken,
-      endToken: currentSelectionRange.endToken,
-      locator: (currentSelectionRange.locator as SourceLocator) ?? { kind: 'cfi', cfi: '' },
-      color: 'yellow',
-      selectedText: currentSelectionRange.selectedText,
-      ...(noteText.length > 0 ? { note: noteText } : {}),
-    });
+    try {
+      await onAddAnnotationCallback?.({
+        bookId: '',
+        startToken: currentSelectionRange.startToken,
+        endToken: currentSelectionRange.endToken,
+        locator: (currentSelectionRange.locator as SourceLocator) ?? { kind: 'cfi', cfi: '' },
+        color: 'yellow',
+        selectedText: currentSelectionRange.selectedText,
+        ...(noteText.length > 0 ? { note: noteText } : {}),
+      });
+    } catch (err) {
+      console.error('Failed to add note annotation from pause view:', err);
+    }
     noteInput.value = '';
     hideToolbar();
     doc.getSelection()?.removeAllRanges();

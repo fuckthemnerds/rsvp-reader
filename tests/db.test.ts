@@ -181,4 +181,39 @@ describe('SQLite Library Storage', () => {
     const backupJson = await exportBackup();
     expect(backupJson).toContain('anno-2');
   });
+
+  it('saves annotations on SAMPLE_BOOK after saving SAMPLE_BOOK', async () => {
+    const { SAMPLE_BOOK } = await import('../src/data/sample-book');
+    await saveBook(SAMPLE_BOOK);
+    const anno: Annotation = {
+      id: 'anno-sample',
+      bookId: SAMPLE_BOOK.id,
+      startToken: 0,
+      endToken: 1,
+      locator: { kind: 'cfi', cfi: '/1/1' },
+      color: 'yellow',
+      selectedText: 'The Project Gutenberg',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    await expect(saveAnnotation(anno)).resolves.not.toThrow();
+    const active = await getAnnotationsForBook(SAMPLE_BOOK.id);
+    expect(active).toHaveLength(1);
+    expect(active[0]?.id).toBe('anno-sample');
+  });
+
+  it('rejects annotation on non-existent book due to foreign key constraint', async () => {
+    const anno: Annotation = {
+      id: 'anno-orphan',
+      bookId: 'non-existent-book-id',
+      startToken: 0,
+      endToken: 1,
+      locator: { kind: 'cfi', cfi: '/1/1' },
+      color: 'yellow',
+      selectedText: 'orphan',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    await expect(saveAnnotation(anno)).rejects.toThrow();
+  });
 });

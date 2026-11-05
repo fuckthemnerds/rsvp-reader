@@ -39,7 +39,7 @@ export interface NotesPanelOptions {
     color: HighlightColor;
     note?: string;
     selectedText: string;
-  }) => void;
+  }) => Promise<void> | void;
   readonly onEdit?: (annotation: Annotation) => void;
   readonly onDelete?: (annotation: Annotation) => void;
   readonly onExport?: () => void;
@@ -292,18 +292,24 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
       cancelBtn.setAttribute('data-action', 'cancel-composer');
       cancelBtn.textContent = 'Cancel';
 
-      saveBtn.addEventListener('click', () => {
-        const noteText = textarea.value.trim();
-        options.onAddAnnotation?.({
-          startToken: draft.startToken,
-          endToken: draft.endToken,
-          locator: draft.locator,
-          color: selectedColor,
-          selectedText: draft.selectedText,
-          ...(noteText.length > 0 ? { note: noteText } : {}),
-        });
-        activeComposerDraft = null;
-        render();
+      saveBtn.addEventListener('click', async () => {
+        saveBtn.disabled = true;
+        try {
+          const noteText = textarea.value.trim();
+          await options.onAddAnnotation?.({
+            startToken: draft.startToken,
+            endToken: draft.endToken,
+            locator: draft.locator,
+            color: selectedColor,
+            selectedText: draft.selectedText,
+            ...(noteText.length > 0 ? { note: noteText } : {}),
+          });
+          activeComposerDraft = null;
+          render();
+        } catch (err) {
+          console.error('Failed to save annotation in composer:', err);
+          saveBtn.disabled = false;
+        }
       });
 
       cancelBtn.addEventListener('click', () => {

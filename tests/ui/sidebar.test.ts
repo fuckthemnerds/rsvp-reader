@@ -512,7 +512,7 @@ describe('createNotesPanel', () => {
     expect(onExport).toHaveBeenCalledTimes(1);
   });
 
-  it('supports opening and saving from the in-sidebar note composer', () => {
+  it('supports opening and saving from the in-sidebar note composer', async () => {
     const onJump = vi.fn();
     const onAddAnnotation = vi.fn();
     const onRequestAddNote = vi.fn();
@@ -551,6 +551,7 @@ describe('createNotesPanel', () => {
 
     const saveBtn = composer?.querySelector<HTMLButtonElement>('[data-action="save-composer"]');
     saveBtn?.click();
+    await Promise.resolve();
 
     expect(onAddAnnotation).toHaveBeenCalledTimes(1);
     expect(onAddAnnotation).toHaveBeenCalledWith({
@@ -563,6 +564,42 @@ describe('createNotesPanel', () => {
     });
 
     // Composer closes on save
+    expect(panel.element.querySelector('.rsvp-notes-composer')).toBeNull();
+  });
+
+  it('saves note on Ctrl+Enter in composer', async () => {
+    const onJump = vi.fn();
+    const onAddAnnotation = vi.fn(async () => {});
+    const panel = createNotesPanel(document, {
+      annotations: [],
+      onJump,
+      onAddAnnotation,
+    });
+
+    panel.openComposer({
+      startToken: 5,
+      endToken: 6,
+      locator: { kind: 'cfi', cfi: '/1/2' },
+      selectedText: 'test phrase',
+      color: 'yellow',
+    });
+
+    const textarea = panel.element.querySelector<HTMLTextAreaElement>('.rsvp-notes-composer__textarea');
+    expect(textarea).not.toBeNull();
+    textarea!.value = 'Note via shortcut';
+
+    textarea!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+    );
+
+    await Promise.resolve();
+
+    expect(onAddAnnotation).toHaveBeenCalledTimes(1);
+    expect(onAddAnnotation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        note: 'Note via shortcut',
+      }),
+    );
     expect(panel.element.querySelector('.rsvp-notes-composer')).toBeNull();
   });
 
