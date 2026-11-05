@@ -6,7 +6,7 @@
  * - Per-book state ≤ 15 KB
  */
 
-import { LocalSyncTransport, createLocalTransport } from './local';
+import { createLocalTransport } from './local';
 import type {
   SyncState,
   SyncResult,

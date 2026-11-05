@@ -272,7 +272,6 @@ body.is-reading .controls-wrapper:hover {
 
 .rsvp-viewport__char--bionic,
 .rsvp-viewport__ch--bionic {
-  font-weight: 700 !important;
   font-weight: calc(var(--rsvp-weight, 400) + 200) !important;
   font-variation-settings: 'wght' calc(var(--rsvp-weight, 400) + 200) !important;
 }

@@ -16,6 +16,7 @@
     "format": "prettier --write \"src/**/*.{ts,css}\" \"tests/**/*.ts\"",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:jitter": "node scripts/run-jitter-test.mjs",
     "prepare": "node scripts/install-git-hooks.mjs"
   },
   "devDependencies": {
