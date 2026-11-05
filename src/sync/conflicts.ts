@@ -106,6 +106,10 @@ export async function resolveStateConflicts(
     }
   }
 
+  if (winner !== currentState) {
+    await transport.write(winner);
+  }
+
   return winner;
 }
 
