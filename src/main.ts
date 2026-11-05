@@ -667,7 +667,11 @@ window.addEventListener('keydown', (event) => {
     case 'K':
     case 'ArrowUp':
       event.preventDefault();
-      player?.prev();
+      if (player !== undefined) {
+        const next = stepWpm(player.getState().wpm, 1);
+        currentWpm = next;
+        player.setWpm(next);
+      }
       break;
     case 's':
     case 'S':
@@ -675,17 +679,17 @@ window.addEventListener('keydown', (event) => {
     case 'J':
     case 'ArrowDown':
       event.preventDefault();
-      player?.next();
-      break;
-    case 'a':
-    case 'A':
-    case 'ArrowLeft':
-      event.preventDefault();
       if (player !== undefined) {
         const next = stepWpm(player.getState().wpm, -1);
         currentWpm = next;
         player.setWpm(next);
       }
+      break;
+    case 'a':
+    case 'A':
+    case 'ArrowLeft':
+      event.preventDefault();
+      player?.prev();
       break;
     case 'h':
     case 'H':
@@ -698,11 +702,7 @@ window.addEventListener('keydown', (event) => {
     case 'L':
     case 'ArrowRight':
       event.preventDefault();
-      if (player !== undefined) {
-        const next = stepWpm(player.getState().wpm, 1);
-        currentWpm = next;
-        player.setWpm(next);
-      }
+      player?.next();
       break;
     case '[': {
       const currentTokenIndex = chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;

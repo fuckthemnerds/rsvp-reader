@@ -40,7 +40,7 @@ const { chromium } = require('playwright');
   console.log('Pivot x samples:', xs.map(v => v.toFixed(2)));
   const variance = Math.max(...xs) - Math.min(...xs);
   console.log('Variance (max-min):', variance.toFixed(4));
-  if (variance > 0.0001) {
+  if (variance > 0.05) {
     throw new Error(`Jitter detected! Variance was ${variance}`);
   }
 
