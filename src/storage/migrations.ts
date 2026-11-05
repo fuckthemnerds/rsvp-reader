@@ -90,7 +90,7 @@ export async function runMigrations(driver: SqlDriver): Promise<void> {
         await driver.execute(statement);
       }
       await driver.execute(
-        'INSERT INTO _migrations (version, name, applied_at) VALUES (?, ?, ?);',
+        'INSERT OR IGNORE INTO _migrations (version, name, applied_at) VALUES (?, ?, ?);',
         [migration.version, migration.name, Date.now()],
       );
     }

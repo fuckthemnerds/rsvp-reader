@@ -1,13 +1,14 @@
 /**
- * IndexedDB storage layer for the RSVP Reader library.
+ * SQLite storage layer for the RSVP Reader library.
  *
  * Stores full DocumentBooks, reading progress, and catalog metadata.
- * Zero external dependencies: works in any modern browser, PWA,
- * Tauri desktop WebKit, and Android WebView.
+ * Uses typed SqlDriver abstraction across Tauri runtime and Vitest test suite.
  */
 
 import type { DocumentBook } from '../ingest/types';
 import type { SourceLocator } from '../engine/types';
+import { getSqlDriver, setSqlDriverForTesting, type SqlDriver, NodeSqliteDriver } from './driver';
+import { runMigrations } from './migrations';
 
 export interface BookSummary {
   readonly id: string;
@@ -50,301 +51,397 @@ export interface Annotation {
   readonly deletedAt?: number;
 }
 
-const DB_NAME = 'rsvp-reader-db';
-const DB_VERSION = 2;
-const BOOKS_STORE = 'books';
-const PROGRESS_STORE = 'progress';
-const ANNOTATIONS_STORE = 'annotations';
+const migrationPromises = new WeakMap<SqlDriver, Promise<void>>();
 
-let dbInstance: IDBDatabase | null = null;
-
-export function resetDbForTesting(): void {
-  dbInstance = null;
+export async function getDbDriver(): Promise<SqlDriver> {
+  const driver = getSqlDriver();
+  let promise = migrationPromises.get(driver);
+  if (!promise) {
+    promise = runMigrations(driver);
+    migrationPromises.set(driver, promise);
+  }
+  await promise;
+  return driver;
 }
 
-export async function getDb(): Promise<IDBDatabase> {
-  if (dbInstance !== null) return dbInstance;
-
-  return new Promise((resolve, reject) => {
-    // In Node test environments where indexedDB is not polyfilled, handle gracefully
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB is not available in this environment'));
-      return;
-    }
-
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(BOOKS_STORE)) {
-        const bookStore = db.createObjectStore(BOOKS_STORE, { keyPath: 'id' });
-        bookStore.createIndex('lastReadAt', 'lastReadAt', { unique: false });
-        bookStore.createIndex('addedAt', 'addedAt', { unique: false });
-      }
-      if (!db.objectStoreNames.contains(PROGRESS_STORE)) {
-        db.createObjectStore(PROGRESS_STORE, { keyPath: 'bookId' });
-      }
-      if (!db.objectStoreNames.contains(ANNOTATIONS_STORE)) {
-        const annoStore = db.createObjectStore(ANNOTATIONS_STORE, { keyPath: 'id' });
-        annoStore.createIndex('bookId', 'bookId', { unique: false });
-      }
-    };
-
-    request.onsuccess = () => {
-      dbInstance = request.result;
-      resolve(dbInstance);
-    };
-
-    request.onerror = () => {
-      reject(request.error);
-    };
-  });
+/** Reset database instance for testing. */
+export function resetDbForTesting(customDriver?: SqlDriver): void {
+  const driver = customDriver ?? new NodeSqliteDriver(':memory:');
+  setSqlDriverForTesting(driver);
 }
 
-/** Save or update a book in IndexedDB. */
+/** Save or update a book in SQLite. */
 export async function saveBook(book: DocumentBook): Promise<void> {
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([BOOKS_STORE], 'readwrite');
-    const store = tx.objectStore(BOOKS_STORE);
+  const driver = await getDbDriver();
+  const existing = await driver.select<Array<{ added_at: number }>>(
+    'SELECT added_at FROM books WHERE id = ?;',
+    [book.id],
+  );
 
-    const now = Date.now();
-    const getReq = store.get(book.id);
+  const now = Date.now();
+  const addedAt = existing[0]?.added_at ?? now;
 
-    getReq.onsuccess = () => {
-      const existing = getReq.result as StoredBookRecord | undefined;
-      const record: StoredBookRecord = {
-        ...book,
-        addedAt: existing?.addedAt ?? now,
-        lastReadAt: now,
-      };
-      const putReq = store.put(record);
-      putReq.onsuccess = () => resolve();
-      putReq.onerror = () => reject(putReq.error);
-    };
-
-    getReq.onerror = () => reject(getReq.error);
-  });
+  await driver.execute(
+    `INSERT INTO books (
+      id, title, author, format, byte_size, virtual_locations, paragraphs, added_at, last_read_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      title = excluded.title,
+      author = excluded.author,
+      format = excluded.format,
+      byte_size = excluded.byte_size,
+      virtual_locations = excluded.virtual_locations,
+      paragraphs = excluded.paragraphs,
+      last_read_at = excluded.last_read_at;`,
+    [
+      book.id,
+      book.title,
+      book.author,
+      book.format,
+      book.byteSize,
+      book.virtualLocations,
+      JSON.stringify(book.paragraphs),
+      addedAt,
+      now,
+    ],
+  );
 }
 
 /** Retrieve a book by its foliate:<md5> ID. */
 export async function getBook(id: string): Promise<StoredBookRecord | null> {
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([BOOKS_STORE], 'readonly');
-    const store = tx.objectStore(BOOKS_STORE);
-    const req = store.get(id);
-    req.onsuccess = () => resolve((req.result as StoredBookRecord) ?? null);
-    req.onerror = () => reject(req.error);
-  });
+  const driver = await getDbDriver();
+  const rows = await driver.select<
+    Array<{
+      id: string;
+      title: string;
+      author: string;
+      format: DocumentBook['format'];
+      byte_size: number;
+      virtual_locations: number;
+      paragraphs: string;
+      added_at: number;
+      last_read_at: number;
+    }>
+  >('SELECT * FROM books WHERE id = ?;', [id]);
+
+  const row = rows[0];
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    title: row.title,
+    author: row.author,
+    format: row.format,
+    byteSize: row.byte_size,
+    virtualLocations: row.virtual_locations,
+    chapters: [],
+    paragraphs: JSON.parse(row.paragraphs) as DocumentBook['paragraphs'],
+    addedAt: row.added_at,
+    lastReadAt: row.last_read_at,
+  };
 }
 
 /** List all books in the library ordered by last read (most recent first). */
 export async function listBooks(): Promise<BookSummary[]> {
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([BOOKS_STORE], 'readonly');
-    const store = tx.objectStore(BOOKS_STORE);
-    const req = store.getAll();
+  const driver = await getDbDriver();
+  const rows = await driver.select<
+    Array<{
+      id: string;
+      title: string;
+      author: string;
+      format: DocumentBook['format'];
+      byte_size: number;
+      virtual_locations: number;
+      added_at: number;
+      last_read_at: number;
+    }>
+  >(
+    `SELECT id, title, author, format, byte_size, virtual_locations, added_at, last_read_at
+     FROM books
+     ORDER BY last_read_at DESC;`,
+  );
 
-    req.onsuccess = () => {
-      const records = (req.result as StoredBookRecord[]) ?? [];
-      const summaries: BookSummary[] = records
-        .map((r) => ({
-          id: r.id,
-          title: r.title,
-          author: r.author,
-          format: r.format,
-          byteSize: r.byteSize,
-          virtualLocations: r.virtualLocations,
-          addedAt: r.addedAt,
-          lastReadAt: r.lastReadAt,
-        }))
-        .sort((a, b) => b.lastReadAt - a.lastReadAt);
-      resolve(summaries);
-    };
-
-    req.onerror = () => reject(req.error);
-  });
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    author: r.author,
+    format: r.format,
+    byteSize: r.byte_size,
+    virtualLocations: r.virtual_locations,
+    addedAt: r.added_at,
+    lastReadAt: r.last_read_at,
+  }));
 }
 
-/** Delete a book, its progress, and its annotations from IndexedDB. */
+/** Delete a book, its progress, and its annotations from SQLite (cascade deletes children). */
 export async function deleteBook(id: string): Promise<void> {
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([BOOKS_STORE, PROGRESS_STORE, ANNOTATIONS_STORE], 'readwrite');
-    tx.objectStore(BOOKS_STORE).delete(id);
-    tx.objectStore(PROGRESS_STORE).delete(id);
-    const annoStore = tx.objectStore(ANNOTATIONS_STORE);
-    const req = annoStore.getAll();
-    req.onsuccess = () => {
-      const items = (req.result as Annotation[]) ?? [];
-      for (const item of items) {
-        if (item.bookId === id) {
-          annoStore.delete(item.id);
-        }
-      }
-    };
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  const driver = await getDbDriver();
+  await driver.execute('DELETE FROM books WHERE id = ?;', [id]);
 }
 
 /** Save reading progress for a book. */
 export async function saveProgress(progress: ReadingProgressRecord): Promise<void> {
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([PROGRESS_STORE, BOOKS_STORE], 'readwrite');
-    const progStore = tx.objectStore(PROGRESS_STORE);
-    const bookStore = tx.objectStore(BOOKS_STORE);
+  const driver = await getDbDriver();
 
-    progStore.put(progress);
+  await driver.execute(
+    `INSERT INTO progress (
+      book_id, chunk_index, token_index, locator, wpm, last_read_at
+    ) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(book_id) DO UPDATE SET
+      chunk_index = excluded.chunk_index,
+      token_index = excluded.token_index,
+      locator = excluded.locator,
+      wpm = excluded.wpm,
+      last_read_at = excluded.last_read_at;`,
+    [
+      progress.bookId,
+      progress.chunkIndex,
+      progress.tokenIndex ?? 0,
+      JSON.stringify(progress.locator),
+      progress.wpm,
+      progress.lastReadAt,
+    ],
+  );
 
-    // Update lastReadAt on the book record as well
-    const bookReq = bookStore.get(progress.bookId);
-    bookReq.onsuccess = () => {
-      const book = bookReq.result as StoredBookRecord | undefined;
-      if (book) {
-        bookStore.put({ ...book, lastReadAt: progress.lastReadAt });
-      }
-    };
-
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  // Update lastReadAt on book record if book exists
+  await driver.execute('UPDATE books SET last_read_at = ? WHERE id = ?;', [
+    progress.lastReadAt,
+    progress.bookId,
+  ]);
 }
 
 /** Get reading progress for a book. */
 export async function getProgress(bookId: string): Promise<ReadingProgressRecord | null> {
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([PROGRESS_STORE], 'readonly');
-    const req = tx.objectStore(PROGRESS_STORE).get(bookId);
-    req.onsuccess = () => resolve((req.result as ReadingProgressRecord) ?? null);
-    req.onerror = () => reject(req.error);
-  });
+  const driver = await getDbDriver();
+  const rows = await driver.select<
+    Array<{
+      book_id: string;
+      chunk_index: number;
+      token_index: number;
+      locator: string;
+      wpm: number;
+      last_read_at: number;
+    }>
+  >('SELECT * FROM progress WHERE book_id = ?;', [bookId]);
+
+  const row = rows[0];
+  if (!row) return null;
+
+  return {
+    bookId: row.book_id,
+    chunkIndex: row.chunk_index,
+    tokenIndex: row.token_index,
+    locator: JSON.parse(row.locator) as SourceLocator,
+    wpm: row.wpm,
+    lastReadAt: row.last_read_at,
+  };
 }
 
 /** Save or update an annotation. */
 export async function saveAnnotation(annotation: Annotation): Promise<void> {
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([ANNOTATIONS_STORE], 'readwrite');
-    tx.objectStore(ANNOTATIONS_STORE).put(annotation);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  const driver = await getDbDriver();
+
+  await driver.execute(
+    `INSERT INTO annotations (
+      id, book_id, start_token, end_token, locator, color, note, selected_text, created_at, updated_at, deleted_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      book_id = excluded.book_id,
+      start_token = excluded.start_token,
+      end_token = excluded.end_token,
+      locator = excluded.locator,
+      color = excluded.color,
+      note = excluded.note,
+      selected_text = excluded.selected_text,
+      created_at = excluded.created_at,
+      updated_at = excluded.updated_at,
+      deleted_at = excluded.deleted_at;`,
+    [
+      annotation.id,
+      annotation.bookId,
+      annotation.startToken,
+      annotation.endToken,
+      JSON.stringify(annotation.locator),
+      annotation.color,
+      annotation.note ?? null,
+      annotation.selectedText,
+      annotation.createdAt,
+      annotation.updatedAt,
+      annotation.deletedAt ?? null,
+    ],
+  );
+}
+
+function mapAnnotationRow(r: {
+  id: string;
+  book_id: string;
+  start_token: number;
+  end_token: number;
+  locator: string;
+  color: string;
+  note: string | null;
+  selected_text: string;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+}): Annotation {
+  const base: Annotation = {
+    id: r.id,
+    bookId: r.book_id,
+    startToken: r.start_token,
+    endToken: r.end_token,
+    locator: JSON.parse(r.locator) as SourceLocator,
+    color: r.color as HighlightColor,
+    selectedText: r.selected_text,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    ...(r.note !== null ? { note: r.note } : {}),
+    ...(r.deleted_at !== null ? { deletedAt: r.deleted_at } : {}),
+  };
+  return base;
 }
 
 /** Get active annotations for a book (excluding soft-deleted ones). */
 export async function getAnnotationsForBook(bookId: string): Promise<Annotation[]> {
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([ANNOTATIONS_STORE], 'readonly');
-    const store = tx.objectStore(ANNOTATIONS_STORE);
-    const req = store.getAll();
-    req.onsuccess = () => {
-      const all = (req.result as Annotation[]) ?? [];
-      const filtered = all.filter((a) => a.bookId === bookId && a.deletedAt === undefined);
-      resolve(filtered.sort((a, b) => a.startToken - b.startToken));
-    };
-    req.onerror = () => reject(req.error);
-  });
+  const driver = await getDbDriver();
+  const rows = await driver.select<
+    Array<{
+      id: string;
+      book_id: string;
+      start_token: number;
+      end_token: number;
+      locator: string;
+      color: string;
+      note: string | null;
+      selected_text: string;
+      created_at: number;
+      updated_at: number;
+      deleted_at: number | null;
+    }>
+  >(
+    'SELECT * FROM annotations WHERE book_id = ? AND deleted_at IS NULL ORDER BY start_token ASC;',
+    [bookId],
+  );
+
+  return rows.map(mapAnnotationRow);
 }
 
 /** Get all annotations for a book including soft-deleted ones (for sync tombstones). */
 export async function getAllAnnotationsForBookIncludingDeleted(
   bookId: string,
 ): Promise<Annotation[]> {
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([ANNOTATIONS_STORE], 'readonly');
-    const store = tx.objectStore(ANNOTATIONS_STORE);
-    const req = store.getAll();
-    req.onsuccess = () => {
-      const all = (req.result as Annotation[]) ?? [];
-      const filtered = all.filter((a) => a.bookId === bookId);
-      resolve(filtered.sort((a, b) => a.startToken - b.startToken));
-    };
-    req.onerror = () => reject(req.error);
-  });
+  const driver = await getDbDriver();
+  const rows = await driver.select<
+    Array<{
+      id: string;
+      book_id: string;
+      start_token: number;
+      end_token: number;
+      locator: string;
+      color: string;
+      note: string | null;
+      selected_text: string;
+      created_at: number;
+      updated_at: number;
+      deleted_at: number | null;
+    }>
+  >('SELECT * FROM annotations WHERE book_id = ? ORDER BY start_token ASC;', [bookId]);
+
+  return rows.map(mapAnnotationRow);
 }
 
 /** Soft-delete or remove an annotation. Soft-deletion preserves tombstone for sync. */
 export async function deleteAnnotation(id: string, hardDelete: boolean = false): Promise<void> {
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([ANNOTATIONS_STORE], 'readwrite');
-    const store = tx.objectStore(ANNOTATIONS_STORE);
-    if (hardDelete) {
-      store.delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    } else {
-      const req = store.get(id);
-      req.onsuccess = () => {
-        const item = req.result as Annotation | undefined;
-        if (item) {
-          const now = Date.now();
-          const updated: Annotation = {
-            ...item,
-            deletedAt: now,
-            updatedAt: now,
-          };
-          store.put(updated);
-        }
-      };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    }
-  });
+  const driver = await getDbDriver();
+  if (hardDelete) {
+    await driver.execute('DELETE FROM annotations WHERE id = ?;', [id]);
+  } else {
+    const now = Date.now();
+    await driver.execute(
+      'UPDATE annotations SET deleted_at = ?, updated_at = ? WHERE id = ?;',
+      [now, now, id],
+    );
+  }
 }
 
 /** Export entire library, progress, and annotations to a single JSON backup. */
 export async function exportBackup(): Promise<string> {
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([BOOKS_STORE, PROGRESS_STORE, ANNOTATIONS_STORE], 'readonly');
-    const booksReq = tx.objectStore(BOOKS_STORE).getAll();
-    const progressReq = tx.objectStore(PROGRESS_STORE).getAll();
-    const annotationsReq = tx.objectStore(ANNOTATIONS_STORE).getAll();
+  const driver = await getDbDriver();
 
-    let books: StoredBookRecord[] = [];
-    let progress: ReadingProgressRecord[] = [];
-    let annotations: Annotation[] = [];
-    let remaining = 3;
+  const bookRows = await driver.select<
+    Array<{
+      id: string;
+      title: string;
+      author: string;
+      format: DocumentBook['format'];
+      byte_size: number;
+      virtual_locations: number;
+      paragraphs: string;
+      added_at: number;
+      last_read_at: number;
+    }>
+  >('SELECT * FROM books ORDER BY added_at ASC;');
 
-    const checkDone = () => {
-      remaining -= 1;
-      if (remaining === 0) {
-        const payload = {
-          version: 2,
-          exportedAt: Date.now(),
-          books,
-          progress,
-          annotations,
-        };
-        resolve(JSON.stringify(payload, null, 2));
-      }
-    };
+  const progressRows = await driver.select<
+    Array<{
+      book_id: string;
+      chunk_index: number;
+      token_index: number;
+      locator: string;
+      wpm: number;
+      last_read_at: number;
+    }>
+  >('SELECT * FROM progress;');
 
-    booksReq.onsuccess = () => {
-      books = (booksReq.result as StoredBookRecord[]) ?? [];
-      checkDone();
-    };
+  const annotationRows = await driver.select<
+    Array<{
+      id: string;
+      book_id: string;
+      start_token: number;
+      end_token: number;
+      locator: string;
+      color: string;
+      note: string | null;
+      selected_text: string;
+      created_at: number;
+      updated_at: number;
+      deleted_at: number | null;
+    }>
+  >('SELECT * FROM annotations;');
 
-    progressReq.onsuccess = () => {
-      progress = (progressReq.result as ReadingProgressRecord[]) ?? [];
-      checkDone();
-    };
+  const books: StoredBookRecord[] = bookRows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    author: r.author,
+    format: r.format,
+    byteSize: r.byte_size,
+    virtualLocations: r.virtual_locations,
+    chapters: [],
+    paragraphs: JSON.parse(r.paragraphs) as DocumentBook['paragraphs'],
+    addedAt: r.added_at,
+    lastReadAt: r.last_read_at,
+  }));
 
-    annotationsReq.onsuccess = () => {
-      annotations = (annotationsReq.result as Annotation[]) ?? [];
-      checkDone();
-    };
+  const progress: ReadingProgressRecord[] = progressRows.map((r) => ({
+    bookId: r.book_id,
+    chunkIndex: r.chunk_index,
+    tokenIndex: r.token_index,
+    locator: JSON.parse(r.locator) as SourceLocator,
+    wpm: r.wpm,
+    lastReadAt: r.last_read_at,
+  }));
 
-    tx.onerror = () => reject(tx.error);
-  });
+  const annotations: Annotation[] = annotationRows.map(mapAnnotationRow);
+
+  const payload = {
+    version: 2,
+    exportedAt: Date.now(),
+    books,
+    progress,
+    annotations,
+  };
+
+  return JSON.stringify(payload, null, 2);
 }
 
 function isValidBook(b: unknown): b is StoredBookRecord {
@@ -422,38 +519,28 @@ export async function importBackup(
     if (!isValidAnnotation(a)) throw new Error('Invalid backup: malformed annotation record');
   }
 
-  const db = await getDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([BOOKS_STORE, PROGRESS_STORE, ANNOTATIONS_STORE], 'readwrite');
-    const bookStore = tx.objectStore(BOOKS_STORE);
-    const progStore = tx.objectStore(PROGRESS_STORE);
-    const annoStore = tx.objectStore(ANNOTATIONS_STORE);
+  let bookCount = 0;
+  let progCount = 0;
+  let annoCount = 0;
 
-    let bookCount = 0;
-    let progCount = 0;
-    let annoCount = 0;
+  for (const b of books as StoredBookRecord[]) {
+    await saveBook(b);
+    bookCount += 1;
+  }
 
-    for (const b of books as StoredBookRecord[]) {
-      bookStore.put(b);
-      bookCount += 1;
-    }
+  for (const p of progress as ReadingProgressRecord[]) {
+    await saveProgress(p);
+    progCount += 1;
+  }
 
-    for (const p of progress as ReadingProgressRecord[]) {
-      progStore.put(p);
-      progCount += 1;
-    }
+  for (const a of annotations as Annotation[]) {
+    await saveAnnotation(a);
+    annoCount += 1;
+  }
 
-    for (const a of annotations as Annotation[]) {
-      annoStore.put(a);
-      annoCount += 1;
-    }
-
-    tx.oncomplete = () =>
-      resolve({
-        importedBooks: bookCount,
-        importedProgress: progCount,
-        importedAnnotations: annoCount,
-      });
-    tx.onerror = () => reject(tx.error);
-  });
+  return {
+    importedBooks: bookCount,
+    importedProgress: progCount,
+    importedAnnotations: annoCount,
+  };
 }

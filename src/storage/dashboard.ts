@@ -166,7 +166,7 @@ function extractSyncInfo(syncEngine?: SyncEngine): SyncDashboardInfo {
  * sync engine, and browser storage estimates.
  */
 export async function fetchDashboardData(syncEngine?: SyncEngine): Promise<DashboardData> {
-  const stats = getReadingStats();
+  const stats = await getReadingStats();
   const peakWpm = stats.sessions.reduce((max, s) => Math.max(max, s.wpm), 0);
 
   let bookSummaries: BookSummary[] = [];

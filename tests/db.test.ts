@@ -18,131 +18,13 @@ import {
 } from '../src/storage/db';
 import type { DocumentBook } from '../src/ingest/types';
 
-// In-memory IndexedDB mock for Node / Vitest testing
-function createMockIndexedDB() {
-  const stores = new Map<string, Map<string, unknown>>();
-
-  function getStore(name: string): Map<string, unknown> {
-    let s = stores.get(name);
-    if (!s) {
-      s = new Map<string, unknown>();
-      stores.set(name, s);
-    }
-    return s;
-  }
-
-  const mockDb = {
-    objectStoreNames: {
-      contains: (name: string) => stores.has(name),
-    },
-    createObjectStore: (name: string) => {
-      getStore(name);
-      return {
-        createIndex: () => {},
-      };
-    },
-    transaction: (storeNames: string[], _mode: string) => {
-      let pendingRequests = 0;
-      const tx = {
-        objectStore: (name: string) => {
-          const storeMap = getStore(name);
-          return {
-            get: (key: string) => {
-              pendingRequests += 1;
-              const req: {
-                result?: unknown;
-                error?: unknown;
-                onsuccess?: () => void;
-                onerror?: () => void;
-              } = {};
-              setTimeout(() => {
-                req.result = storeMap.get(key);
-                req.onsuccess?.();
-                pendingRequests -= 1;
-                if (pendingRequests === 0) tx.oncomplete?.();
-              }, 0);
-              return req;
-            },
-            getAll: () => {
-              pendingRequests += 1;
-              const req: {
-                result?: unknown;
-                error?: unknown;
-                onsuccess?: () => void;
-                onerror?: () => void;
-              } = {};
-              setTimeout(() => {
-                req.result = Array.from(storeMap.values());
-                req.onsuccess?.();
-                pendingRequests -= 1;
-                if (pendingRequests === 0) tx.oncomplete?.();
-              }, 0);
-              return req;
-            },
-            put: (val: Record<string, unknown>) => {
-              pendingRequests += 1;
-              const req: {
-                result?: unknown;
-                error?: unknown;
-                onsuccess?: () => void;
-                onerror?: () => void;
-              } = {};
-              const key = (val.id ?? val.bookId) as string;
-              storeMap.set(key, val);
-              setTimeout(() => {
-                req.onsuccess?.();
-                pendingRequests -= 1;
-                if (pendingRequests === 0) tx.oncomplete?.();
-              }, 0);
-              return req;
-            },
-            delete: (key: string) => {
-              pendingRequests += 1;
-              storeMap.delete(key);
-              setTimeout(() => {
-                pendingRequests -= 1;
-                if (pendingRequests === 0) tx.oncomplete?.();
-              }, 0);
-            },
-          };
-        },
-        oncomplete: null as (() => void) | null,
-        onerror: null as (() => void) | null,
-      };
-      return tx;
-    },
-  };
-
-  return {
-    open: (_name: string, _version: number) => {
-      const req: {
-        result?: unknown;
-        error?: unknown;
-        onupgradeneeded?: () => void;
-        onsuccess?: () => void;
-        onerror?: () => void;
-      } = {};
-      setTimeout(() => {
-        req.result = mockDb;
-        req.onupgradeneeded?.();
-        req.onsuccess?.();
-      }, 0);
-      return req;
-    },
-  };
-}
-
-describe('IndexedDB Library Storage', () => {
-  const originalIndexedDb = globalThis.indexedDB;
-
+describe('SQLite Library Storage', () => {
   beforeEach(() => {
     resetDbForTesting();
-    (globalThis as unknown as { indexedDB: unknown }).indexedDB = createMockIndexedDB();
   });
 
   afterEach(() => {
     resetDbForTesting();
-    (globalThis as unknown as { indexedDB: unknown }).indexedDB = originalIndexedDb;
   });
 
   const sampleBook: DocumentBook = {
@@ -230,12 +112,24 @@ describe('IndexedDB Library Storage', () => {
 
   it('deletes a book and its progress', async () => {
     await saveBook(sampleBook);
+    await saveProgress({
+      bookId: sampleBook.id,
+      chunkIndex: 1,
+      tokenIndex: 2,
+      locator: { kind: 'cfi', cfi: '/6/2' },
+      wpm: 300,
+      lastReadAt: Date.now(),
+    });
     await deleteBook(sampleBook.id);
     const retrieved = await getBook(sampleBook.id);
     expect(retrieved).toBeNull();
+    const prog = await getProgress(sampleBook.id);
+    expect(prog).toBeNull();
   });
 
   it('saves, retrieves, updates, and soft-deletes annotations', async () => {
+    await saveBook(sampleBook);
+
     const anno1: Annotation = {
       id: 'anno-1',
       bookId: sampleBook.id,
