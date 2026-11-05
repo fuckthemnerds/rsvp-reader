@@ -1,0 +1,14 @@
+[[permission]]
+identifier = "allow-app-commands"
+description = "Enables custom backend application commands"
+commands.allow = [
+  "greet",
+  "fetch_url",
+  "hash_file_md5",
+  "check_android_intent",
+  "sync_read",
+  "sync_write",
+  "sync_delete",
+  "sync_list",
+  "sync_list_all"
+]

@@ -27,6 +27,7 @@ import type {
   WebClipResult,
 } from './types';
 import { getBrowserExtensionFiles } from './browser-extension';
+import { isTauriEnvironment } from '../storage/driver';
 
 // Re-export types
 export type {
@@ -100,22 +101,45 @@ export async function ingestRustHttp(html: string, url: string): Promise<WebClip
  * Fetch and ingest a URL using native Tauri HTTP if available, or fetch().
  */
 export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: { kind: 'empty-clip', reason: 'URL cannot be empty' },
+    };
+  }
+
+  const normalizedUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+
   let html: string;
   try {
-    const mod = await import('@tauri-apps/api/core').catch(() => null);
-    if (mod && typeof mod.invoke === 'function') {
-      html = await mod.invoke<string>('fetch_url', { url });
+    if (isTauriEnvironment()) {
+      const mod = await import('@tauri-apps/api/core');
+      html = await mod.invoke<string>('fetch_url', { url: normalizedUrl });
     } else {
-      const response = await fetch(url);
+      const response = await fetch(normalizedUrl);
+      if (!response.ok) {
+        return {
+          ok: false,
+          error: {
+            kind: 'readability-failed',
+            reason: `HTTP ${response.status}: ${response.statusText || 'Fetch failed'}`,
+          },
+        };
+      }
       html = await response.text();
     }
   } catch (err) {
+    const isBrowser = !isTauriEnvironment();
+    const hint = isBrowser
+      ? ' (Cross-origin fetch blocked by browser CORS policy. Please use the Tauri desktop or mobile app to clip external URLs)'
+      : '';
     return {
       ok: false,
-      error: { kind: 'readability-failed', reason: `Failed to fetch URL: ${String(err)}` },
+      error: { kind: 'readability-failed', reason: `Failed to fetch URL: ${String(err)}${hint}` },
     };
   }
-  return ingestRustHttp(html, url);
+  return ingestRustHttp(html, normalizedUrl);
 }
 
 /**

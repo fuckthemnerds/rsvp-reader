@@ -549,6 +549,7 @@ async function handleFileImport(file: File): Promise<void> {
 const libraryDrawer = createLibraryDrawer(doc, {
   onSelectBook: (book) => {
     void loadDocumentBook(book);
+    setView('reader');
   },
   onImportFile: handleFileImport,
   onClipUrl: async (url) => {
@@ -556,6 +557,8 @@ const libraryDrawer = createLibraryDrawer(doc, {
     if (res.ok) {
       await saveBook(res.book);
       await loadDocumentBook(res.book);
+      libraryDrawer.close();
+      setView('reader');
     } else {
       alert(`Failed to clip URL: ${res.error.reason}`);
     }
@@ -981,14 +984,19 @@ hubView = createHubView(doc, {
     const book = await getBook(bookId);
     if (book) {
       await loadDocumentBook(book);
+      setView('reader');
     }
   },
-  onImportFile: handleFileImport,
+  onImportFile: async (file: File) => {
+    await handleFileImport(file);
+    setView('reader');
+  },
   onClipUrl: async (url: string) => {
     const res = await fetchAndIngestUrl(url);
     if (res.ok) {
       await saveBook(res.book);
       await loadDocumentBook(res.book);
+      setView('reader');
     } else {
       alert(`Failed to clip URL: ${res.error.reason}`);
     }

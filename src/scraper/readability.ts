@@ -57,27 +57,73 @@ export async function runReadability(html: string, url: string): Promise<Readabi
 
   const cleanDoc = parseHtmlDoc(cleanHtml, url);
   const fallbackH1 = cleanDoc.querySelector('h1')?.textContent?.trim() || null;
-  const reader = new Readability(cleanDoc, {
-    charThreshold: 50,
-    classesToPreserve: ['highlight', 'code', 'pre'],
-  });
-  const article = reader.parse();
+  const fallbackTitle = cleanDoc.querySelector('title')?.textContent?.trim() || null;
 
-  if (!article || !article.textContent || article.textContent.length < 100) {
+  let article: ReturnType<Readability<string>['parse']> = null;
+  try {
+    const reader = new Readability(cleanDoc, {
+      charThreshold: 50,
+      classesToPreserve: ['highlight', 'code', 'pre'],
+    });
+    article = reader.parse();
+  } catch {
+    // Continue to fallback below
+  }
+
+  let title =
+    article?.title && article.title.trim() !== ''
+      ? article.title.trim()
+      : fallbackH1 || fallbackTitle || 'Untitled Web Clip';
+
+  let content = article?.content ?? '';
+  let textContent = article?.textContent ?? '';
+
+  if (!textContent || textContent.trim().length < 50) {
+    const container =
+      cleanDoc.querySelector('main') ||
+      cleanDoc.querySelector('article') ||
+      cleanDoc.querySelector('.content') ||
+      cleanDoc.querySelector('#content') ||
+      cleanDoc.body;
+
+    if (container) {
+      const pElements = container.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, blockquote');
+      if (pElements.length > 0) {
+        const blocks: string[] = [];
+        const texts: string[] = [];
+        for (const el of Array.from(pElements)) {
+          const t = el.textContent?.trim();
+          if (t && t.length > 0) {
+            blocks.push(`<p>${t}</p>`);
+            texts.push(t);
+          }
+        }
+        if (texts.length > 0) {
+          content = blocks.join('\n');
+          textContent = texts.join('\n\n');
+        }
+      } else {
+        const raw = container.textContent?.trim() ?? '';
+        if (raw.length > 0) {
+          content = `<p>${raw}</p>`;
+          textContent = raw;
+        }
+      }
+    }
+  }
+
+  if (!textContent || textContent.trim().length === 0) {
     throw new Error('Readability produced no usable content');
   }
 
-  const title =
-    article.title && article.title.trim() !== '' ? article.title.trim() : fallbackH1 || 'Untitled';
-
   return {
     title,
-    byline: article.byline ?? null,
-    content: article.content ?? '',
-    textContent: article.textContent ?? '',
-    length: article.textContent?.length ?? 0,
-    excerpt: article.excerpt ?? '',
-    siteName: article.siteName ?? null,
+    byline: article?.byline ?? null,
+    content,
+    textContent,
+    length: textContent.length,
+    excerpt: article?.excerpt ?? '',
+    siteName: article?.siteName ?? null,
   };
 }
 

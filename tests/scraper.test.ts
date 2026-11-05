@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  fetchAndIngestUrl,
   getBrowserExtensionFiles,
   ingestAndroidShare,
   ingestWebClip,
@@ -90,3 +91,53 @@ describe('Browser extension files', () => {
     expect(manifest.name).toBe('RSVP Reader Clipper');
   });
 });
+
+describe('fetchAndIngestUrl pipeline', () => {
+  it('rejects empty or whitespace URLs', async () => {
+    const res = await fetchAndIngestUrl('   ');
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.kind).toBe('empty-clip');
+    }
+  });
+
+  it('fetches and ingests a normalized URL in browser/fetch environment', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () => SAMPLE_HTML,
+    } as unknown as Response);
+
+    try {
+      const res = await fetchAndIngestUrl('example.com/rsvp');
+      expect(global.fetch).toHaveBeenCalledWith('https://example.com/rsvp');
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.book.title).toContain('The Science of RSVP Speed Reading');
+        expect(res.book.paragraphs.length).toBeGreaterThanOrEqual(2);
+      }
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('handles HTTP error responses cleanly', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      statusText: 'Not Found',
+    } as unknown as Response);
+
+    try {
+      const res = await fetchAndIngestUrl('https://example.com/missing');
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.reason).toContain('HTTP 404');
+      }
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+});
+

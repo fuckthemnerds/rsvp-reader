@@ -49,14 +49,44 @@ fn greet(name: &str) -> String {
 
 #[tauri::command]
 async fn fetch_url(url: String) -> Result<String, String> {
-    let client = reqwest::Client::new();
-    let response = client.get(&url)
-        .header("User-Agent", "Mozilla/5.0 (compatible; RSVPReader/0.1)")
+    let mut normalized = url.trim().to_string();
+    if !normalized.starts_with("http://") && !normalized.starts_with("https://") {
+        normalized = format!("https://{}", normalized);
+    }
+
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::limited(10))
+        .build()
+        .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
+
+    let response = client
+        .get(&normalized)
+        .header(
+            "User-Agent",
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        )
+        .header(
+            "Accept",
+            "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        )
+        .header("Accept-Language", "en-US,en;q=0.9")
         .send()
         .await
         .map_err(|e| format!("Request failed: {}", e))?;
-    let text = response.text().await
+
+    if !response.status().is_success() {
+        return Err(format!(
+            "HTTP {}: {}",
+            response.status().as_u16(),
+            response.status().canonical_reason().unwrap_or("Error")
+        ));
+    }
+
+    let text = response
+        .text()
+        .await
         .map_err(|e| format!("Failed to read response: {}", e))?;
+
     Ok(text)
 }
 
