@@ -8,3 +8,4 @@ export * from './types';
 export * from './local';
 export * from './engine';
 export * from './notes';
+export * from './conflicts';

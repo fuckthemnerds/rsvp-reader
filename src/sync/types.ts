@@ -38,6 +38,8 @@ export interface SyncTransportImpl {
   list(): Promise<string[]>;
   readRaw?(filename: string): Promise<string | null>;
   writeRaw?(filename: string, content: string): Promise<void>;
+  deleteRaw?(filename: string): Promise<void>;
+  listRaw?(): Promise<string[]>;
 }
 
 /** Sync operation result. */

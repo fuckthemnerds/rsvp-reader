@@ -19,7 +19,8 @@ pub fn run() {
             sync_read,
             sync_write,
             sync_delete,
-            sync_list
+            sync_list,
+            sync_list_all
         ])
         .setup(|app| {
             #[cfg(debug_assertions)]
@@ -155,6 +156,20 @@ fn sync_list(dir: String) -> Result<Vec<String>, String> {
             if is_book_state_file(name) {
                 files.push(name.to_string());
             }
+        }
+    }
+    Ok(files)
+}
+
+#[tauri::command]
+fn sync_list_all(dir: String) -> Result<Vec<String>, String> {
+    let entries = fs::read_dir(&dir).map_err(|e| format!("Failed to read dir: {}", e))?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Dir entry error: {}", e))?;
+        let path = entry.path();
+        if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
+            files.push(name.to_string());
         }
     }
     Ok(files)

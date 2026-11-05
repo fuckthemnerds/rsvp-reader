@@ -147,6 +147,32 @@ export class LocalSyncTransport implements SyncTransportImpl {
       content,
     });
   }
+
+  /** Delete a raw file by relative filename. */
+  async deleteRaw(filename: string): Promise<void> {
+    const invoke = await this.ensureInvoke();
+    if (!invoke) {
+      return;
+    }
+    try {
+      await invoke('sync_delete', { path: `${this.basePath}/${filename}` });
+    } catch {
+      // ignore
+    }
+  }
+
+  /** List all raw entries in the sync directory. */
+  async listRaw(): Promise<string[]> {
+    const invoke = await this.ensureInvoke();
+    if (!invoke) {
+      return [];
+    }
+    try {
+      return await invoke<string[]>('sync_list_all', { dir: this.basePath });
+    } catch {
+      return [];
+    }
+  }
 }
 
 /** Create a LocalSyncTransport from a Tauri fs path. */
