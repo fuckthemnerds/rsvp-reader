@@ -1,12 +1,12 @@
 /**
- * Local filesystem sync transport (Syncthing/Nextcloud/GDrive folder).
+ * Local filesystem sync transport (Syncthing folder).
  *
- * Uses Tauri fs plugin on desktop/mobile; no-op fallback on web.
+ * Uses Tauri fs/sync commands on desktop/mobile.
  */
 
 import type { SyncState, SyncResult, SyncTransportImpl } from './types';
 
-/** Dynamically load Tauri invoke. Returns null if not running in Tauri (web/tests). */
+/** Dynamically load Tauri invoke. Returns null if not running in Tauri. */
 async function getInvoke(): Promise<typeof import('@tauri-apps/api/core').invoke | null> {
   try {
     if (
@@ -22,17 +22,28 @@ async function getInvoke(): Promise<typeof import('@tauri-apps/api/core').invoke
   }
 }
 
-/** Local transport using Tauri fs commands (desktop/mobile) or no-op (web). */
+let mockInvokeFn: typeof import('@tauri-apps/api/core').invoke | null = null;
+
+/** Set a mock invoke function for testing outside Tauri. */
+export function setMockInvoke(fn: typeof import('@tauri-apps/api/core').invoke | null): void {
+  mockInvokeFn = fn;
+}
+
+/** Local transport using Tauri commands for Syncthing directory sync. */
 export class LocalSyncTransport implements SyncTransportImpl {
   private basePath: string;
   private invokeFn: typeof import('@tauri-apps/api/core').invoke | null = null;
   private initialized = false;
+  private customInvoke: typeof import('@tauri-apps/api/core').invoke | null = null;
 
-  constructor(basePath: string) {
+  constructor(basePath: string, customInvoke?: typeof import('@tauri-apps/api/core').invoke) {
     this.basePath = basePath;
+    this.customInvoke = customInvoke ?? null;
   }
 
   private async ensureInvoke(): Promise<typeof import('@tauri-apps/api/core').invoke | null> {
+    if (this.customInvoke) return this.customInvoke;
+    if (mockInvokeFn) return mockInvokeFn;
     if (!this.initialized) {
       this.invokeFn = await getInvoke();
       this.initialized = true;
@@ -50,18 +61,7 @@ export class LocalSyncTransport implements SyncTransportImpl {
   async read(bookId: string): Promise<SyncResult> {
     const invoke = await this.ensureInvoke();
     if (!invoke) {
-      // Web fallback: try localStorage
-      try {
-        if (typeof localStorage === 'undefined')
-          return { ok: false, error: { kind: 'not-found', bookId } };
-        const key = `rsvp-sync-${this.filePath(bookId)}`;
-        const content = localStorage.getItem(key);
-        if (!content) return { ok: false, error: { kind: 'not-found', bookId } };
-        const state = JSON.parse(content) as SyncState;
-        return { ok: true, state };
-      } catch {
-        return { ok: false, error: { kind: 'not-found', bookId } };
-      }
+      return { ok: false, error: { kind: 'io-error', reason: 'Tauri IPC not available' } };
     }
     try {
       const content = await invoke<string>('sync_read', { path: this.filePath(bookId) });
@@ -69,7 +69,7 @@ export class LocalSyncTransport implements SyncTransportImpl {
       return { ok: true, state };
     } catch (err) {
       const msg = String(err);
-      if (msg.includes('not found') || msg.includes('ENOENT')) {
+      if (msg.includes('not found') || msg.includes('ENOENT') || msg.includes('No such file')) {
         return { ok: false, error: { kind: 'not-found', bookId } };
       }
       return { ok: false, error: { kind: 'io-error', reason: msg } };
@@ -86,17 +86,7 @@ export class LocalSyncTransport implements SyncTransportImpl {
 
     const invoke = await this.ensureInvoke();
     if (!invoke) {
-      // Web fallback: localStorage
-      try {
-        if (typeof localStorage === 'undefined') {
-          return { ok: false, error: { kind: 'io-error', reason: 'localStorage not available' } };
-        }
-        const key = `rsvp-sync-${this.filePath(state.bookId)}`;
-        localStorage.setItem(key, json);
-        return { ok: true, state };
-      } catch {
-        return { ok: false, error: { kind: 'io-error', reason: 'localStorage write failed' } };
-      }
+      return { ok: false, error: { kind: 'io-error', reason: 'Tauri IPC not available' } };
     }
     try {
       await invoke('sync_write', { path: this.filePath(state.bookId), content: json });
@@ -110,14 +100,6 @@ export class LocalSyncTransport implements SyncTransportImpl {
   async delete(bookId: string): Promise<void> {
     const invoke = await this.ensureInvoke();
     if (!invoke) {
-      try {
-        if (typeof localStorage !== 'undefined') {
-          const key = `rsvp-sync-${this.filePath(bookId)}`;
-          localStorage.removeItem(key);
-        }
-      } catch {
-        // ignore
-      }
       return;
     }
     try {
@@ -131,23 +113,7 @@ export class LocalSyncTransport implements SyncTransportImpl {
   async list(): Promise<string[]> {
     const invoke = await this.ensureInvoke();
     if (!invoke) {
-      // Web fallback: scan localStorage
-      try {
-        if (typeof localStorage === 'undefined') return [];
-        const prefix = 'rsvp-sync-';
-        const results: string[] = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          if (key?.startsWith(prefix)) {
-            const raw = key.slice(prefix.length).replace('.json', '');
-            const md5 = raw.replace(/^.*\//, '');
-            results.push(`foliate:${md5}`);
-          }
-        }
-        return results;
-      } catch {
-        return [];
-      }
+      return [];
     }
     try {
       const entries = await invoke<string[]>('sync_list', { dir: this.basePath });
@@ -161,8 +127,7 @@ export class LocalSyncTransport implements SyncTransportImpl {
   async readRaw(filename: string): Promise<string | null> {
     const invoke = await this.ensureInvoke();
     if (!invoke) {
-      if (typeof localStorage === 'undefined') return null;
-      return localStorage.getItem(`rsvp-sync-${this.basePath}/${filename}`);
+      return null;
     }
     try {
       return await invoke<string>('sync_read', { path: `${this.basePath}/${filename}` });
@@ -175,19 +140,19 @@ export class LocalSyncTransport implements SyncTransportImpl {
   async writeRaw(filename: string, content: string): Promise<void> {
     const invoke = await this.ensureInvoke();
     if (!invoke) {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(`rsvp-sync-${this.basePath}/${filename}`, content);
-      }
       return;
     }
     await invoke('sync_write', {
       path: `${this.basePath}/${filename}`,
-      contents: content,
+      content,
     });
   }
 }
 
 /** Create a LocalSyncTransport from a Tauri fs path. */
-export function createLocalTransport(path: string): LocalSyncTransport {
-  return new LocalSyncTransport(path);
+export function createLocalTransport(
+  path: string,
+  customInvoke?: typeof import('@tauri-apps/api/core').invoke,
+): LocalSyncTransport {
+  return new LocalSyncTransport(path, customInvoke);
 }

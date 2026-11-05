@@ -2,7 +2,7 @@
  * Sync engine contract.
  *
  * Server-free cross-device sync using <md5>.json state files (≤15 KB).
- * Transports: local synced folder (Syncthing/Nextcloud/GDrive), WebDAV, Google Drive app folder.
+ * Transport: local synced folder (Syncthing).
  */
 
 import type { SourceLocator } from '../engine/types';
@@ -28,15 +28,7 @@ export interface Bookmark {
 }
 
 /** Transport configuration. */
-export type SyncTransport =
-  | { readonly kind: 'local'; readonly path: string } // synced folder
-  | {
-      readonly kind: 'webdav';
-      readonly url: string;
-      readonly username: string;
-      readonly password: string;
-    }
-  | { readonly kind: 'gdrive'; readonly accessToken: string }; // Google Drive app folder
+export type SyncTransport = { readonly kind: 'local'; readonly path: string };
 
 /** Sync transport interface (implemented by all transports). */
 export interface SyncTransportImpl {

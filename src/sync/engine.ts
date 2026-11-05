@@ -7,11 +7,8 @@
  */
 
 import { LocalSyncTransport, createLocalTransport } from './local';
-import { WebDavSyncTransport, createWebDavTransport } from './webdav';
-import { GoogleDriveSyncTransport, createGoogleDriveTransport } from './gdrive';
 import type {
   SyncState,
-  SyncTransport,
   SyncResult,
   SyncError,
   SyncTransport as SyncTransportType,
@@ -51,35 +48,13 @@ export class SyncEngine {
 
     // Initialize transport
     const transportConfig = config.transport ?? DEFAULT_SYNC_CONFIG.transport;
-    switch (transportConfig.kind) {
-      case 'local':
-        this.transport = createLocalTransport(transportConfig.path);
-        break;
-      case 'webdav':
-        this.transport = createWebDavTransport(
-          transportConfig.url,
-          transportConfig.username,
-          transportConfig.password,
-        );
-        break;
-      case 'gdrive':
-        this.transport = createGoogleDriveTransport(transportConfig.accessToken);
-        break;
-    }
+    this.transport = createLocalTransport(transportConfig.path);
   }
 
   /** Set a new transport (for runtime config changes). */
   setTransport(config: SyncTransportType): void {
-    switch (config.kind) {
-      case 'local':
-        this.transport = createLocalTransport(config.path);
-        break;
-      case 'webdav':
-        this.transport = createWebDavTransport(config.url, config.username, config.password);
-        break;
-      case 'gdrive':
-        this.transport = createGoogleDriveTransport(config.accessToken);
-        break;
+    if (config.kind === 'local') {
+      this.transport = createLocalTransport(config.path);
     }
   }
 

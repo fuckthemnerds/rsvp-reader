@@ -59,7 +59,7 @@ describe('createHubView', () => {
       ],
       sync: {
         status: 'success',
-        transportKind: 'webdav',
+        transportKind: 'local',
         errorSummary: null,
       },
       storage: {
@@ -107,7 +107,7 @@ describe('createHubView', () => {
     expect(title?.textContent).toBe('Reading Hub & Dashboard');
 
     const syncPill = el.querySelector('.rsvp-hub-sync-pill');
-    expect(syncPill?.textContent).toBe('WEBDAV • SUCCESS');
+    expect(syncPill?.textContent).toBe('LOCAL • SUCCESS');
     expect(syncPill?.classList.contains('status-success')).toBe(true);
 
     const continueBtn = el.querySelector<HTMLButtonElement>('.rsvp-hub-continue-btn');
@@ -232,7 +232,7 @@ describe('createHubView', () => {
     await handle.render();
 
     const syncCard = handle.element.querySelector('.rsvp-hub-sync-card');
-    expect(syncCard?.textContent).toContain('WEBDAV');
+    expect(syncCard?.textContent).toContain('LOCAL');
     expect(syncCard?.textContent).toContain('success');
 
     const storageCard = handle.element.querySelector('.rsvp-hub-storage-card');

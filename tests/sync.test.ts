@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   createLocalTransport,
   createSyncEngine,
   isSyncStateOversize,
+  setMockInvoke,
   SYNC_STATE_MAX_BYTES,
   type SyncState,
 } from '../src/sync/index';
@@ -49,22 +50,46 @@ describe('Sync state limits', () => {
 });
 
 describe('Local sync transport', () => {
-  const mem = new Map<string, string>();
-  const mockLocalStorage = {
-    getItem: (k: string) => mem.get(k) ?? null,
-    setItem: (k: string, v: string) => mem.set(k, v),
-    removeItem: (k: string) => mem.delete(k),
-    clear: () => mem.clear(),
-    get length() {
-      return mem.size;
-    },
-    key: (i: number) => Array.from(mem.keys())[i] ?? null,
+  const memFiles = new Map<string, string>();
+  const mockInvoke = async (cmd: string, args: Record<string, unknown>) => {
+    if (cmd === 'sync_read') {
+      const path = args.path as string;
+      const val = memFiles.get(path);
+      if (!val) throw new Error('File not found');
+      return val;
+    }
+    if (cmd === 'sync_write') {
+      const path = args.path as string;
+      const content = args.content as string;
+      memFiles.set(path, content);
+      return;
+    }
+    if (cmd === 'sync_delete') {
+      const path = args.path as string;
+      memFiles.delete(path);
+      return;
+    }
+    if (cmd === 'sync_list') {
+      const dir = (args.dir as string).replace(/\/$/, '');
+      const prefix = dir ? `${dir}/` : '';
+      const files: string[] = [];
+      for (const p of memFiles.keys()) {
+        if (!prefix || p.startsWith(prefix)) {
+          files.push(prefix ? p.slice(prefix.length) : p.replace(/^.*\//, ''));
+        }
+      }
+      return files;
+    }
+    throw new Error(`Unknown command ${cmd}`);
   };
 
   beforeEach(() => {
-    (globalThis as unknown as { localStorage: typeof mockLocalStorage }).localStorage =
-      mockLocalStorage;
-    mockLocalStorage.clear();
+    memFiles.clear();
+    setMockInvoke(mockInvoke as unknown as typeof import('@tauri-apps/api/core').invoke);
+  });
+
+  afterEach(() => {
+    setMockInvoke(null);
   });
 
   const state: SyncState = {
@@ -128,25 +153,54 @@ describe('Local sync transport', () => {
     const list = await transport.list();
     expect(list).toContain('foliate:testmd5123');
   });
+
+  it('returns io-error when Tauri IPC is unavailable', async () => {
+    setMockInvoke(null);
+    const transport = createLocalTransport('/mock/sync');
+    const res = await transport.read('foliate:testmd5123');
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.kind).toBe('io-error');
+      if (res.error.kind === 'io-error') {
+        expect(res.error.reason).toContain('Tauri IPC not available');
+      }
+    }
+  });
 });
 
 describe('SyncEngine', () => {
-  const mem = new Map<string, string>();
-  const mockLocalStorage = {
-    getItem: (k: string) => mem.get(k) ?? null,
-    setItem: (k: string, v: string) => mem.set(k, v),
-    removeItem: (k: string) => mem.delete(k),
-    clear: () => mem.clear(),
-    get length() {
-      return mem.size;
-    },
-    key: (i: number) => Array.from(mem.keys())[i] ?? null,
+  const memFiles = new Map<string, string>();
+  const mockInvoke = async (cmd: string, args: Record<string, unknown>) => {
+    if (cmd === 'sync_read') {
+      const path = args.path as string;
+      const val = memFiles.get(path);
+      if (!val) throw new Error('File not found');
+      return val;
+    }
+    if (cmd === 'sync_write') {
+      const path = args.path as string;
+      const content = args.content as string;
+      memFiles.set(path, content);
+      return;
+    }
+    if (cmd === 'sync_delete') {
+      const path = args.path as string;
+      memFiles.delete(path);
+      return;
+    }
+    if (cmd === 'sync_list') {
+      return Array.from(memFiles.keys());
+    }
+    throw new Error(`Unknown command ${cmd}`);
   };
 
   beforeEach(() => {
-    (globalThis as unknown as { localStorage: typeof mockLocalStorage }).localStorage =
-      mockLocalStorage;
-    mem.clear();
+    memFiles.clear();
+    setMockInvoke(mockInvoke as unknown as typeof import('@tauri-apps/api/core').invoke);
+  });
+
+  afterEach(() => {
+    setMockInvoke(null);
   });
 
   it('manages reading positions, bookmarks, and WPM', () => {

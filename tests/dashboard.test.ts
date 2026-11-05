@@ -336,12 +336,12 @@ describe('Dashboard data aggregation', () => {
     // 1. Mock engine in success state
     const mockSuccessEngine = {
       getStatus: () => ({ status: 'success' as const, error: null }),
-      getTransportKind: () => 'webdav' as const,
+      getTransportKind: () => 'local' as const,
     } as unknown as SyncEngine;
 
     const data1 = await fetchDashboardData(mockSuccessEngine);
     expect(data1.sync.status).toBe('success');
-    expect(data1.sync.transportKind).toBe('webdav');
+    expect(data1.sync.transportKind).toBe('local');
     expect(data1.sync.errorSummary).toBeNull();
 
     // 2. Mock engine in conflict error state
@@ -368,12 +368,12 @@ describe('Dashboard data aggregation', () => {
     };
     const mockConflictEngine = {
       getStatus: () => ({ status: 'error' as const, error: conflictError }),
-      getTransportKind: () => 'gdrive' as const,
+      getTransportKind: () => 'local' as const,
     } as unknown as SyncEngine;
 
     const data2 = await fetchDashboardData(mockConflictEngine);
     expect(data2.sync.status).toBe('error');
-    expect(data2.sync.transportKind).toBe('gdrive');
+    expect(data2.sync.transportKind).toBe('local');
     expect(data2.sync.errorSummary).toContain('Conflict');
 
     // 3. Real SyncEngine instance

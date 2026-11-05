@@ -16,8 +16,6 @@ import {
 } from './db';
 import type { SyncEngine } from '../sync/engine';
 import { LocalSyncTransport } from '../sync/local';
-import { WebDavSyncTransport } from '../sync/webdav';
-import { GoogleDriveSyncTransport } from '../sync/gdrive';
 
 export interface BookProgressSummary {
   readonly bookId: string;
@@ -31,7 +29,7 @@ export interface BookProgressSummary {
 
 export interface SyncDashboardInfo {
   readonly status: 'idle' | 'syncing' | 'success' | 'error';
-  readonly transportKind: 'local' | 'webdav' | 'gdrive';
+  readonly transportKind: 'local';
   readonly errorSummary: string | null;
 }
 
@@ -111,20 +109,16 @@ function extractSyncInfo(syncEngine?: SyncEngine): SyncDashboardInfo {
   }
 
   const engineAny = syncEngine as unknown as {
-    getTransportKind?: () => 'local' | 'webdav' | 'gdrive';
-    transportKind?: 'local' | 'webdav' | 'gdrive';
+    getTransportKind?: () => 'local';
+    transportKind?: 'local';
     transport?: unknown;
   };
 
-  let transportKind: 'local' | 'webdav' | 'gdrive' = 'local';
+  let transportKind: 'local' = 'local';
   if (typeof engineAny.getTransportKind === 'function') {
     transportKind = engineAny.getTransportKind();
   } else if (engineAny.transportKind) {
     transportKind = engineAny.transportKind;
-  } else if (engineAny.transport instanceof WebDavSyncTransport) {
-    transportKind = 'webdav';
-  } else if (engineAny.transport instanceof GoogleDriveSyncTransport) {
-    transportKind = 'gdrive';
   } else if (engineAny.transport instanceof LocalSyncTransport) {
     transportKind = 'local';
   }
