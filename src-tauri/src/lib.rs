@@ -118,9 +118,25 @@ fn sync_read(path: String) -> Result<String, String> {
 fn sync_write(path: String, content: String) -> Result<(), String> {
     // Ensure parent directory exists
     if let Some(parent) = std::path::Path::new(&path).parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("Failed to create dir: {}", e))?;
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).map_err(|e| format!("Failed to create dir: {}", e))?;
+        }
     }
-    fs::write(&path, content).map_err(|e| format!("Failed to write sync file: {}", e))
+    let tmp_path = format!("{}.tmp.{}", path, uuid::Uuid::new_v4());
+    let write_res = (|| -> std::io::Result<()> {
+        fs::write(&tmp_path, &content)?;
+        let f = fs::File::open(&tmp_path)?;
+        f.sync_all()?;
+        drop(f);
+        fs::rename(&tmp_path, &path)?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed to write sync file: {}", err));
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -135,13 +151,29 @@ fn sync_list(dir: String) -> Result<Vec<String>, String> {
     for entry in entries {
         let entry = entry.map_err(|e| format!("Dir entry error: {}", e))?;
         let path = entry.path();
-        if path.extension().and_then(|s| s.to_str()) == Some("json") {
-            if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
+        if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
+            if is_book_state_file(name) {
                 files.push(name.to_string());
             }
         }
     }
     Ok(files)
+}
+
+fn is_book_state_file(name: &str) -> bool {
+    if !name.ends_with(".json") || name.starts_with('.') {
+        return false;
+    }
+    if name.contains(".notes.") || name.ends_with(".notes.json") {
+        return false;
+    }
+    if name.contains(".sync-conflict-") {
+        return false;
+    }
+    if name.contains(".tmp.") || name.contains(".tmp") {
+        return false;
+    }
+    true
 }
 
 #[cfg(test)]
@@ -164,6 +196,44 @@ mod tests {
         assert!(list.contains(&"test_state.json".to_string()));
 
         assert!(sync_delete(test_path).is_ok());
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_atomic_sync_write_and_list_filter() {
+        let temp_dir = std::env::temp_dir().join("rsvp_atomic_test");
+        let _ = fs::create_dir_all(&temp_dir);
+
+        let book_md5 = "e2fc714c4727ee9395f324cd2e7f331f";
+        let book_file = temp_dir.join(format!("{}.json", book_md5));
+        let notes_file = temp_dir.join(format!("{}.notes.json", book_md5));
+        let conflict_file = temp_dir.join(format!("{}.sync-conflict-20261105-120000-DEV1.json", book_md5));
+        let tmp_file = temp_dir.join(format!("{}.json.tmp.12345", book_md5));
+        let unrelated_file = temp_dir.join("readme.txt");
+
+        // Write content atomically via sync_write
+        let content = r#"{"bookId":"foliate:e2fc714c4727ee9395f324cd2e7f331f","progress":0.75}"#;
+        assert!(sync_write(book_file.to_string_lossy().to_string(), content.to_string()).is_ok());
+        assert_eq!(sync_read(book_file.to_string_lossy().to_string()).unwrap(), content);
+
+        // Manually write other files to test filter
+        fs::write(&notes_file, r#"[]"#).unwrap();
+        fs::write(&conflict_file, r#"{"progress": 0.5}"#).unwrap();
+        fs::write(&tmp_file, r#"partial"#).unwrap();
+        fs::write(&unrelated_file, "text").unwrap();
+
+        let list = sync_list(temp_dir.to_string_lossy().to_string()).unwrap();
+
+        // Must include valid book state
+        assert!(list.contains(&format!("{}.json", book_md5)));
+
+        // Must NOT include notes, conflict copies, temp files, or non-json files
+        assert!(!list.iter().any(|f| f.contains(".notes.")));
+        assert!(!list.iter().any(|f| f.contains(".sync-conflict-")));
+        assert!(!list.iter().any(|f| f.contains(".tmp.")));
+        assert!(!list.contains(&"readme.txt".to_string()));
+
+        // Cleanup
         let _ = fs::remove_dir_all(&temp_dir);
     }
 
