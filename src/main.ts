@@ -42,6 +42,8 @@ import { createSyncEngine, type SyncState } from './sync/index';
 import { checkAndroidShareIntent, fetchAndIngestUrl } from './scraper/index';
 import { recordReadingSession } from './storage/analytics';
 import { fetchDashboardData } from './storage/dashboard';
+import { getSqlDriver } from './storage/driver';
+import { migrateLegacyDataToSqlite } from './storage/migrate-idb';
 
 const rawRoot = document.querySelector<HTMLDivElement>('#app');
 if (rawRoot === null) {
@@ -868,9 +870,11 @@ root.append(sidebar.element);
 root.append(hubView.element);
 root.classList.add('view-reader');
 
-// Resume last read book from IndexedDB or handle Android share intent
+// Resume last read book from SQLite or handle Android share intent
 void (async () => {
   try {
+    const driver = getSqlDriver();
+    await migrateLegacyDataToSqlite(driver);
     const books = await listBooks();
     const first = books[0];
     if (first) {
