@@ -236,7 +236,7 @@ Paper, E-Ink High Contrast, Nord, Gruvbox), custom color pickers, Irlen overlays
 | 3 | Anti-jitter viewport, font-weight slider, themes, pause-view switch (PWA RC) | Playwright: **zero** horizontal pixel jitter on the ORP reticle; pause-toggle toggles cleanly |
 | 4 | Tauri v2 wrapper + all 4 scraper routes | 20 displayed web pages incl. dynamic + logged-in → clean chapters, no ad clutter |
 | 5 | AMD/NVIDIA Wayland builds, Android APK w/ file assoc + Share Intent | Native Wayland on both Linux machines; Android Share intent works |
-| 6 | MD5 hashing, `<md5>.json` sync, analytics, backup export | WebDriverIO: sub-second progress sync across both Linux machines, phone, browser |
+| 6 | MD5 hashing, `<md5>.json` sync, analytics, backup export | WebDriverIO: sub-second progress sync across both Linux machines and phone |
 
 Phases 1–3 are pure TS and runnable without Rust. Phases 4–6 need the Tauri CLI.
 
