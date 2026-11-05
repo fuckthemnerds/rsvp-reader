@@ -585,7 +585,7 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
   brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
   headerMain.append(brand);
 
-  // Subpanel Header (Back to Menu + Title)
+  // Subpanel Header (Icon-only Back Arrow + Centered Title)
   const headerSubpanel = doc.createElement('div');
   headerSubpanel.className = 'rsvp-sidebar-header-subpanel';
   headerSubpanel.style.display = 'none';
@@ -596,11 +596,7 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
   backButton.setAttribute('data-action', 'back');
   backButton.setAttribute('aria-label', 'Back to Menu');
   backButton.title = 'Back to Menu';
-
-  const backText = doc.createElement('span');
-  backText.className = 'rsvp-sidebar-back-text';
-  backText.textContent = 'Back to Menu';
-  backButton.append(iconArrowLeft(), backText);
+  backButton.append(iconArrowLeft());
 
   const subpanelTitle = doc.createElement('span');
   subpanelTitle.className = 'rsvp-sidebar-subpanel-title';

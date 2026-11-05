@@ -690,7 +690,7 @@ body.is-reading .controls-wrapper:hover {
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--cds-border-subtle);
-  gap: var(--cds-spacing-02);
+  gap: 0;
 }
 
 .rsvp-sidebar-header-main {
@@ -702,28 +702,28 @@ body.is-reading .controls-wrapper:hover {
 .rsvp-sidebar-header-subpanel {
   display: flex;
   align-items: center;
-  gap: var(--cds-spacing-02);
+  justify-content: space-between;
+  position: relative;
+  width: 100%;
   flex: 1;
   min-width: 0;
 }
 
 .rsvp-sidebar-back {
+  width: 32px;
+  height: 32px;
+  padding: 0;
   display: flex;
   align-items: center;
-  gap: var(--cds-spacing-02);
+  justify-content: center;
+  border-radius: 0;
   background: transparent;
   border: none;
   color: var(--cds-text-secondary);
-  font-family: var(--cds-font-sans);
-  font-size: 13px;
-  font-weight: 500;
   cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 2px;
   transition:
     background-color var(--cds-motion-fast),
     color var(--cds-motion-fast);
-  white-space: nowrap;
 }
 
 .rsvp-sidebar-back:hover {
@@ -737,9 +737,13 @@ body.is-reading .controls-wrapper:hover {
 }
 
 .rsvp-sidebar-subpanel-title {
-  font-size: 13px;
+  flex: 1;
+  text-align: center;
+  font-size: 14px;
   font-weight: 600;
   color: var(--cds-text-primary);
+  margin: 0;
+  padding: 0 8px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -748,11 +752,13 @@ body.is-reading .controls-wrapper:hover {
 .rsvp-sidebar-close {
   width: 32px;
   height: 32px;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   background: transparent;
   border: none;
+  border-radius: 0;
   color: var(--cds-text-secondary);
   cursor: pointer;
   transition:

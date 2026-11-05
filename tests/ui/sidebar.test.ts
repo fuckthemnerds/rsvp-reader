@@ -200,7 +200,10 @@ describe('createSidebar', () => {
 
     const backBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sidebar-back');
     expect(backBtn).not.toBeNull();
-    expect(backBtn?.textContent).toContain('Back');
+    expect(backBtn?.querySelector('svg')).not.toBeNull();
+    expect(backBtn?.querySelector('.rsvp-sidebar-back-text')).toBeNull();
+    expect(backBtn?.textContent?.trim()).toBe('');
+    expect(backBtn?.getAttribute('aria-label')).toBe('Back to Menu');
 
     const titleEl = handle.element.querySelector<HTMLSpanElement>('.rsvp-sidebar-subpanel-title');
     expect(titleEl?.textContent).toBe('Display & Typography');
@@ -213,7 +216,7 @@ describe('createSidebar', () => {
     handle.destroy();
   });
 
-  it('returns to the main menu when clicking "Back to Menu"', () => {
+  it('returns to the main menu when clicking the back arrow button', () => {
     const typoContent = document.createElement('div');
     const { handle } = setup({ typographyContent: typoContent });
 
