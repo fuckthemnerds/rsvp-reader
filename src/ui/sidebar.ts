@@ -388,7 +388,7 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
 
       const textarea = doc.createElement('textarea');
       textarea.className = 'rsvp-notes-composer__textarea';
-      textarea.placeholder = 'Type your note here... (Ctrl+Enter to save)';
+      textarea.placeholder = 'Type your note here... (Enter to save, Shift+Enter for newline)';
       textarea.rows = 3;
       if (draft.note) {
         textarea.value = draft.note;
@@ -435,7 +435,7 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
       });
 
       textarea.addEventListener('keydown', (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
           saveBtn.click();
         } else if (e.key === 'Escape') {

@@ -131,6 +131,77 @@ export function isTauriEnvironment(): boolean {
   );
 }
 
+export function isNodeEnvironment(): boolean {
+  if (typeof process !== 'undefined' && typeof process.versions?.node === 'string') {
+    if (typeof window === 'undefined') {
+      return true;
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string' && navigator.userAgent.includes('jsdom')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Driver implementation using `sql.js` (WebAssembly SQLite) for standard web browsers.
+ * Loads the local `/sql-wasm.wasm` binary and runs 100% offline.
+ */
+export class SqlJsDriver implements SqlDriver {
+  private db: unknown = null;
+  private initPromise: Promise<unknown> | null = null;
+
+  private async getDb(): Promise<any> {
+    if (this.db) return this.db;
+    if (!this.initPromise) {
+      this.initPromise = (async () => {
+        const initSqlJsMod = await import('sql.js');
+        const initSqlJs = initSqlJsMod.default || initSqlJsMod;
+        const SQL = await initSqlJs({
+          locateFile: () => '/sql-wasm.wasm',
+        });
+        const instance = new SQL.Database();
+        instance.run('PRAGMA foreign_keys = ON;');
+        this.db = instance;
+        return instance;
+      })();
+    }
+    return this.initPromise;
+  }
+
+  async execute(
+    query: string,
+    bindValues?: unknown[],
+  ): Promise<{ rowsAffected: number; lastInsertId: number }> {
+    const db = await this.getDb();
+    const args = (bindValues ?? []) as unknown[];
+    db.run(query, args);
+    const rowsAffected = typeof db.getRowsModified === 'function' ? db.getRowsModified() : 0;
+    return { rowsAffected, lastInsertId: 0 };
+  }
+
+  async select<T>(query: string, bindValues?: unknown[]): Promise<T> {
+    const db = await this.getDb();
+    const args = (bindValues ?? []) as unknown[];
+    const stmt = db.prepare(query);
+    stmt.bind(args);
+    const rows: unknown[] = [];
+    while (stmt.step()) {
+      rows.push(stmt.getAsObject());
+    }
+    stmt.free();
+    return rows as T;
+  }
+
+  async close(): Promise<void> {
+    if (this.db) {
+      (this.db as { close: () => void }).close();
+      this.db = null;
+      this.initPromise = null;
+    }
+  }
+}
+
 let activeDriver: SqlDriver | null = null;
 
 export function setSqlDriverForTesting(driver: SqlDriver | null): void {
@@ -139,7 +210,7 @@ export function setSqlDriverForTesting(driver: SqlDriver | null): void {
 
 /**
  * Returns the active SqlDriver singleton.
- * Uses TauriSqlDriver in Tauri environment and NodeSqliteDriver in Vitest/Node.
+ * Uses TauriSqlDriver in Tauri environment, NodeSqliteDriver in Vitest/Node, and SqlJsDriver in browsers.
  */
 export function getSqlDriver(): SqlDriver {
   if (activeDriver) {
@@ -148,8 +219,10 @@ export function getSqlDriver(): SqlDriver {
 
   if (isTauriEnvironment()) {
     activeDriver = new TauriSqlDriver('sqlite:rsvp.db');
-  } else {
+  } else if (isNodeEnvironment()) {
     activeDriver = new NodeSqliteDriver(':memory:');
+  } else {
+    activeDriver = new SqlJsDriver();
   }
   return activeDriver;
 }

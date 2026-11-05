@@ -698,6 +698,42 @@ describe('createNotesPanel', () => {
     expect(panel.element.querySelector('.rsvp-notes-composer')).toBeNull();
   });
 
+  it('saves note on plain Enter key in composer', async () => {
+    const onJump = vi.fn();
+    const onAddAnnotation = vi.fn(async () => {});
+    const panel = createNotesPanel(document, {
+      annotations: [],
+      onJump,
+      onAddAnnotation,
+    });
+
+    panel.openComposer({
+      startToken: 5,
+      endToken: 6,
+      locator: { kind: 'cfi', cfi: '/1/2' },
+      selectedText: 'test phrase',
+      color: 'yellow',
+    });
+
+    const textarea = panel.element.querySelector<HTMLTextAreaElement>('.rsvp-notes-composer__textarea');
+    expect(textarea).not.toBeNull();
+    textarea!.value = 'Note via Enter';
+
+    textarea!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+
+    await Promise.resolve();
+
+    expect(onAddAnnotation).toHaveBeenCalledTimes(1);
+    expect(onAddAnnotation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        note: 'Note via Enter',
+      }),
+    );
+    expect(panel.element.querySelector('.rsvp-notes-composer')).toBeNull();
+  });
+
   it('updates annotations when update() is called', () => {
     const onJump = vi.fn();
     const panel = createNotesPanel(document, {
