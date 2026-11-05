@@ -115,6 +115,14 @@
 - [x] **SYNC-10**: `sync_list` returns only `<md5>.json` book state files
 - [x] **QA-05**: CSS lint error fixed, jitter gate npm script added, requirement traceability reconciled
 
+### UI Polish, Syncthing Folder Picker & Font Rendering Clarity (Phase 17)
+
+- [ ] **UI-05**: Rename "Reading Hub & Dashboard" to "Dashboard", remove themes & presets, fix dropdown colors & sharp corners, and streamline submenu header to icon-only back arrow with centered title
+- [ ] **CTRL-05**: Restore vim navigation keybinds (`h`/`H` moves backward, 'H' badge removed from Dashboard)
+- [ ] **ANNO-07**: Notes and highlights reliably save from both sidebar composer (click / Ctrl+Enter) and pause view, with SAMPLE_BOOK registered in SQLite
+- [ ] **SYNC-11**: Syncthing folder setting features a directory picker dialog and a Lock/Unlock toggle with confirmation dialog
+- [ ] **FONT-01**: Multi-monitor text clarity enhanced through subpixel font rendering, removal of forced grayscale antialiasing, layer compositing optimization, and clarity controls
+
 ### Future
 
 - **SYNC-04**: Configurable sync conflict resolution UI (manual merge)
@@ -201,10 +209,15 @@
 | SYNC-09 | Phase 16 | Complete |
 | SYNC-10 | Phase 16 | Complete |
 | QA-05 | Phase 16 | Complete |
+| UI-05 | Phase 17 | Pending |
+| CTRL-05 | Phase 17 | Pending |
+| ANNO-07 | Phase 17 | Pending |
+| SYNC-11 | Phase 17 | Pending |
+| FONT-01 | Phase 17 | Pending |
 
 **Coverage:**
-- Requirements: 65 total
-- Mapped to phases: 65
+- Requirements: 70 total
+- Mapped to phases: 70
 - Unmapped: 0 ✓
 
 ---

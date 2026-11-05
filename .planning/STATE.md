@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: hardening
-status: complete
-stopped_at: "2026-11-05T18:35:00+01:00"
-last_updated: "2026-11-05T18:35:00+01:00"
-last_activity: "2026-11-05 -- Phase 16 complete and verified (14/14 must-haves). All 16 phases complete."
+status: in_progress
+stopped_at: "2026-11-05T19:15:00+01:00"
+last_updated: "2026-11-05T19:15:00+01:00"
+last_activity: "2026-11-05 -- Phase 17 planned (3 plans, 6 atomic tasks) covering Dashboard fixes, notes persistence, themes/presets removal, dropdown styling, submenu back button, Syncthing folder picker + lock dialog, and multi-monitor text clarity."
 progress:
-  total_phases: 16
+  total_phases: 17
   completed_phases: 16
-  total_plans: 32
+  total_plans: 35
   completed_plans: 32
-  percent: 100
+  percent: 91
 ---
 
 # Project State
@@ -21,15 +21,15 @@ progress:
 See: .planning/PROJECT.md (updated: 2026-11-05)
 
 **Core value:** If everything else fails, the RSVP viewport must keep the pivot glyph pinned to a fixed pixel column with zero horizontal jitter while chunks advance.
-**Current focus:** Phase 16 completed (Tauri-only, SQLite storage, Syncthing-only sync hardening).
+**Current focus:** Phase 17: UI Polish, Syncthing Folder Picker & Font Rendering Clarity.
 
 ## Current Position
 
-Phase: 16 of 16 (Tauri-only, SQLite Storage & Syncthing Sync Hardening)
-Status: Complete (all 5 plans verified)
-Last activity: 2026-11-05 -- Phase 16 Plan 05 complete: documentation aligned, requirements traced, subpixel jitter threshold calibrated, and arrow key mapping restored to spec.
+Phase: 17 of 17 (UI Polish, Syncthing Folder Picker & Font Rendering Clarity)
+Status: Planning complete (ready for execution)
+Last activity: 2026-11-05 -- Phase 17 planned across 2 waves.
 
-Progress: [██████████] 100%
+Progress: [█████████░] 91%
 
 ## Performance Metrics
 
@@ -59,6 +59,7 @@ Progress: [██████████] 100%
 | 14 | 2 | Complete (UI Polish, Controls Streamline & Design Refinements) |
 | 15 | 4 | Complete (Notes & Highlights + Position-Stable Chunk Resizing) |
 | 16 | 5 | Complete (Tauri-only, SQLite & Syncthing sync hardening) |
+| 17 | 3 | Ready for execution (UI Polish, Syncthing Folder Picker & Font Rendering Clarity) |
 
 ## Accumulated Context
 

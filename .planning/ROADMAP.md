@@ -21,6 +21,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 14: UI Polish, Controls Streamline & Design Refinements** — Flush top bar, uniform flat header buttons, chunk size picker (1-4 words), phrase-center ORP highlight modes, 'H' hub shortcut, and sleek toggle switch
 - [x] **Phase 15: Notes & Highlights + Position-Stable Chunk Resizing** — Token-anchored chunk resizing and progress resume, multi-color annotations with note text, pause-view selection toolbar and RSVP display, sidebar notes panel, server-free `<md5>.notes.json` sync, and Markdown export
 - [x] **Phase 16: Tauri-only, SQLite Storage & Syncthing Sync Hardening** — Drop the browser/PWA target, replace IndexedDB + localStorage with SQLite (`tauri-plugin-sql`), make sync Syncthing-only and actually wired end-to-end (folder setting, pull-on-open, notes sync, atomic writes, conflict-file merge), plus housekeeping fixes
+- [ ] **Phase 17: UI Polish, Syncthing Folder Picker & Font Rendering Clarity** — Rename Dashboard, fix switching grey screen, restore vim H keybind, fix notes saving, remove themes/presets, fix dropdown styling and sharp corners, icon-only submenu back button, Syncthing directory picker with lock dialog, and multi-monitor text clarity
 
 ## Phase Details
 
@@ -230,9 +231,26 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
   14. Rust changes (`tauri-plugin-sql` registration, atomic write, list filter, Android permissions) have `cargo test` cases but are marked "pending toolchain" since `cargo`/`tauri` are not installed on this host.
 **Plans**: 5 created (5 complete)
 
+### Phase 17: UI Polish, Syncthing Folder Picker & Font Rendering Clarity
+**Goal**: Streamline Dashboard naming and view transition without empty grey screen, restore vim navigation (`H` for prev, remove 'H' badge from Dashboard), fix notes & highlights saving, remove themes and presets in favor of authentic Carbon dark mode, fix selection box colors and enforce sharp 0px corners, modernize subpanel header with icon-only back arrow and centered title, provide Syncthing directory picker with confirmation dialog locking, and optimize text rendering clarity for low-resolution / multi-monitor setups.
+**Depends on**: Phase 16
+**Requirements**: UI-05, CTRL-05, ANNO-07, SYNC-11, FONT-01
+**Success Criteria** (what must be TRUE):
+  1. "Reading Hub & Dashboard" is renamed to "Dashboard" everywhere (sidebar, header, aria labels).
+  2. Switching to the Dashboard renders immediately without an empty grey screen flash.
+  3. 'H' / 'h' no longer opens the Dashboard; it functions as vim navigation ('h' = prev chunk/word), and the Dashboard sidebar badge 'H' is removed.
+  4. Notes and highlights save reliably from both the sidebar composer (via button click or Ctrl+Enter) and pause view, with SAMPLE_BOOK properly registered in SQLite.
+  5. Themes and color presets are removed; Display & Typography preserves sharp Carbon dark styling.
+  6. Selection dropdowns in Display & Typography have authentic dark theme colors (not light grey native OS dropdowns with white text).
+  7. All boxes and dropdowns in Display & Typography have sharp corners (`border-radius: 0;`), with no unintended rounding.
+  8. Sidebar submenu back navigation uses only a 32x32 arrow button without the "Back to Menu" text, and the submenu title is centered.
+  9. Syncthing folder setting supports opening a directory picker dialog menu, plus a Lock/Unlock button with an interactive confirmation dialog.
+  10. Text clarity on lower-resolution monitors is enhanced by removing forced grayscale antialiasing, enabling subpixel text rendering, optimizing layer compositing, and offering a Text Clarity configuration.
+**Plans**: 3 created (planning loop)
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12 → 13 → 14 → 15 → 16
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12 → 13 → 14 → 15 → 16 → 17
 
-[██████████] 100% (16/16 phases complete)
+[█████████░] 94% (16/17 phases complete)
