@@ -1,7 +1,7 @@
 # AGENTS.md — rsvp-reader
 
-Cross-platform RSVP (Rapid Serial Visual Presentation) speed reader: Linux Wayland (AMD + NVIDIA),
-Android, laptop browser. One codebase.
+Cross-platform RSVP (Rapid Serial Visual Presentation) speed reader: Linux Wayland (AMD + NVIDIA)
+and Android (Tauri v2). One codebase.
 
 **Status: scaffold only. Git repo exists on branch `main` with no commits. Tooling pinned**
 (`typescript@7.0.2`, `vite@8.3.4`, `vitest@5.0.5`), but **no `src/` and no app code yet.**
@@ -62,9 +62,10 @@ One logical change per commit — the spec's whole value is machine-readable his
 
 - Rust backend: filesystem access, native HTTP scraping, GPU driver detection, Android Share Intents.
 - TS layer: `foliate-js` (EPUB), `PDF.js` + `Tesseract.js` (PDF), RSVP viewport.
-- Same TS frontend ships as installable offline PWA for the browser.
+- Target: Linux Wayland (AMD + NVIDIA) and Android via Tauri v2 only (browser/PWA target dropped in Phase 16).
+- Storage & Sync: SQLite (`tauri-plugin-sql`) replaces IndexedDB; Syncthing local folder is the sole sync transport (Phase 16).
 - Flutter/Dart is the *secondary* path only. Do not start Flutter work unless the user reopens it.
-- Why not split-native (GTK4 + Compose): <20% code reuse and no browser target.
+- Why not split-native (GTK4 + Compose): <20% code reuse and shared TS reading engine across Linux & Android.
 
 **Licensing hard rule: MIT/Apache deps only.** Speeedy, foliate-js, fflate, DOMPurify, PDF.js are safe.
 Ember and Foliate are GPL-3.0 — study them for ideas, never copy code into this tree.
@@ -172,8 +173,7 @@ progress % and time-remaining.
 - On import, hash **MD5 of the first 10,000,000 bytes** → `foliate:<md5>`.
 - Per book write `<md5>.json`, **must stay under 15 KB**: token index, CFI *or* PDF page/word offset,
   per-book custom WPM, bookmarks, last-modified timestamp.
-- Transports: local synced folder (Syncthing/Nextcloud/Google Drive dir) **or** built-in WebDAV URL
-  **or** Google Drive app folder. Upload on pause/close; on open compare timestamps and jump.
+- Transport: local synced folder (Syncthing). Upload on pause/close; on open compare timestamps and jump.
 - Any change pushing a state file over 15 KB is a bug, not a config problem.
 
 ---
@@ -200,7 +200,7 @@ progress % and time-remaining.
 
 ## Input map
 
-| Action | Linux Wayland / Browser | Android |
+| Action | Linux Wayland | Android |
 |---|---|---|
 | Play/Pause | `Space`, click viewport, hold-to-read | tap center, optional hold |
 | WPM ±10 | `Up`/`Down`, wheel, click readout to type | swipe up/down, tap badge to type |
