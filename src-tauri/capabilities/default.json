@@ -33,7 +33,9 @@
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-confirm",
-    "dialog:allow-message",
-    "clipboard-manager:default"
+    "clipboard-manager:default",
+    "sql:default",
+    "sql:allow-execute",
+    "sql:allow-select"
   ]
 }
