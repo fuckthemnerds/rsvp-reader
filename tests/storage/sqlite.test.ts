@@ -161,4 +161,27 @@ describe('SQLite Storage with NodeSqliteDriver', () => {
   it('can close the driver cleanly', async () => {
     await expect(driver.close()).resolves.not.toThrow();
   });
+
+  it('stores and retrieves app settings with upsert', async () => {
+    await driver.execute(
+      'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value;',
+      ['sync_folder', '/initial/path'],
+    );
+    let rows = await driver.select<Array<{ value: string }>>(
+      'SELECT value FROM app_settings WHERE key = ?;',
+      ['sync_folder'],
+    );
+    expect(rows[0]?.value).toBe('/initial/path');
+
+    // Update existing key
+    await driver.execute(
+      'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value;',
+      ['sync_folder', '/updated/path'],
+    );
+    rows = await driver.select<Array<{ value: string }>>(
+      'SELECT value FROM app_settings WHERE key = ?;',
+      ['sync_folder'],
+    );
+    expect(rows[0]?.value).toBe('/updated/path');
+  });
 });

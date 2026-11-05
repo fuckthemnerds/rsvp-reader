@@ -28,7 +28,7 @@ export interface BookProgressSummary {
 }
 
 export interface SyncDashboardInfo {
-  readonly status: 'idle' | 'syncing' | 'success' | 'error';
+  readonly status: 'idle' | 'syncing' | 'success' | 'error' | 'disabled';
   readonly transportKind: 'local';
   readonly errorSummary: string | null;
 }

@@ -831,6 +831,9 @@ sidebar = createSidebar(doc, {
   onOpenDashboard: () => {
     setView('hub');
   },
+  onSaveSyncFolder: (path: string) => {
+    syncEngine.setTransport({ kind: 'local', path });
+  },
   getCurrentBookTitle: () => currentBookTitle,
   typographyContent: typography.element,
   notesContent: notesPanel.element,
@@ -853,6 +856,9 @@ hubView = createHubView(doc, {
     } else {
       alert(`Failed to clip URL: ${res.error.reason}`);
     }
+  },
+  onSaveSyncFolder: (path: string) => {
+    syncEngine.setTransport({ kind: 'local', path });
   },
   onSyncNow: async () => {
     await syncEngine.flush();

@@ -17,7 +17,7 @@ import {
   formatSpeed,
   formatPercent,
 } from '../storage/dashboard';
-import { deleteBook } from '../storage/db';
+import { deleteBook, getAppSetting, setAppSetting } from '../storage/db';
 import { iconUpload, iconLink, iconTrash } from './icons';
 
 export interface HubViewOptions {
@@ -26,6 +26,7 @@ export interface HubViewOptions {
   readonly onImportFile: (file: File) => Promise<void>;
   readonly onClipUrl?: (url: string) => Promise<void>;
   readonly onSyncNow?: () => Promise<void>;
+  readonly onSaveSyncFolder?: (path: string) => Promise<void> | void;
   readonly onOpenReader: () => void;
   readonly getActiveBookTitle: () => string;
 }
@@ -452,7 +453,65 @@ export function createHubView(doc: Document, options: HubViewOptions): HubViewHa
         }
       });
 
-      syncCard.append(syncCardTitle, syncMeta, syncBtn);
+      // Sync Folder Configuration
+      const syncFolderSection = doc.createElement('div');
+      syncFolderSection.className = 'rsvp-hub-sync-folder-section';
+      syncFolderSection.style.marginTop = '0.75rem';
+      syncFolderSection.style.marginBottom = '0.75rem';
+
+      const folderLabel = doc.createElement('label');
+      folderLabel.className = 'rsvp-hub-sync-folder-label';
+      folderLabel.textContent = 'Sync Folder';
+      folderLabel.style.display = 'block';
+      folderLabel.style.fontSize = '0.75rem';
+      folderLabel.style.fontWeight = '600';
+      folderLabel.style.color = 'var(--cds-text-secondary, #8d8d8d)';
+      folderLabel.style.marginBottom = '0.25rem';
+
+      const folderRow = doc.createElement('div');
+      folderRow.className = 'rsvp-hub-sync-folder-row';
+      folderRow.style.display = 'flex';
+      folderRow.style.gap = '0.5rem';
+
+      const folderInput = doc.createElement('input');
+      folderInput.type = 'text';
+      folderInput.className = 'rsvp-hub-input rsvp-sync-folder-input';
+      folderInput.placeholder = 'Syncthing directory path...';
+      folderInput.setAttribute('aria-label', 'Sync Folder Path');
+      folderInput.style.flex = '1';
+
+      const folderSaveBtn = doc.createElement('button');
+      folderSaveBtn.type = 'button';
+      folderSaveBtn.className = 'rsvp-hub-btn rsvp-sync-folder-save-btn';
+      folderSaveBtn.textContent = 'Save';
+
+      void getAppSetting('sync_folder').then((stored) => {
+        if (stored) folderInput.value = stored;
+      });
+
+      folderSaveBtn.addEventListener('click', async () => {
+        const val = folderInput.value.trim();
+        folderSaveBtn.disabled = true;
+        folderSaveBtn.textContent = 'Saving…';
+        try {
+          await setAppSetting('sync_folder', val);
+          await options.onSaveSyncFolder?.(val);
+          folderSaveBtn.textContent = 'Saved!';
+          setTimeout(() => {
+            folderSaveBtn.disabled = false;
+            folderSaveBtn.textContent = 'Save';
+            void render();
+          }, 800);
+        } catch {
+          folderSaveBtn.disabled = false;
+          folderSaveBtn.textContent = 'Save';
+        }
+      });
+
+      folderRow.append(folderInput, folderSaveBtn);
+      syncFolderSection.append(folderLabel, folderRow);
+
+      syncCard.append(syncCardTitle, syncMeta, syncFolderSection, syncBtn);
 
       // Storage Card
       const storageCard = doc.createElement('div');

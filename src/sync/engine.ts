@@ -32,6 +32,7 @@ export const DEFAULT_SYNC_CONFIG: SyncConfig = {
 
 /** Sync engine instance. */
 export class SyncEngine {
+  private transportConfig: SyncTransportType;
   private transport: SyncTransportImpl;
   private autoSync: boolean;
   private syncDebounceMs: number;
@@ -47,12 +48,23 @@ export class SyncEngine {
     this.syncDebounceMs = config.syncDebounceMs ?? DEFAULT_SYNC_CONFIG.syncDebounceMs;
 
     // Initialize transport
-    const transportConfig = config.transport ?? DEFAULT_SYNC_CONFIG.transport;
-    this.transport = createLocalTransport(transportConfig.path);
+    this.transportConfig = config.transport ?? DEFAULT_SYNC_CONFIG.transport;
+    this.transport = createLocalTransport(this.transportConfig.path);
+  }
+
+  /** Check if sync folder is configured. */
+  isConfigured(): boolean {
+    return Boolean(this.transportConfig.path && this.transportConfig.path.trim().length > 0);
+  }
+
+  /** Get underlying transport implementation. */
+  getTransport(): SyncTransportImpl {
+    return this.transport;
   }
 
   /** Set a new transport (for runtime config changes). */
   setTransport(config: SyncTransportType): void {
+    this.transportConfig = config;
     if (config.kind === 'local') {
       this.transport = createLocalTransport(config.path);
     }
@@ -70,6 +82,9 @@ export class SyncEngine {
 
   /** Load sync state for a book. */
   async load(bookId: string): Promise<SyncResult> {
+    if (!this.isConfigured()) {
+      return { ok: false, error: { kind: 'not-found', bookId } };
+    }
     const result = await this.transport.read(bookId);
     if (result.ok) {
       this.lastKnownState.set(bookId, result.state);
@@ -80,6 +95,12 @@ export class SyncEngine {
 
   /** Save sync state for a book (with conflict detection). */
   async save(state: SyncState): Promise<SyncResult> {
+    if (!this.isConfigured()) {
+      return {
+        ok: false,
+        error: { kind: 'io-error', reason: 'Sync folder not configured' },
+      };
+    }
     this.syncStatus = 'syncing';
     this.lastError = null;
     // Load remote to check for conflicts
@@ -114,6 +135,7 @@ export class SyncEngine {
 
   /** Queue an auto-save (debounced). */
   queueSave(state: SyncState): void {
+    if (!this.isConfigured()) return;
     this.latestState.set(state.bookId, state);
     if (!this.autoSync) return;
     const existing = this.pendingSync.get(state.bookId);
@@ -127,6 +149,7 @@ export class SyncEngine {
 
   /** Force immediate save (e.g., on close). */
   async flush(bookId?: string): Promise<void> {
+    if (!this.isConfigured()) return;
     const ids = bookId ? [bookId] : Array.from(this.latestState.keys());
     for (const id of ids) {
       const timeout = this.pendingSync.get(id);
@@ -141,7 +164,13 @@ export class SyncEngine {
   }
 
   /** Get current sync status. */
-  getStatus(): { status: 'idle' | 'syncing' | 'success' | 'error'; error: SyncError | null } {
+  getStatus(): {
+    status: 'idle' | 'syncing' | 'success' | 'error' | 'disabled';
+    error: SyncError | null;
+  } {
+    if (!this.isConfigured()) {
+      return { status: 'disabled', error: null };
+    }
     return { status: this.syncStatus, error: this.lastError };
   }
 

@@ -17,7 +17,7 @@ import {
   iconNote,
   iconTypography,
 } from './icons';
-import type { Annotation, HighlightColor } from '../storage/db';
+import { getAppSetting, setAppSetting, type Annotation, type HighlightColor } from '../storage/db';
 import type { SourceLocator } from '../engine/types';
 
 export interface DraftAnnotation {
@@ -59,6 +59,7 @@ export interface SidebarOptions {
   readonly onOpenDisplay?: () => void;
   readonly onOpenDashboard?: () => void;
   readonly onOpenNotes?: () => void;
+  readonly onSaveSyncFolder?: (path: string) => Promise<void> | void;
   readonly getCurrentBookTitle?: () => string;
   readonly typographyContent?: HTMLElement;
   readonly notesContent?: HTMLElement;
@@ -707,6 +708,71 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
   subpanelContainer.className = 'rsvp-sidebar-subpanel';
   subpanelContainer.style.display = 'none';
 
+  // Sync Folder Configuration Section
+  const syncSection = doc.createElement('div');
+  syncSection.className = 'rsvp-sidebar-sync-section';
+  syncSection.style.padding = '0.75rem 1rem';
+  syncSection.style.borderTop = '1px solid var(--cds-border-subtle, #393939)';
+
+  const syncLabel = doc.createElement('label');
+  syncLabel.className = 'rsvp-sidebar-sync-label';
+  syncLabel.textContent = 'Sync Folder';
+  syncLabel.style.display = 'block';
+  syncLabel.style.fontSize = '0.75rem';
+  syncLabel.style.fontWeight = '600';
+  syncLabel.style.color = 'var(--cds-text-secondary, #8d8d8d)';
+  syncLabel.style.marginBottom = '0.35rem';
+
+  const syncRow = doc.createElement('div');
+  syncRow.className = 'rsvp-sidebar-sync-row';
+  syncRow.style.display = 'flex';
+  syncRow.style.gap = '0.5rem';
+
+  const syncInput = doc.createElement('input');
+  syncInput.type = 'text';
+  syncInput.className = 'rsvp-sidebar-sync-input';
+  syncInput.placeholder = 'Syncthing directory...';
+  syncInput.setAttribute('aria-label', 'Sync Folder Path');
+  syncInput.style.flex = '1';
+  syncInput.style.padding = '0.25rem 0.5rem';
+  syncInput.style.fontSize = '0.85rem';
+  syncInput.style.background = 'var(--cds-field, #262626)';
+  syncInput.style.color = 'var(--cds-text-primary, #f4f4f4)';
+  syncInput.style.border = '1px solid var(--cds-border-subtle, #393939)';
+
+  const syncSaveBtn = doc.createElement('button');
+  syncSaveBtn.type = 'button';
+  syncSaveBtn.className = 'rsvp-sidebar-sync-save';
+  syncSaveBtn.textContent = 'Save';
+  syncSaveBtn.style.padding = '0.25rem 0.75rem';
+  syncSaveBtn.style.fontSize = '0.85rem';
+  syncSaveBtn.style.cursor = 'pointer';
+
+  void getAppSetting('sync_folder').then((stored) => {
+    if (stored) syncInput.value = stored;
+  });
+
+  syncSaveBtn.addEventListener('click', async () => {
+    const val = syncInput.value.trim();
+    syncSaveBtn.disabled = true;
+    syncSaveBtn.textContent = 'Saving…';
+    try {
+      await setAppSetting('sync_folder', val);
+      await options.onSaveSyncFolder?.(val);
+      syncSaveBtn.textContent = 'Saved!';
+      setTimeout(() => {
+        syncSaveBtn.disabled = false;
+        syncSaveBtn.textContent = 'Save';
+      }, 800);
+    } catch {
+      syncSaveBtn.disabled = false;
+      syncSaveBtn.textContent = 'Save';
+    }
+  });
+
+  syncRow.append(syncInput, syncSaveBtn);
+  syncSection.append(syncLabel, syncRow);
+
   // Footer (Active book info)
   const footer = doc.createElement('div');
   footer.className = 'rsvp-sidebar-footer';
@@ -721,7 +787,7 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
 
   footer.append(footerLabel, footerTitle);
 
-  panel.append(header, navList, subpanelContainer, footer);
+  panel.append(header, navList, subpanelContainer, syncSection, footer);
   container.append(backdrop, panel);
 
   function showMain(): void {
@@ -729,6 +795,7 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
     headerMain.style.display = 'flex';
     headerSubpanel.style.display = 'none';
     navList.style.display = '';
+    syncSection.style.display = '';
     footer.style.display = '';
     subpanelContainer.style.display = 'none';
   }
@@ -743,6 +810,7 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
     subpanelTitle.textContent = name;
 
     navList.style.display = 'none';
+    syncSection.style.display = 'none';
     footer.style.display = 'none';
     subpanelContainer.style.display = 'block';
 

@@ -544,3 +544,30 @@ export async function importBackup(
     importedAnnotations: annoCount,
   };
 }
+
+/** Retrieve an application setting by key from app_settings table. */
+export async function getAppSetting(key: string): Promise<string | null> {
+  try {
+    const driver = await getDbDriver();
+    const rows = await driver.select<Array<{ value: string }>>(
+      'SELECT value FROM app_settings WHERE key = ?;',
+      [key],
+    );
+    return rows[0]?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Store or update an application setting in app_settings table. */
+export async function setAppSetting(key: string, value: string): Promise<void> {
+  try {
+    const driver = await getDbDriver();
+    await driver.execute(
+      'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value;',
+      [key, value],
+    );
+  } catch {
+    // ignore
+  }
+}

@@ -231,12 +231,45 @@ describe('SyncEngine', () => {
   });
 
   it('flush persists latest state even without pending timer', async () => {
-    const engine = createSyncEngine({ autoSync: false });
+    const engine = createSyncEngine({
+      autoSync: false,
+      transport: { kind: 'local', path: '/mock/sync' },
+    });
     const state = engine.createInitialState('foliate:flushbook', { kind: 'cfi', cfi: '/6/2' }, 300);
     engine.queueSave(state);
     await engine.flush('foliate:flushbook');
-    const transport = createLocalTransport('');
+    const transport = createLocalTransport('/mock/sync');
     const read = await transport.read('foliate:flushbook');
     expect(read.ok).toBe(true);
+  });
+
+  it('treats empty transport path as disabled without writing to root', async () => {
+    const engine = createSyncEngine({ transport: { kind: 'local', path: '' } });
+    expect(engine.isConfigured()).toBe(false);
+
+    const status = engine.getStatus();
+    expect(status.status).toBe('disabled');
+    expect(status.error).toBeNull();
+
+    const loadRes = await engine.load('foliate:testbook');
+    expect(loadRes.ok).toBe(false);
+    if (!loadRes.ok) {
+      expect(loadRes.error.kind).toBe('not-found');
+    }
+
+    const state = engine.createInitialState('foliate:testbook', { kind: 'cfi', cfi: '/6/2' }, 300);
+    const saveRes = await engine.save(state);
+    expect(saveRes.ok).toBe(false);
+    if (!saveRes.ok) {
+      expect(saveRes.error.kind).toBe('io-error');
+      if (saveRes.error.kind === 'io-error') {
+        expect(saveRes.error.reason).toContain('Sync folder not configured');
+      }
+    }
+
+    // queueSave and flush should be no-ops without error
+    engine.queueSave(state);
+    await engine.flush('foliate:testbook');
+    expect(memFiles.size).toBe(0);
   });
 });
