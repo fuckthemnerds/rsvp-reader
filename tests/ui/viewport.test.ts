@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Chunk, Token } from '../../src/engine/types';
 import { createViewport, viewportStylesheet } from '../../src/ui/viewport';
+import { createTypographyStudio } from '../../src/ui/typography';
 
 function makeToken(text: string, index: number): Token {
   return {
@@ -126,6 +127,49 @@ describe('viewport bionic bold rendering', () => {
     handle.render(chunk, 'orp');
     expect(grid.dataset.highlightColor).toBeUndefined();
 
+    handle.destroy();
+  });
+});
+
+describe('typography text clarity & font smoothing', () => {
+  it('exposes text clarity dropdown with subpixel default', () => {
+    const handle = createViewport(document);
+    const studio = createTypographyStudio(handle);
+
+    const claritySelect = studio.element.querySelector<HTMLSelectElement>('#rsvp-typo-clarity-select');
+    expect(claritySelect).not.toBeNull();
+    expect(claritySelect?.value).toBe('subpixel');
+    expect(studio.getTextClarity()).toBe('subpixel');
+
+    // Root element has subpixel font smoothing class
+    expect(handle.element.classList.contains('font-smoothing-subpixel')).toBe(true);
+
+    studio.destroy();
+    handle.destroy();
+  });
+
+  it('switches font smoothing modes and applies root classes and CSS variables', () => {
+    const handle = createViewport(document);
+    const studio = createTypographyStudio(handle);
+
+    studio.setTextClarity('antialiased');
+    expect(studio.getTextClarity()).toBe('antialiased');
+    expect(handle.element.classList.contains('font-smoothing-antialiased')).toBe(true);
+    expect(handle.element.classList.contains('font-smoothing-subpixel')).toBe(false);
+    expect(handle.element.style.getPropertyValue('--rsvp-font-smoothing')).toBe('antialiased');
+
+    studio.setTextClarity('auto');
+    expect(studio.getTextClarity()).toBe('auto');
+    expect(handle.element.classList.contains('font-smoothing-auto')).toBe(true);
+    expect(handle.element.classList.contains('font-smoothing-antialiased')).toBe(false);
+    expect(handle.element.style.getPropertyValue('--rsvp-font-smoothing')).toBe('auto');
+
+    studio.setTextClarity('subpixel');
+    expect(studio.getTextClarity()).toBe('subpixel');
+    expect(handle.element.classList.contains('font-smoothing-subpixel')).toBe(true);
+    expect(handle.element.style.getPropertyValue('--rsvp-font-smoothing')).toBe('subpixel-antialiased');
+
+    studio.destroy();
     handle.destroy();
   });
 });

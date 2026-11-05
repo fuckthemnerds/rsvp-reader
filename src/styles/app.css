@@ -103,10 +103,38 @@ body {
   font-family: var(--cds-font-sans);
   font-size: 14px;
   line-height: 1.42857;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'kern' 1;
+  font-synthesis: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Text Clarity & Font Smoothing Modes for Multi-Monitor Crispness */
+html.font-smoothing-subpixel,
+body.font-smoothing-subpixel,
+.font-smoothing-subpixel {
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
+  text-rendering: optimizeLegibility;
+}
+
+html.font-smoothing-antialiased,
+body.font-smoothing-antialiased,
+.font-smoothing-antialiased {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+html.font-smoothing-auto,
+body.font-smoothing-auto,
+.font-smoothing-auto {
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+  text-rendering: optimizeLegibility;
 }
 
 /* Auto-hide cursor and dim UI Shell during active playback */

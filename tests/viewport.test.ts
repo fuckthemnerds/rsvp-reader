@@ -305,4 +305,12 @@ describe('viewportStylesheet', () => {
     expect(css).not.toContain('font-family:');
     expect(css).not.toContain('font-size:');
   });
+
+  it('eliminates will-change and enables subpixel and contrast optimizations for multi-monitor crispness', () => {
+    // will-change: transform creates permanent GPU compositing layer that disables subpixel antialiasing
+    expect(css).not.toContain('will-change: transform');
+    expect(css).toContain('backface-visibility: hidden;');
+    expect(css).toContain('image-rendering: -webkit-optimize-contrast;');
+    expect(css).toContain('text-rendering: optimizeLegibility;');
+  });
 });

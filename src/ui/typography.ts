@@ -1,6 +1,9 @@
 import type { Chunk } from '../engine/types';
 import type { ViewportHandle } from './viewport';
 import { iconClose, iconUpload } from './icons';
+import { getAppSetting, setAppSetting } from '../storage/db';
+
+export type TextClarityMode = 'subpixel' | 'antialiased' | 'auto';
 
 export interface TypographyStudio {
   readonly element: HTMLElement;
@@ -29,6 +32,8 @@ export interface TypographyStudio {
   setOverlay(name: string): void;
   setIrlen(name: string): void;
   toggleIrlen(name: string): void;
+  setTextClarity(mode: TextClarityMode): void;
+  getTextClarity(): TextClarityMode;
   toggle(): boolean;
   open(): void;
   close(): void;
@@ -306,6 +311,45 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   themeGroup.append(irlenLabel, irlenSelect);
   element.append(themeGroup);
 
+  // Group 4: Text Clarity & Rendering (Multi-Monitor Sharpness)
+  const clarityGroup = doc.createElement('div');
+  clarityGroup.className = 'rsvp-typo-group';
+
+  const clarityGroupTitle = doc.createElement('div');
+  clarityGroupTitle.className = 'rsvp-typo-group-title';
+  clarityGroupTitle.textContent = 'TEXT CLARITY & RENDERING';
+  clarityGroup.append(clarityGroupTitle);
+
+  const clarityLabel = doc.createElement('label');
+  clarityLabel.textContent = 'Text Clarity';
+  clarityLabel.setAttribute('for', 'rsvp-typo-clarity-select');
+
+  const claritySelect = doc.createElement('select');
+  claritySelect.id = 'rsvp-typo-clarity-select';
+  claritySelect.className = 'rsvp-typo-select rsvp-typo-clarity-select';
+  claritySelect.setAttribute('aria-label', 'Text Clarity');
+
+  const clarityOptions: Array<{ value: TextClarityMode; label: string }> = [
+    { value: 'subpixel', label: 'Subpixel (Crisp for 1080p / Standard DPI)' },
+    { value: 'antialiased', label: 'Grayscale (HiDPI / Retina)' },
+    { value: 'auto', label: 'System Auto' },
+  ];
+
+  for (const opt of clarityOptions) {
+    const option = doc.createElement('option');
+    option.value = opt.value;
+    option.textContent = opt.label;
+    claritySelect.append(option);
+  }
+
+  claritySelect.value = 'subpixel';
+  claritySelect.addEventListener('change', () => {
+    setTextClarity(claritySelect.value as TextClarityMode);
+  });
+
+  clarityGroup.append(clarityLabel, claritySelect);
+  element.append(clarityGroup);
+
   function setRootVar(name: string, value: string): void {
     root.style.setProperty(name, value);
   }
@@ -420,6 +464,38 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
     return open;
   }
 
+  let clarityMode: TextClarityMode = 'subpixel';
+
+  function setTextClarity(mode: TextClarityMode): void {
+    const validMode: TextClarityMode =
+      mode === 'antialiased' || mode === 'auto' ? mode : 'subpixel';
+    clarityMode = validMode;
+    claritySelect.value = validMode;
+
+    const classes = ['font-smoothing-subpixel', 'font-smoothing-antialiased', 'font-smoothing-auto'];
+    root.classList.remove(...classes);
+    doc.documentElement?.classList.remove(...classes);
+    if (doc.body) doc.body.classList.remove(...classes);
+
+    const activeClass = `font-smoothing-${validMode}`;
+    root.classList.add(activeClass);
+    doc.documentElement?.classList.add(activeClass);
+    if (doc.body) doc.body.classList.add(activeClass);
+
+    if (validMode === 'subpixel') {
+      root.style.setProperty('--rsvp-font-smoothing', 'subpixel-antialiased');
+      root.style.setProperty('--rsvp-moz-font-smoothing', 'auto');
+    } else if (validMode === 'antialiased') {
+      root.style.setProperty('--rsvp-font-smoothing', 'antialiased');
+      root.style.setProperty('--rsvp-moz-font-smoothing', 'grayscale');
+    } else {
+      root.style.setProperty('--rsvp-font-smoothing', 'auto');
+      root.style.setProperty('--rsvp-moz-font-smoothing', 'auto');
+    }
+
+    void setAppSetting('text_clarity', validMode);
+  }
+
   // Initial defaults
   setFontFamily('iA Writer Quattro');
   setWeight(400);
@@ -429,6 +505,13 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   setContextLines(1);
   setIrlenOverlay('none');
   applyPreset('Carbon (g100)');
+  setTextClarity('subpixel');
+
+  void getAppSetting('text_clarity').then((stored) => {
+    if (stored === 'subpixel' || stored === 'antialiased' || stored === 'auto') {
+      setTextClarity(stored);
+    }
+  });
 
   return {
     element,
@@ -454,6 +537,8 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
     setOverlay: setIrlenOverlay,
     setIrlen: setIrlenOverlay,
     toggleIrlen: setIrlenOverlay,
+    setTextClarity,
+    getTextClarity: () => clarityMode,
     toggle: toggleStudio,
     open: openStudio,
     close: closeStudio,
