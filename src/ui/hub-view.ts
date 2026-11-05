@@ -544,6 +544,8 @@ export function createHubView(doc: Document, options: HubViewOptions): HubViewHa
       folderInput.placeholder = 'Syncthing directory path...';
       folderInput.setAttribute('aria-label', 'Sync Folder Path');
       folderInput.style.flex = '1';
+      folderInput.style.background = 'var(--cds-field, #262626)';
+      folderInput.style.color = 'var(--cds-text-primary, #f4f4f4)';
 
       const folderBrowseBtn = doc.createElement('button');
       folderBrowseBtn.type = 'button';
