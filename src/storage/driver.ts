@@ -85,9 +85,7 @@ export class TauriSqlDriver implements SqlDriver {
 
   private async getDb(): Promise<TauriDatabase> {
     if (!this.db) {
-      // Dynamic import to prevent bundler errors when @tauri-apps/plugin-sql is optional in tests
-      const dynamicImport = new Function('specifier', 'return import(specifier)');
-      const mod = (await dynamicImport('@tauri-apps/plugin-sql')) as {
+      const mod = (await import('@tauri-apps/plugin-sql')) as unknown as {
         default?: { load(path: string): Promise<TauriDatabase> };
         load?(path: string): Promise<TauriDatabase>;
       };

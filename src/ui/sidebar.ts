@@ -193,9 +193,9 @@ export async function pickSyncDirectory(doc?: Document): Promise<string | null> 
   }
 
   try {
-    const dialogMod = await (Function('return import("@tauri-apps/plugin-dialog")')() as Promise<{
+    const dialogMod = (await import('@tauri-apps/plugin-dialog')) as {
       open?: (options: { directory?: boolean; multiple?: boolean }) => Promise<string | string[] | null>;
-    }>);
+    };
     if (typeof dialogMod?.open === 'function') {
       const res = await dialogMod.open({ directory: true, multiple: false });
       if (typeof res === 'string') return res;
