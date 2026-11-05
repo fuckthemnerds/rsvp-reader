@@ -16,13 +16,16 @@
     "format": "prettier --write \"src/**/*.{ts,css}\" \"tests/**/*.ts\"",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:rust": "nix-shell shell.nix --run 'cd src-tauri && cargo test'",
     "test:jitter": "node scripts/run-jitter-test.mjs",
+    "tauri": "tauri",
     "prepare": "node scripts/install-git-hooks.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.3",
     "@commitlint/cli": "^21.2.3",
     "@commitlint/config-conventional": "^21.2.3",
+    "@tauri-apps/cli": "^2.12.4",
     "@types/jsdom": "^30.0.0",
     "eslint": "^10.13.0",
     "jsdom": "^30.1.3",

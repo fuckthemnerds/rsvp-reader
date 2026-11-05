@@ -7,16 +7,20 @@ pkgs.mkShell {
     pkg-config
     openssl
     webkitgtk_4_1
-    gtk4
+    gtk3
+    dbus
+    glib
+    cairo
+    pango
+    atk
     libappindicator
     librsvg
-    make
+    gnumake
     gcc
     clang
   ];
   shellHook = ''
-    export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+    export CARGO_HOME="''${CARGO_HOME:-$HOME/.cargo}"
     export PATH="$CARGO_HOME/bin:$PATH"
-    echo "hello from shellHook"
   '';
 }
