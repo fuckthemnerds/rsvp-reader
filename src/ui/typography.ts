@@ -284,13 +284,13 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   rsvpGroup.append(reticleRow);
   element.append(rsvpGroup);
 
-  // Group 3: Themes & Irlen Overlays
+  // Group 3: Irlen Overlays
   const themeGroup = doc.createElement('div');
   themeGroup.className = 'rsvp-typo-group';
 
   const themeGroupTitle = doc.createElement('div');
   themeGroupTitle.className = 'rsvp-typo-group-title';
-  themeGroupTitle.textContent = 'THEMES & TINTS';
+  themeGroupTitle.textContent = 'READING TINT OVERLAY';
   themeGroup.append(themeGroupTitle);
 
   const irlenLabel = doc.createElement('label');
@@ -304,20 +304,6 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   }
   irlenSelect.addEventListener('change', () => setIrlenOverlay(irlenSelect.value));
   themeGroup.append(irlenLabel, irlenSelect);
-
-  const presetLabel = doc.createElement('label');
-  presetLabel.textContent = 'Color presets';
-  const presetRow = doc.createElement('div');
-  presetRow.className = 'rsvp-typo-preset-grid';
-  for (const name of Object.keys(PRESETS)) {
-    const button = doc.createElement('button');
-    button.className = 'rsvp-preset';
-    button.type = 'button';
-    button.textContent = name;
-    button.addEventListener('click', () => applyPreset(name));
-    presetRow.append(button);
-  }
-  themeGroup.append(presetLabel, presetRow);
   element.append(themeGroup);
 
   function setRootVar(name: string, value: string): void {

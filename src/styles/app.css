@@ -813,7 +813,7 @@ body.is-reading .controls-wrapper:hover {
   padding: 2px 6px;
   background-color: var(--cds-layer-02);
   color: var(--cds-text-secondary);
-  border-radius: 2px;
+  border-radius: 0;
 }
 
 .rsvp-sidebar-footer {
@@ -971,6 +971,7 @@ body.is-reading .controls-wrapper:hover {
   margin-bottom: var(--cds-spacing-06);
   padding-bottom: var(--cds-spacing-04);
   border-bottom: 1px solid var(--cds-border-subtle);
+  border-radius: 0 !important;
 }
 
 .rsvp-typo-group:last-child {
@@ -995,21 +996,45 @@ body.is-reading .controls-wrapper:hover {
   display: block;
 }
 
-.rsvp-typography-studio select,
+.rsvp-typography-studio select {
+  width: 100%;
+  height: 36px;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-color: var(--cds-field, #262626);
+  color: var(--cds-text-primary, #f4f4f4);
+  border: 1px solid var(--cds-border-strong, #525252);
+  border-radius: 0 !important;
+  padding: 0 var(--cds-spacing-05) 0 var(--cds-spacing-03);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23c6c6c6' d='M8 11L3 6h10z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px 14px;
+  cursor: pointer;
+  transition:
+    background-color var(--cds-motion-fast),
+    border-color var(--cds-motion-fast);
+}
+
 .rsvp-typography-studio input[type='text'],
 .rsvp-typography-studio input[type='number'] {
   width: 100%;
   height: 36px;
-  background-color: var(--cds-field);
-  border: none;
-  border-bottom: 1px solid var(--cds-border-strong);
-  color: var(--cds-text-primary);
+  background-color: var(--cds-field, #262626);
+  border: 1px solid var(--cds-border-strong, #525252);
+  border-radius: 0 !important;
+  color: var(--cds-text-primary, #f4f4f4);
   padding: 0 var(--cds-spacing-03);
   font-family: inherit;
   font-size: 13px;
   outline: none;
-  border-radius: 0;
-  transition: background-color var(--cds-motion-fast);
+  transition:
+    background-color var(--cds-motion-fast),
+    border-color var(--cds-motion-fast);
 }
 
 .rsvp-typography-studio select:focus,
@@ -1019,8 +1044,8 @@ body.is-reading .controls-wrapper:hover {
 }
 
 .rsvp-typography-studio select option {
-  background-color: var(--cds-layer-01);
-  color: var(--cds-text-primary);
+  background-color: #262626;
+  color: #f4f4f4;
 }
 
 .rsvp-slider-header {
@@ -1042,12 +1067,14 @@ body.is-reading .controls-wrapper:hover {
   background: var(--cds-layer-02);
   cursor: pointer;
   margin: var(--cds-spacing-02) 0;
+  border-radius: 0 !important;
 }
 
 .rsvp-typo-row-2col {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--cds-spacing-03);
+  border-radius: 0 !important;
 }
 
 .rsvp-typo-secondary-btn {
@@ -1059,7 +1086,7 @@ body.is-reading .controls-wrapper:hover {
   gap: var(--cds-spacing-02);
   background-color: var(--cds-layer-02);
   border: 1px solid var(--cds-border-subtle);
-  border-radius: 0;
+  border-radius: 0 !important;
   color: var(--cds-text-primary);
   font-family: inherit;
   font-size: 12px;
@@ -1073,37 +1100,10 @@ body.is-reading .controls-wrapper:hover {
   border-color: var(--cds-border-strong);
 }
 
-/* Preset Grid in Typography Studio */
-.rsvp-typo-preset-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--cds-spacing-02);
-  margin-top: var(--cds-spacing-02);
-}
-
-.rsvp-preset {
-  height: 32px;
-  padding: 0 var(--cds-spacing-03);
-  background-color: var(--cds-layer-02);
-  border: 1px solid var(--cds-border-subtle);
-  border-radius: 0;
-  color: var(--cds-text-primary);
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 400;
-  cursor: pointer;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition:
-    background-color var(--cds-motion-fast),
-    border-color var(--cds-motion-fast);
-}
-
-.rsvp-preset:hover {
-  background-color: var(--cds-layer-hover);
-  border-color: var(--cds-border-strong);
+.rsvp-sidebar-subpanel select,
+.rsvp-sidebar-subpanel input,
+.rsvp-sidebar-subpanel button {
+  border-radius: 0 !important;
 }
 
 /* ==========================================================================
