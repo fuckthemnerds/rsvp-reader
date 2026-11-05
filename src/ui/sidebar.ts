@@ -2,7 +2,7 @@
  * Carbon v11 Left Sliding Navigation Sidebar.
  *
  * Consolidates Library, Chapter Context, Display & Typography,
- * and Reading Hub & Dashboard into a unified left drawer with
+ * and Dashboard into a unified left drawer with
  * hierarchical drill-down subpanel support.
  */
 
@@ -627,9 +627,8 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
   const navItems: readonly NavItemDef[] = [
     {
       id: 'dashboard',
-      label: 'Reading Hub & Dashboard',
+      label: 'Dashboard',
       icon: iconDashboard,
-      badge: 'H',
       onClick: () => options.onOpenDashboard?.(),
     },
     {

@@ -1,5 +1,5 @@
 /**
- * Reading Hub & Dashboard View component according to IBM Carbon v11.
+ * Dashboard View component according to IBM Carbon v11.
  *
  * Provides a dedicated, full-screen home view separating reading management
  * from the active RSVP speed reader canvas:
@@ -58,18 +58,80 @@ function formatDate(timestamp: number): string {
   });
 }
 
+function renderSkeleton(container: HTMLElement, doc: Document, activeTitle?: string): void {
+  const header = doc.createElement('header');
+  header.className = 'rsvp-hub-header';
+
+  const headerBrandCol = doc.createElement('div');
+  headerBrandCol.className = 'rsvp-hub-header-brand';
+
+  const brand = doc.createElement('div');
+  brand.className = 'app-brand';
+  brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
+
+  const title = doc.createElement('h1');
+  title.className = 'rsvp-hub-title';
+  title.textContent = 'Dashboard';
+
+  const syncStatusPill = doc.createElement('span');
+  syncStatusPill.className = 'rsvp-hub-sync-pill status-idle';
+  syncStatusPill.textContent = 'LOCAL • IDLE';
+
+  headerBrandCol.append(brand, title, syncStatusPill);
+
+  const headerActions = doc.createElement('div');
+  headerActions.className = 'rsvp-hub-header-actions';
+
+  const continueBtn = doc.createElement('button');
+  continueBtn.type = 'button';
+  continueBtn.className = 'rsvp-hub-btn rsvp-hub-btn-primary rsvp-hub-continue-btn';
+  continueBtn.textContent = activeTitle ? `Continue Reading: ${activeTitle}` : 'Continue Reading';
+
+  headerActions.append(continueBtn);
+  header.append(headerBrandCol, headerActions);
+
+  const kpiGrid = doc.createElement('section');
+  kpiGrid.className = 'rsvp-hub-kpis';
+  kpiGrid.setAttribute('aria-label', 'Reading Key Performance Indicators');
+
+  const defaultKpis = [
+    { label: 'Total Reading Time', value: '—' },
+    { label: 'Total Words Read', value: '—' },
+    { label: 'Average Speed', value: '—' },
+    { label: 'Peak Speed', value: '—' },
+  ];
+
+  for (const k of defaultKpis) {
+    const card = doc.createElement('div');
+    card.className = 'rsvp-hub-card rsvp-hub-kpi-card';
+    const label = doc.createElement('div');
+    label.className = 'rsvp-hub-kpi-label';
+    label.textContent = k.label;
+    const val = doc.createElement('div');
+    val.className = 'rsvp-hub-kpi-value';
+    val.textContent = k.value;
+    card.append(label, val);
+    kpiGrid.append(card);
+  }
+
+  container.append(header, kpiGrid);
+}
+
 export function createHubView(doc: Document, options: HubViewOptions): HubViewHandle {
   let visible = false;
   let isRendering = false;
 
   const element = doc.createElement('div');
   element.className = 'rsvp-hub-view';
-  element.setAttribute('aria-label', 'Reading Hub & Dashboard');
+  element.setAttribute('aria-label', 'Dashboard');
 
   // Internal scrollable container
   const container = doc.createElement('div');
   container.className = 'rsvp-hub-container';
   element.append(container);
+
+  // Initialize initial rendered skeleton so container is never blank
+  renderSkeleton(container, doc, options.getActiveBookTitle?.());
 
   async function render(): Promise<void> {
     if (isRendering) return;
@@ -94,7 +156,7 @@ export function createHubView(doc: Document, options: HubViewOptions): HubViewHa
 
       const title = doc.createElement('h1');
       title.className = 'rsvp-hub-title';
-      title.textContent = 'Reading Hub & Dashboard';
+      title.textContent = 'Dashboard';
 
       const syncStatusPill = doc.createElement('span');
       syncStatusPill.className = `rsvp-hub-sync-pill status-${data.sync.status}`;

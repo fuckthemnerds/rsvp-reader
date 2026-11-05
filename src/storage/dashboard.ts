@@ -172,22 +172,32 @@ export async function fetchDashboardData(syncEngine?: SyncEngine): Promise<Dashb
 
   const books: BookProgressSummary[] = await Promise.all(
     bookSummaries.map(async (book) => {
-      let fullBook: StoredBookRecord | null = null;
       let progress: ReadingProgressRecord | null = null;
       try {
-        [fullBook, progress] = await Promise.all([
-          getBook(book.id).catch(() => null),
-          getProgress(book.id).catch(() => null),
-        ]);
+        progress = await getProgress(book.id).catch(() => null);
       } catch {
         // ignore
       }
 
-      const totalParagraphs = fullBook?.paragraphs?.length ?? 0;
+      const summaryWithParagraphs = book as BookSummary & { totalParagraphs?: number };
+      let totalParagraphs = summaryWithParagraphs.totalParagraphs ?? 0;
+      let fullBook: StoredBookRecord | null = null;
+
+      // Only fetch full book if paragraph count is missing
+      if (totalParagraphs <= 0) {
+        try {
+          fullBook = await getBook(book.id).catch(() => null);
+          totalParagraphs = fullBook?.paragraphs?.length ?? 0;
+        } catch {
+          // ignore
+        }
+      }
+
       let currentParagraph = 0;
       let percentComplete = 0;
 
-      if (progress && fullBook && totalParagraphs > 0) {
+      if (progress && totalParagraphs > 0) {
+        if (fullBook && fullBook.paragraphs) {
         const matchIndex = fullBook.paragraphs.findIndex((p) => {
           if (p.locator.kind === 'cfi' && progress.locator.kind === 'cfi') {
             return p.locator.cfi === progress.locator.cfi;
@@ -221,11 +231,23 @@ export async function fetchDashboardData(syncEngine?: SyncEngine): Promise<Dashb
             ),
           );
         }
-        percentComplete = Math.min(
-          100,
-          Math.max(0, Math.round((currentParagraph / totalParagraphs) * 100)),
+      } else if (progress.chunkIndex > 0) {
+        currentParagraph = Math.min(
+          totalParagraphs,
+          Math.max(
+            1,
+            Math.round(
+              (progress.chunkIndex / Math.max(1, totalParagraphs * 3)) * totalParagraphs,
+            ),
+          ),
         );
       }
+
+      percentComplete = Math.min(
+        100,
+        Math.max(0, Math.round((currentParagraph / totalParagraphs) * 100)),
+      );
+    }
 
       const lastReadAt = progress?.lastReadAt ?? book.lastReadAt;
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Tests for the Reading Hub & Dashboard View component (Carbon v11).
+ * Tests for the Dashboard View component (Carbon v11).
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -104,7 +104,7 @@ describe('createHubView', () => {
     expect(el.className).toBe('rsvp-hub-view');
 
     const title = el.querySelector('.rsvp-hub-title');
-    expect(title?.textContent).toBe('Reading Hub & Dashboard');
+    expect(title?.textContent).toBe('Dashboard');
 
     const syncPill = el.querySelector('.rsvp-hub-sync-pill');
     expect(syncPill?.textContent).toBe('LOCAL • SUCCESS');

@@ -138,8 +138,10 @@ describe('createSidebar', () => {
       '[data-action="dashboard"]',
     );
     expect(dashboardBtn).not.toBeNull();
+    expect(dashboardBtn?.textContent).toContain('Dashboard');
+    expect(dashboardBtn?.textContent).not.toContain('Reading Hub');
     const badge = dashboardBtn?.querySelector('.rsvp-sidebar-badge');
-    expect(badge?.textContent).toBe('H');
+    expect(badge).toBeNull();
     dashboardBtn?.click();
     expect(options.onOpenDashboard).toHaveBeenCalledTimes(1);
     expect(handle.isOpen()).toBe(false);

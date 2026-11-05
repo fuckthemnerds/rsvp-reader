@@ -687,14 +687,11 @@ window.addEventListener('keydown', (event) => {
       break;
     case 'a':
     case 'A':
+    case 'h':
+    case 'H':
     case 'ArrowLeft':
       event.preventDefault();
       player?.prev();
-      break;
-    case 'h':
-    case 'H':
-      event.preventDefault();
-      setView(activeView === 'hub' ? 'reader' : 'hub');
       break;
     case 'd':
     case 'D':
@@ -980,6 +977,7 @@ root.append(libraryDrawer.element);
 root.append(sidebar.element);
 root.append(hubView.element);
 root.classList.add('view-reader');
+void hubView.render().catch(console.error);
 
 export async function initializeSyncFromStorage(): Promise<void> {
   const syncFolder = await getAppSetting('sync_folder');
