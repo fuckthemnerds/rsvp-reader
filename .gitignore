@@ -22,8 +22,7 @@ blob-report/
 .omo/
 .DS_Store
 
-# GSD planning docs (commit_docs: false)
-.planning/
+# GSD planning docs (commit_docs: true)
 .opencode/
 .idea/
 .vscode/*

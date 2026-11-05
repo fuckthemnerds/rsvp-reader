@@ -1,0 +1,238 @@
+# Roadmap: RSVP Reader
+
+## Overview
+
+RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of the original spec already shipped). This roadmap covers a **hardening milestone** that closes the gaps captured in `.planning/codebase/CONCERNS.md`: real scanned-PDF OCR, worker-thread ingest, 3-column PDFs, real EPUB/PDF metadata, sync robustness, platform verification, and tooling. Granularity is fine (9 phases) so each concern can be verified independently.
+
+## Phases
+
+- [x] **Phase 1: Worker-thread ingest + performance gate** — Move EPUB/PDF/OCR off the main thread; keep 500-page import <1.5 s
+- [x] **Phase 2: PDF metadata + 3-column + hyphen + dead code** — Real PDF title/author, 3-column sort, lossless hyphen rejoin, clean up groupIntoParagraphs
+- [x] **Phase 3: EPUB metadata + real CFIs** — OPF title/author, real foliate CFI per paragraph
+- [x] **Phase 4: Real scanned-PDF OCR** — Implement 300-DPI renderPageToCanvas
+- [x] **Phase 5: Engine double-render fix + jitter gate** — Single render registration; update Playwright selectors
+- [x] **Phase 6: Storage hardening** — Cap analytics; validate backup import
+- [x] **Phase 7: Sync robustness** — Flush always persists; GDrive/WebDAV fixes; status + retry
+- [x] **Phase 8: Platform & shell verification** — tauri-bundler floor, Rust tests, EGL auto-retry, CSP
+- [x] **Phase 9: Tooling + font licensing** — ESLint/Prettier (or Biome), Playwright gate, stream-hash, iA Writer Quattro license
+- [x] **Phase 10: Full Hub Dashboard** — Reading analytics aggregator and formatters (UI elevated into Phase 12's dedicated view)
+- [x] **Phase 12: Dedicated Reading Hub, Integrated Reader & Navigation Architecture** — Separate Hub view from reading view, structured sample text with headers, inline reader chapter context, hierarchical left submenus, chunk numeric input box, and highlight mode options menu
+- [x] **Phase 13: UI Refinements, High-Contrast Ergonomics & Viewport Fixes** — Unified chunk stepper without repetition, high-contrast borders and reading time text, centered controls HUD, bionic mode bold fix, and sidebar Hub navigation
+- [x] **Phase 14: UI Polish, Controls Streamline & Design Refinements** — Flush top bar, uniform flat header buttons, chunk size picker (1-4 words), phrase-center ORP highlight modes, 'H' hub shortcut, and sleek toggle switch
+- [x] **Phase 15: Notes & Highlights + Position-Stable Chunk Resizing** — Token-anchored chunk resizing and progress resume, multi-color annotations with note text, pause-view selection toolbar and RSVP display, sidebar notes panel, server-free `<md5>.notes.json` sync, and Markdown export
+- [x] **Phase 16: Tauri-only, SQLite Storage & Syncthing Sync Hardening** — Drop the browser/PWA target, replace IndexedDB + localStorage with SQLite (`tauri-plugin-sql`), make sync Syncthing-only and actually wired end-to-end (folder setting, pull-on-open, notes sync, atomic writes, conflict-file merge), plus housekeeping fixes
+
+## Phase Details
+
+### Phase 1: Worker-thread ingest + performance gate
+**Goal**: Ingest runs off the main thread; 500-page EPUB/PDF imports complete in <1.5 s without UI jank.
+**Depends on**: Nothing (first phase)
+**Requirements**: ING-01
+**Success Criteria** (what must be TRUE):
+  1. A Web Worker module exists and `ingest`/`ingestPdfSelectable` run inside it
+  2. `main.ts` calls the worker and receives a `DocumentBook` via postMessage
+  3. The 500-page EPUB and 2-column PDF benchmark tests still pass (<1.5 s)
+  4. The UI remains responsive (no long task >50 ms) during a 500-page import
+**Plans**: 2 created (planning loop)
+
+### Phase 2: PDF metadata + 3-column + hyphen + dead code
+**Goal**: PDF ingestion produces real metadata, handles 3-column layouts, rejoins hyphens losslessly, and has no dead paragraph-grouping code.
+**Depends on**: Phase 1
+**Requirements**: ING-03, ING-05, ING-06, ING-07
+**Success Criteria** (what must be TRUE):
+  1. `ingestPdfSelectable` reads `doc.getMetadata()` and uses Title/Author when present
+  2. `assignColumns` correctly orders a 3-column fixture (verified by test)
+  3. `linesToParagraphs` rejoins "word-\nword" into "wordword" without dropping spaces elsewhere
+  4. `groupIntoParagraphs` is either deleted or implemented and tested
+  5. New/updated Vitest tests cover each behavior
+**Plans**: 2 created (planning loop)
+
+### Phase 3: EPUB metadata + real CFIs
+**Goal**: EPUB ingestion extracts real title/author and records real foliate CFIs per paragraph.
+**Depends on**: Phase 1
+**Requirements**: ING-04
+**Success Criteria** (what must be TRUE):
+  1. Title and author come from OPF metadata (with sensible fallbacks)
+  2. Each paragraph's locator CFI is derived from foliate's section/document, not fabricated
+  3. Pause-view and sync jump-back land on the correct paragraph for a sample EPUB
+  4. Tests verify metadata extraction and CFI stability
+**Plans**: 1 created (planning loop)
+
+### Phase 4: Real scanned-PDF OCR
+**Goal**: Scanned PDF pages are rendered at 300 DPI and OCR'd into real text, cached per (md5, page).
+**Depends on**: Phase 1
+**Requirements**: ING-02
+**Success Criteria** (what must be TRUE):
+  1. `renderPageToCanvas` renders a PDF.js page to an offscreen canvas at 300 DPI
+  2. `ingestScannedPage` runs Tesseract on the rendered canvas
+  3. OCR output flows through the same spatial normalizer (dropHeadersFooters, assignColumns, groupLines, linesToParagraphs)
+  4. Cache key `${md5}:${page}` prevents re-OCR
+  5. A scanned-PDF fixture produces non-empty, accurate text in tests
+**Plans**: 1 created (planning loop)
+
+### Phase 5: Engine double-render fix + jitter gate
+**Goal**: `render` is registered once and the Playwright jitter gate passes with current selectors.
+**Depends on**: Nothing (independent)
+**Requirements**: ENG-01, ENG-02, QA-02
+**Success Criteria** (what must be TRUE):
+  1. `rebuild` registers `render` either as `onFrame` or as subscriber, not both
+  2. No duplicate IndexedDB writes or sync queue entries on pause
+  3. `verify-rsvp.cjs` (or a Playwright spec) uses current DOM selectors (`.rsvp-viewport__cell--pivot`)
+  4. The jitter gate runs and reports stable pivot x-coordinates (zero jitter)
+**Plans**: 1 created (planning loop)
+
+### Phase 6: Storage hardening
+**Goal**: Analytics growth is bounded and backup import is safe.
+**Depends on**: Nothing
+**Requirements**: STOR-01, STOR-02
+**Success Criteria** (what must be TRUE):
+  1. Analytics sessions are capped (or stored in IndexedDB) with a documented limit
+  2. `importBackup` validates record shape and rejects malformed entries
+  3. Tests cover both behaviors
+**Plans**: 1 created (planning loop)
+
+### Phase 7: Sync robustness
+**Goal**: Sync flush always persists the latest state, and GDrive/WebDAV transports are hardened.
+**Depends on**: Phase 6
+**Requirements**: SYNC-01, SYNC-02, SYNC-03
+**Success Criteria** (what must be TRUE):
+  1. `flush()` persists the latest state even when no timer is pending
+  2. Sync status is surfaced to the UI with retry on failure
+  3. Google Drive read returns `not-found` (not an error) for a missing file and does not create files on read
+  4. WebDAV `list()` works against a fixture/real server
+  5. Tests cover flush, GDrive, and WebDAV paths
+**Plans**: 1 created (planning loop)
+
+### Phase 8: Platform & shell verification
+**Goal**: Tauri platform requirements (bundler floor, Rust tests, EGL retry, CSP) are verified and enforced.
+**Depends on**: Nothing
+**Requirements**: PLAT-01, PLAT-02, PLAT-03, PLAT-04
+**Success Criteria** (what must be TRUE):
+  1. `tauri-bundler >= 2.10.0` is pinned in `flake.nix` and checked in CI/docs
+  2. A Rust test harness exists (`cargo test`) covering the NVIDIA guard, Android intent parsing, and sync fs commands
+  3. The guard auto-retries with `--disable-dmabuf` on EGL failure (or documents why not feasible)
+  4. Release CSP no longer contains `unsafe-inline`/`unsafe-eval` (dev-only relaxation)
+  5. Note: cargo/rustc/tauri are not installed on this host, so Rust verification is documented as pending on a toolchain-enabled machine
+**Plans**: 1 created (planning loop)
+
+### Phase 9: Tooling + font licensing
+**Goal**: Lint/format tooling is wired, the Playwright gate is green, Rust hashing streams, and font licensing is resolved.
+**Depends on**: Phase 5, Phase 8
+**Requirements**: PLAT-05, QA-01, QA-03, UI-01
+**Success Criteria** (what must be TRUE):
+  1. ESLint/Prettier (or Biome) is configured and `npm run lint`/`format` scripts exist
+  2. `@tauri-apps/api` is in `dependencies`
+  3. Rust `hash_file_md5` streams the first 10 MB (no full-file allocation)
+  4. iA Writer Quattro licensing is verified; font is replaced or removed if not redistributable
+  5. All Vitest tests still pass; typecheck clean
+**Plans**: 1 created (planning loop)
+
+### Phase 10: Full Hub Dashboard
+**Goal**: Provide a unified Hub Dashboard modal/view that surfaces reading analytics (time, words, average & peak WPM, recent sessions), library reading progress per book, real-time sync status with manual retry/trigger, and storage health.
+**Depends on**: Phase 6, Phase 7
+**Requirements**: DASH-01, DASH-02, DASH-03, DASH-04
+**Success Criteria** (what must be TRUE):
+  1. A `createDashboard` UI component exists and is accessible via a top bar "Dashboard" button (and keyboard shortcut `D`).
+  2. The dashboard displays aggregate reading analytics (total reading time formatted nicely, total words read, average WPM, peak WPM, session count, and a list of recent sessions with velocity/WPM).
+  3. The dashboard displays library book progress (each book with title, author, reading progress %, token/paragraph position, and quick jump-to-read).
+  4. The dashboard displays sync status (transport type, connection state, last sync time, pending syncs, and a manual "Sync Now" / "Retry" trigger).
+  5. The dashboard displays storage health (analytics session count vs cap, IndexedDB book count, storage usage estimate via `navigator.storage.estimate` if available).
+  6. Unit and component tests verify dashboard data aggregation, formatting, rendering, and interaction callbacks.
+**Plans**: 2 created (1 complete, 1 pending)
+
+### Phase 11: Ergonomic Controls, Left Sidebar & Time-Remaining Display
+**Goal**: Overhaul reading ergonomics: tap-to-read, vim/wasd speed controls, F context toggle, in-place WPM editing without dialogs, a unified left sliding navigation sidebar, and dynamic reading time-remaining indicator.
+**Depends on**: Phase 10
+**Requirements**: ERGO-01, ERGO-02, ERGO-03, ERGO-04, ERGO-05
+**Success Criteria** (what must be TRUE):
+  1. Touching the screen or pressing Space toggles reading (play/pause); hold button and cue are removed.
+  2. W/K increases speed (+10 WPM), S/J decreases speed (-10 WPM), and F toggles full-page chapter context view.
+  3. Clicking WPM readout turns into an inline numeric input right in place, saving on Enter/blur without modal prompts.
+  4. A left sliding navigation sidebar consolidates Library, Chapter Context, Reading Hub & Dashboard, and Typography.
+  5. The progress bar displays estimated time remaining (e.g. `14 min left`) based on remaining words and current speed.
+  6. Unit and component tests verify gestures, keyboard navigation, inline editing, and sidebar interactions.
+**Plans**: 2 created (2 complete)
+
+### Phase 12: Dedicated Reading Hub, Integrated Reader & Navigation Architecture
+**Goal**: Separate the Reading Hub & Dashboard from the Reading View into two distinct full views, provide structured sample text with headings and formatting, incorporate chapter context directly into the reader stage, unify sidebar submenus on the left with back navigation, add direct numeric chunk input, and show all highlight modes in a popover menu.
+**Depends on**: Phase 10, Phase 11
+**Requirements**: DASH-01, DASH-03, VIEW-01, CONT-01, CONT-02, NAV-01, CTRL-01, CTRL-02
+**Success Criteria** (what must be TRUE):
+  1. A dedicated Reading Hub & Dashboard full-page view exists separately from the RSVP reading canvas with seamless two-way navigation.
+  2. Sample text includes document title, chapter headings (H1/H2), formatted clauses, dialogue, and varied sentence lengths.
+  3. Chapter context view renders inline directly inside the reader stage container rather than an isolated backdrop modal popup, with active chunk highlighting and word-jump seeking.
+  4. All sidebar submenus (Display & Typography) build hierarchically from the left sidepanel with a '< Back to Menu' header button, never opening unexpectedly on the right.
+  5. Chunk size control features a direct numeric input box (1–7) alongside steppers and keyboard shortcuts.
+  6. Highlight mode control opens a popover menu displaying all 5 modes with descriptions and active checkmark.
+**Plans**: 3 created (3 complete)
+
+### Phase 13: UI Refinements, High-Contrast Ergonomics & Viewport Fixes
+**Goal**: Unify chunk size control into a single stepper without box repetition, elevate border and text contrast for steppers, badges, and reading time, center the controls HUD under the viewport, fix bionic mode bolding across all fonts, remove the awkwardly positioned top-bar Hub button, and fix sidebar chapter context activation.
+**Depends on**: Phase 12
+**Requirements**: CTRL-03, UI-02, NAV-02, VIEW-02
+**Success Criteria** (what must be TRUE):
+  1. Chunk size control renders as a single unified stepper '[-] [ 3w ] [+]' with direct numeric input, eliminating the duplicate side-by-side boxes.
+  2. Control buttons, steppers, badges, and reading time text have high contrast against dark backgrounds.
+  3. Controls toolbar is centered on screen aligned with the reading viewport.
+  4. Bionic mode letters render bold (+200 weight on variable fonts, 700 bold on standard fonts).
+  5. Top bar has no redundant Hub button, and sidebar cleanly incorporates Hub & Dashboard navigation.
+  6. "Full Chapter Context" button in the sidebar reliably pauses the player and reveals the chapter context view.
+**Plans**: 2 created (2 complete)
+
+### Phase 14: UI Polish, Controls Streamline & Design Refinements
+**Goal**: Flush top bar alignment, uniform flat header buttons without boxes/borders, chunk size popover picker (1–4 words) without + or - clutter, streamlined phrase-center ORP highlight modes, 'H' keyboard shortcut for the dashboard, calibrated button contrast, and sleek Carbon toggle switch for Show on Pause.
+**Depends on**: Phase 13
+**Requirements**: UI-03, UI-04, CTRL-04, VIEW-03
+**Success Criteria** (what must be TRUE):
+  1. Top bar has zero horizontal padding, allowing the sidebar hamburger button to sit completely flush on the left.
+  2. Fullscreen button is styled as a flat 48x48 icon button matching the hamburger button, without box borders or backdrops.
+  3. Chunk size control operates as a single picker button (no + or - buttons) opening a 1–4 word popover menu.
+  4. Multi-word chunks up to 4 words fit comfortably on screen without clipping.
+  5. Highlight modes are streamlined to ORP (always phrase-center for 1 or multi-word chunks) and Bionic with ORP.
+  6. 'H' or 'h' key reliably toggles/opens the Reading Hub & Dashboard.
+  7. 'Show on Pause' is an elegant Carbon v11 toggle switch matching the UI.
+**Plans**: 2 created (2 complete)
+
+### Phase 15: Notes & Highlights + Position-Stable Chunk Resizing
+**Goal**: Readers can highlight text and attach notes (multi-color), browse/edit/delete/export them, see highlights while reading in RSVP, and have them persist locally and sync server-free via a separate `<md5>.notes.json`. Changing chunk size keeps the reader on the exact same word instead of jumping.
+**Depends on**: Phase 14
+**Requirements**: POS-01, POS-02, ANNO-01, ANNO-02, ANNO-03, ANNO-04, ANNO-05, ANNO-06
+**Success Criteria** (what must be TRUE):
+  1. Changing chunk size (picker, `[`/`]`) keeps the first word of the current chunk visible: the new active chunk contains the same token index as before (verified by test for every 1↔7 transition, mid-paragraph and at punctuation boundaries).
+  2. Saved reading progress and resume are anchored to token index (not chunk index), so resuming with a different chunk size lands on the same word; legacy chunk-index records are migrated/handled.
+  3. Annotations (`{id, bookId, startToken, endToken, locator, color, note?, createdAt, updatedAt}`) are stored in IndexedDB per book and survive reload.
+  4. In the full-page pause view, selecting words offers Highlight (color choice) and Add Note; during RSVP, `B` highlights and `N` notes the current chunk.
+  5. Highlighted words render with their color in the pause view and in the RSVP viewport without breaking the three-column anti-jitter pivot grid.
+  6. A sidebar Notes panel lists annotations in reading order with jump-to, edit, and delete; notes export to Markdown.
+  7. Annotations sync through `<md5>.notes.json` on all transports (local/WebDAV/GDrive) with per-annotation last-write-wins merge and tombstones for deletes; the `<md5>.json` state file is unchanged and stays < 15 KB.
+  8. Vitest covers position mapping, annotation CRUD/storage, range math, merge, and Markdown export; typecheck + build clean.
+**Plans**: 4 created (4 complete)
+
+### Phase 16: Tauri-only, SQLite Storage & Syncthing Sync Hardening
+**Goal**: The app ships only as a Tauri app (Linux Wayland + Android). All local data lives in one SQLite database, and reading progress plus notes sync between devices through a user-chosen Syncthing folder, including pulling remote state on open and merging Syncthing conflict copies, with no silent data loss.
+**Depends on**: Phase 15
+**Requirements**: PLAT-07, PLAT-08, STOR-03, STOR-04, STOR-05, SYNC-05, SYNC-06, SYNC-07, SYNC-08, SYNC-09, SYNC-10, QA-05
+**Decision record (user, 2026-11-05)**: Browser/PWA target dropped. SQLite replaces IndexedDB. Syncthing is the only sync transport. This overrides the "installable offline PWA" line and the browser columns/gates in `AGENTS.md`, which must be updated in this phase.
+**Success Criteria** (what must be TRUE):
+  1. `AGENTS.md`, `PROJECT.md` and `REQUIREMENTS.md` reflect the decision: no browser/PWA target, SQLite storage, Syncthing-only sync. The Phase 6 gate no longer lists "browser".
+  2. PWA artifacts (`public/manifest.webmanifest`, `public/sw.js`, service-worker registration) and web-only fallbacks (`localStorage` paths in the sync transports, "not in Tauri" branches) are removed. WebDAV and Google Drive transports and their tests are deleted.
+  3. Storage uses SQLite through `tauri-plugin-sql` (MIT/Apache) behind a typed repository interface, with versioned SQL migrations and tables for books, progress, annotations (indexed on `book_id`) and analytics sessions (still capped at 200). IndexedDB and the localStorage analytics store are gone.
+  4. On first launch after upgrade, any existing IndexedDB library/progress/annotations and localStorage analytics are imported into SQLite once, then marked migrated.
+  5. Backup export/import still works against SQLite, with the same validation.
+  6. A "Sync folder" setting picks the Syncthing directory. It is persisted and passed to the local transport. An empty path disables sync (no writes to `/`).
+  7. Opening a book reads `<md5>.json` and `<md5>.notes.json`. If remote progress is newer it jumps there; notes are merged via the existing LWW + tombstones and written back. Notes also sync on pause/close.
+  8. The JS→Rust `sync_write` argument mismatch (`contents` vs `content`) is fixed. Rust writes are atomic (write to a temp file in the same dir, fsync, rename). Temp files use a fixed pattern that `sync_list` skips and that is documented for `.stignore`.
+  9. `*.sync-conflict-*` copies of `<md5>.json` / `<md5>.notes.json` are detected, merged (progress: newest `lastModified`; notes: per-annotation LWW), and deleted after a successful merge.
+  10. `sync_list` returns only book state files (`<md5>.json`), excluding `.notes.json`, conflict copies and temp files.
+  11. Android can read/write a Syncthing-Android folder (e.g. `/storage/emulated/0/Sync`) via the required storage permission/SAF path. Documented as statically verified only on this host.
+  12. Housekeeping: duplicate `font-weight` lint error in `src/styles/app.css` fixed so `npm run lint` exits 0 on errors. Jitter gate wrapped in an npm script that starts Vite and runs `verify-rsvp.cjs` (dev-only use of a browser engine is fine). Stale requirement checkboxes and traceability reconciled.
+  13. Vitest covers the repository layer (run against an in-process SQLite such as `sql.js` using the same migrations), the IndexedDB→SQLite migration, the sync folder setting, pull-on-open, notes sync wiring, conflict-file merge and list filtering. Typecheck, build and tests are clean.
+  14. Rust changes (`tauri-plugin-sql` registration, atomic write, list filter, Android permissions) have `cargo test` cases but are marked "pending toolchain" since `cargo`/`tauri` are not installed on this host.
+**Plans**: 5 created (5 complete)
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12 → 13 → 14 → 15 → 16
+
+[██████████] 100% (16/16 phases complete)
