@@ -2470,3 +2470,57 @@ body.is-reading .controls-wrapper:hover {
   background: #ba1b23;
   border-color: #ba1b23;
 }
+
+.rsvp-confirm-dialog__btn--primary {
+  background: var(--cds-button-primary, #0f62fe);
+  border: 1px solid var(--cds-button-primary, #0f62fe);
+  color: #ffffff;
+  font-weight: 500;
+}
+.rsvp-confirm-dialog__btn--primary:hover {
+  background: #0353e9;
+  border-color: #0353e9;
+}
+
+.rsvp-sidebar-sync-browse,
+.rsvp-sidebar-sync-save,
+.rsvp-sidebar-sync-lock {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8rem;
+  background: var(--cds-layer-02, #393939);
+  color: var(--cds-text-primary, #f4f4f4);
+  border: 1px solid var(--cds-border-subtle, #525252);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+  transition: background-color var(--cds-motion-fast, 0.15s);
+}
+
+.rsvp-sidebar-sync-browse:hover:not(:disabled),
+.rsvp-sidebar-sync-save:hover:not(:disabled),
+.rsvp-sidebar-sync-lock:hover:not(:disabled) {
+  background: var(--cds-layer-hover, #4c4c4c);
+}
+
+.rsvp-sidebar-sync-browse:disabled,
+.rsvp-sidebar-sync-save:disabled,
+.rsvp-sidebar-sync-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rsvp-sync-folder-browse-btn:disabled,
+.rsvp-sync-folder-save-btn:disabled,
+.rsvp-sync-folder-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rsvp-sidebar-sync-lock.is-locked,
+.rsvp-sync-folder-lock-btn.is-locked {
+  border-color: var(--cds-button-primary, #0f62fe);
+  color: var(--cds-text-primary, #ffffff);
+}
+

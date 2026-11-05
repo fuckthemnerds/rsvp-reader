@@ -19,6 +19,7 @@ import {
 } from '../storage/dashboard';
 import { deleteBook, getAppSetting, setAppSetting } from '../storage/db';
 import { iconUpload, iconLink, iconTrash } from './icons';
+import { pickSyncDirectory, showConfirmDialog } from './sidebar';
 
 export interface HubViewOptions {
   readonly fetchData: () => Promise<DashboardData>;
@@ -27,6 +28,7 @@ export interface HubViewOptions {
   readonly onClipUrl?: (url: string) => Promise<void>;
   readonly onSyncNow?: () => Promise<void>;
   readonly onSaveSyncFolder?: (path: string) => Promise<void> | void;
+  readonly onBrowseSyncFolder?: () => Promise<string | null>;
   readonly onOpenReader: () => void;
   readonly getActiveBookTitle: () => string;
 }
@@ -534,6 +536,7 @@ export function createHubView(doc: Document, options: HubViewOptions): HubViewHa
       folderRow.className = 'rsvp-hub-sync-folder-row';
       folderRow.style.display = 'flex';
       folderRow.style.gap = '0.5rem';
+      folderRow.style.alignItems = 'center';
 
       const folderInput = doc.createElement('input');
       folderInput.type = 'text';
@@ -542,16 +545,69 @@ export function createHubView(doc: Document, options: HubViewOptions): HubViewHa
       folderInput.setAttribute('aria-label', 'Sync Folder Path');
       folderInput.style.flex = '1';
 
+      const folderBrowseBtn = doc.createElement('button');
+      folderBrowseBtn.type = 'button';
+      folderBrowseBtn.className = 'rsvp-hub-btn rsvp-sync-folder-browse-btn';
+      folderBrowseBtn.textContent = 'Browse...';
+      folderBrowseBtn.setAttribute('aria-label', 'Browse sync directory');
+      folderBrowseBtn.title = 'Browse sync directory';
+
       const folderSaveBtn = doc.createElement('button');
       folderSaveBtn.type = 'button';
       folderSaveBtn.className = 'rsvp-hub-btn rsvp-sync-folder-save-btn';
       folderSaveBtn.textContent = 'Save';
+      folderSaveBtn.setAttribute('aria-label', 'Save sync folder');
+      folderSaveBtn.title = 'Save sync folder';
+
+      const folderLockBtn = doc.createElement('button');
+      folderLockBtn.type = 'button';
+      folderLockBtn.className = 'rsvp-hub-btn rsvp-sync-folder-lock-btn';
+      folderLockBtn.setAttribute('aria-label', 'Lock sync folder');
+      folderLockBtn.title = 'Lock sync folder';
+      folderLockBtn.textContent = '🔓';
+
+      let isFolderLocked = false;
+      const updateLockState = () => {
+        folderInput.disabled = isFolderLocked;
+        folderBrowseBtn.disabled = isFolderLocked;
+        folderSaveBtn.disabled = isFolderLocked;
+        if (isFolderLocked) {
+          folderLockBtn.setAttribute('aria-label', 'Unlock sync folder');
+          folderLockBtn.title = 'Unlock sync folder';
+          folderLockBtn.textContent = '🔒';
+          folderLockBtn.classList.add('is-locked');
+        } else {
+          folderLockBtn.setAttribute('aria-label', 'Lock sync folder');
+          folderLockBtn.title = 'Lock sync folder';
+          folderLockBtn.textContent = '🔓';
+          folderLockBtn.classList.remove('is-locked');
+        }
+      };
+
+      void getAppSetting('sync_folder_locked').then((stored) => {
+        isFolderLocked = stored === 'true';
+        updateLockState();
+      });
 
       void getAppSetting('sync_folder').then((stored) => {
         if (stored) folderInput.value = stored;
       });
 
+      folderBrowseBtn.addEventListener('click', async () => {
+        if (isFolderLocked) return;
+        const selected = options.onBrowseSyncFolder
+          ? await options.onBrowseSyncFolder()
+          : await pickSyncDirectory(doc);
+        if (selected) {
+          folderInput.value = selected;
+          await setAppSetting('sync_folder', selected);
+          await options.onSaveSyncFolder?.(selected);
+          void render();
+        }
+      });
+
       folderSaveBtn.addEventListener('click', async () => {
+        if (isFolderLocked) return;
         const val = folderInput.value.trim();
         folderSaveBtn.disabled = true;
         folderSaveBtn.textContent = 'Saving…';
@@ -560,17 +616,47 @@ export function createHubView(doc: Document, options: HubViewOptions): HubViewHa
           await options.onSaveSyncFolder?.(val);
           folderSaveBtn.textContent = 'Saved!';
           setTimeout(() => {
-            folderSaveBtn.disabled = false;
+            folderSaveBtn.disabled = isFolderLocked;
             folderSaveBtn.textContent = 'Save';
             void render();
           }, 800);
         } catch {
-          folderSaveBtn.disabled = false;
+          folderSaveBtn.disabled = isFolderLocked;
           folderSaveBtn.textContent = 'Save';
         }
       });
 
-      folderRow.append(folderInput, folderSaveBtn);
+      folderLockBtn.addEventListener('click', () => {
+        if (!isFolderLocked) {
+          showConfirmDialog(container, {
+            title: 'Lock Syncthing Folder?',
+            message:
+              'Locking the Syncthing folder prevents accidental changes to your sync path. You can unlock it at any time.',
+            confirmText: 'Lock Folder',
+            confirmVariant: 'primary',
+            onConfirm: async () => {
+              isFolderLocked = true;
+              updateLockState();
+              await setAppSetting('sync_folder_locked', 'true');
+            },
+          });
+        } else {
+          showConfirmDialog(container, {
+            title: 'Unlock Syncthing Folder?',
+            message:
+              'Are you sure you want to unlock the sync folder? This will allow editing or changing the synchronization directory.',
+            confirmText: 'Unlock Folder',
+            confirmVariant: 'primary',
+            onConfirm: async () => {
+              isFolderLocked = false;
+              updateLockState();
+              await setAppSetting('sync_folder_locked', 'false');
+            },
+          });
+        }
+      });
+
+      folderRow.append(folderInput, folderBrowseBtn, folderSaveBtn, folderLockBtn);
       syncFolderSection.append(folderLabel, folderRow);
 
       syncCard.append(syncCardTitle, syncMeta, syncFolderSection, syncBtn);

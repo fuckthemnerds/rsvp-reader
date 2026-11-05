@@ -60,6 +60,7 @@ export interface SidebarOptions {
   readonly onOpenDashboard?: () => void;
   readonly onOpenNotes?: () => void;
   readonly onSaveSyncFolder?: (path: string) => Promise<void> | void;
+  readonly onBrowseSyncFolder?: () => Promise<string | null>;
   readonly getCurrentBookTitle?: () => string;
   readonly typographyContent?: HTMLElement;
   readonly notesContent?: HTMLElement;
@@ -78,6 +79,186 @@ export interface SidebarHandle {
   setNotesContent(content: HTMLElement): void;
 }
 
+export interface ConfirmDialogOptions {
+  readonly title: string;
+  readonly message: string;
+  readonly confirmText?: string;
+  readonly cancelText?: string;
+  readonly confirmVariant?: 'primary' | 'danger';
+  readonly onConfirm: () => void | Promise<void>;
+  readonly onCancel?: () => void;
+}
+
+/**
+ * Display an interactive Carbon confirmation dialog modal.
+ */
+export function showConfirmDialog(
+  container: HTMLElement,
+  options: ConfirmDialogOptions,
+): void {
+  const doc = container.ownerDocument || document;
+  const existing = container.querySelector('.rsvp-confirm-dialog-backdrop');
+  existing?.remove();
+
+  const backdrop = doc.createElement('div');
+  backdrop.className = 'rsvp-confirm-dialog-backdrop';
+
+  const dialog = doc.createElement('div');
+  dialog.className = 'rsvp-confirm-dialog';
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', 'rsvp-confirm-dialog-title');
+
+  const titleEl = doc.createElement('h3');
+  titleEl.id = 'rsvp-confirm-dialog-title';
+  titleEl.className = 'rsvp-confirm-dialog__title';
+  titleEl.textContent = options.title;
+
+  const messageEl = doc.createElement('p');
+  messageEl.className = 'rsvp-confirm-dialog__message';
+  messageEl.textContent = options.message;
+
+  const actions = doc.createElement('div');
+  actions.className = 'rsvp-confirm-dialog__actions';
+
+  const cancelBtn = doc.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--cancel';
+  cancelBtn.setAttribute('data-action', 'dialog-cancel');
+  cancelBtn.textContent = options.cancelText ?? 'Cancel';
+
+  const confirmBtn = doc.createElement('button');
+  confirmBtn.type = 'button';
+  const variantClass =
+    options.confirmVariant === 'danger'
+      ? 'rsvp-confirm-dialog__btn--danger'
+      : 'rsvp-confirm-dialog__btn--primary';
+  confirmBtn.className = `rsvp-confirm-dialog__btn ${variantClass}`;
+  confirmBtn.setAttribute('data-action', 'dialog-confirm');
+  confirmBtn.textContent = options.confirmText ?? 'Confirm';
+
+  function closeDialog(): void {
+    backdrop.remove();
+    doc.removeEventListener('keydown', handleKey);
+  }
+
+  function handleKey(ev: KeyboardEvent): void {
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      closeDialog();
+      options.onCancel?.();
+    }
+  }
+
+  cancelBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    closeDialog();
+    options.onCancel?.();
+  });
+
+  confirmBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    closeDialog();
+    void options.onConfirm();
+  });
+
+  backdrop.addEventListener('click', (ev) => {
+    if (ev.target === backdrop) {
+      closeDialog();
+      options.onCancel?.();
+    }
+  });
+
+  actions.append(cancelBtn, confirmBtn);
+  dialog.append(titleEl, messageEl, actions);
+  backdrop.append(dialog);
+  container.append(backdrop);
+  doc.addEventListener('keydown', handleKey);
+  cancelBtn.focus();
+}
+
+let mockDirectoryPicker: (() => Promise<string | null>) | null = null;
+
+export function setMockDirectoryPicker(fn: (() => Promise<string | null>) | null): void {
+  mockDirectoryPicker = fn;
+}
+
+/**
+ * Directory picker dialog helper.
+ * Attempts Tauri dialog plugin, Tauri invoke, or falls back to web file input / prompt.
+ */
+export async function pickSyncDirectory(doc?: Document): Promise<string | null> {
+  if (mockDirectoryPicker) {
+    return await mockDirectoryPicker();
+  }
+
+  try {
+    const dialogMod = await (Function('return import("@tauri-apps/plugin-dialog")')() as Promise<{
+      open?: (options: { directory?: boolean; multiple?: boolean }) => Promise<string | string[] | null>;
+    }>);
+    if (typeof dialogMod?.open === 'function') {
+      const res = await dialogMod.open({ directory: true, multiple: false });
+      if (typeof res === 'string') return res;
+      if (Array.isArray(res) && res.length > 0 && typeof res[0] === 'string') return res[0];
+      return null;
+    }
+  } catch {
+    // ignore
+  }
+
+  try {
+    const coreMod = await import('@tauri-apps/api/core');
+    if (typeof coreMod?.invoke === 'function') {
+      const res = await coreMod.invoke<string | string[] | null>('plugin:dialog|open', {
+        options: { directory: true, multiple: false },
+      });
+      if (typeof res === 'string') return res;
+      if (Array.isArray(res) && res.length > 0 && typeof res[0] === 'string') return res[0];
+    }
+  } catch {
+    // ignore
+  }
+
+  const documentObj = doc ?? (typeof document !== 'undefined' ? document : null);
+  if (documentObj) {
+    return new Promise<string | null>((resolve) => {
+      const input = documentObj.createElement('input');
+      input.type = 'file';
+      input.setAttribute('webkitdirectory', '');
+      input.setAttribute('directory', '');
+      input.style.display = 'none';
+
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        input.remove();
+        if (file) {
+          const pathParts = file.webkitRelativePath.split('/');
+          if (pathParts.length > 0 && pathParts[0]) {
+            resolve(pathParts[0]);
+            return;
+          }
+        }
+        resolve(null);
+      });
+
+      documentObj.body?.append(input);
+      try {
+        input.click();
+      } catch {
+        input.remove();
+        if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+          const res = window.prompt('Enter Syncthing directory path:');
+          resolve(res ? res.trim() : null);
+        } else {
+          resolve(null);
+        }
+      }
+    });
+  }
+
+  return null;
+}
+
 export function createNotesPanel(doc: Document, options: NotesPanelOptions): NotesPanelHandle {
   const container = doc.createElement('div');
   container.className = 'rsvp-notes-panel';
@@ -94,82 +275,18 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
     'purple',
   ];
 
-  function showConfirmDialog(
+  function requestConfirm(
     title: string,
     message: string,
     onConfirm: () => void,
   ): void {
-    const existing = container.querySelector('.rsvp-confirm-dialog-backdrop');
-    existing?.remove();
-
-    const backdrop = doc.createElement('div');
-    backdrop.className = 'rsvp-confirm-dialog-backdrop';
-
-    const dialog = doc.createElement('div');
-    dialog.className = 'rsvp-confirm-dialog';
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-labelledby', 'rsvp-confirm-dialog-title');
-
-    const titleEl = doc.createElement('h3');
-    titleEl.id = 'rsvp-confirm-dialog-title';
-    titleEl.className = 'rsvp-confirm-dialog__title';
-    titleEl.textContent = title;
-
-    const messageEl = doc.createElement('p');
-    messageEl.className = 'rsvp-confirm-dialog__message';
-    messageEl.textContent = message;
-
-    const actions = doc.createElement('div');
-    actions.className = 'rsvp-confirm-dialog__actions';
-
-    const cancelBtn = doc.createElement('button');
-    cancelBtn.type = 'button';
-    cancelBtn.className = 'rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--cancel';
-    cancelBtn.setAttribute('data-action', 'dialog-cancel');
-    cancelBtn.textContent = 'Cancel';
-
-    const confirmBtn = doc.createElement('button');
-    confirmBtn.type = 'button';
-    confirmBtn.className = 'rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--danger';
-    confirmBtn.setAttribute('data-action', 'dialog-confirm');
-    confirmBtn.textContent = 'Delete';
-
-    function closeDialog(): void {
-      backdrop.remove();
-      doc.removeEventListener('keydown', handleKey);
-    }
-
-    function handleKey(ev: KeyboardEvent): void {
-      if (ev.key === 'Escape') {
-        ev.preventDefault();
-        closeDialog();
-      }
-    }
-
-    cancelBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      closeDialog();
+    showConfirmDialog(container, {
+      title,
+      message,
+      confirmText: 'Delete',
+      confirmVariant: 'danger',
+      onConfirm,
     });
-
-    confirmBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      closeDialog();
-      onConfirm();
-    });
-
-    backdrop.addEventListener('click', (ev) => {
-      if (ev.target === backdrop) {
-        closeDialog();
-      }
-    });
-
-    actions.append(cancelBtn, confirmBtn);
-    dialog.append(titleEl, messageEl, actions);
-    backdrop.append(dialog);
-    container.append(backdrop);
-    doc.addEventListener('keydown', handleKey);
-    cancelBtn.focus();
   }
 
   function render(): void {
@@ -512,7 +629,7 @@ export function createNotesPanel(doc: Document, options: NotesPanelOptions): Not
         deleteBtn.title = 'Delete note/highlight';
         deleteBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          showConfirmDialog(
+          requestConfirm(
             'Delete note/highlight?',
             'Are you sure you want to delete this note/highlight? This action cannot be undone.',
             () => {
@@ -727,7 +844,8 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
   const syncRow = doc.createElement('div');
   syncRow.className = 'rsvp-sidebar-sync-row';
   syncRow.style.display = 'flex';
-  syncRow.style.gap = '0.5rem';
+  syncRow.style.gap = '0.35rem';
+  syncRow.style.alignItems = 'center';
 
   const syncInput = doc.createElement('input');
   syncInput.type = 'text';
@@ -735,25 +853,75 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
   syncInput.placeholder = 'Syncthing directory...';
   syncInput.setAttribute('aria-label', 'Sync Folder Path');
   syncInput.style.flex = '1';
+  syncInput.style.minWidth = '0';
   syncInput.style.padding = '0.25rem 0.5rem';
   syncInput.style.fontSize = '0.85rem';
   syncInput.style.background = 'var(--cds-field, #262626)';
   syncInput.style.color = 'var(--cds-text-primary, #f4f4f4)';
   syncInput.style.border = '1px solid var(--cds-border-subtle, #393939)';
 
+  const syncBrowseBtn = doc.createElement('button');
+  syncBrowseBtn.type = 'button';
+  syncBrowseBtn.className = 'rsvp-sidebar-sync-browse';
+  syncBrowseBtn.textContent = 'Browse...';
+  syncBrowseBtn.setAttribute('aria-label', 'Browse sync directory');
+  syncBrowseBtn.title = 'Browse sync directory';
+
   const syncSaveBtn = doc.createElement('button');
   syncSaveBtn.type = 'button';
   syncSaveBtn.className = 'rsvp-sidebar-sync-save';
   syncSaveBtn.textContent = 'Save';
-  syncSaveBtn.style.padding = '0.25rem 0.75rem';
-  syncSaveBtn.style.fontSize = '0.85rem';
-  syncSaveBtn.style.cursor = 'pointer';
+  syncSaveBtn.setAttribute('aria-label', 'Save sync folder');
+  syncSaveBtn.title = 'Save sync folder';
+
+  const syncLockBtn = doc.createElement('button');
+  syncLockBtn.type = 'button';
+  syncLockBtn.className = 'rsvp-sidebar-sync-lock';
+  syncLockBtn.setAttribute('aria-label', 'Lock sync folder');
+  syncLockBtn.title = 'Lock sync folder';
+  syncLockBtn.textContent = '🔓';
+
+  let isLocked = false;
+  function updateLockState(): void {
+    syncInput.disabled = isLocked;
+    syncBrowseBtn.disabled = isLocked;
+    syncSaveBtn.disabled = isLocked;
+    if (isLocked) {
+      syncLockBtn.setAttribute('aria-label', 'Unlock sync folder');
+      syncLockBtn.title = 'Unlock sync folder';
+      syncLockBtn.textContent = '🔒';
+      syncLockBtn.classList.add('is-locked');
+    } else {
+      syncLockBtn.setAttribute('aria-label', 'Lock sync folder');
+      syncLockBtn.title = 'Lock sync folder';
+      syncLockBtn.textContent = '🔓';
+      syncLockBtn.classList.remove('is-locked');
+    }
+  }
+
+  void getAppSetting('sync_folder_locked').then((stored) => {
+    isLocked = stored === 'true';
+    updateLockState();
+  });
 
   void getAppSetting('sync_folder').then((stored) => {
     if (stored) syncInput.value = stored;
   });
 
+  syncBrowseBtn.addEventListener('click', async () => {
+    if (isLocked) return;
+    const selected = options.onBrowseSyncFolder
+      ? await options.onBrowseSyncFolder()
+      : await pickSyncDirectory(doc);
+    if (selected) {
+      syncInput.value = selected;
+      await setAppSetting('sync_folder', selected);
+      await options.onSaveSyncFolder?.(selected);
+    }
+  });
+
   syncSaveBtn.addEventListener('click', async () => {
+    if (isLocked) return;
     const val = syncInput.value.trim();
     syncSaveBtn.disabled = true;
     syncSaveBtn.textContent = 'Saving…';
@@ -762,16 +930,46 @@ export function createSidebar(doc: Document, options: SidebarOptions): SidebarHa
       await options.onSaveSyncFolder?.(val);
       syncSaveBtn.textContent = 'Saved!';
       setTimeout(() => {
-        syncSaveBtn.disabled = false;
+        syncSaveBtn.disabled = isLocked;
         syncSaveBtn.textContent = 'Save';
       }, 800);
     } catch {
-      syncSaveBtn.disabled = false;
+      syncSaveBtn.disabled = isLocked;
       syncSaveBtn.textContent = 'Save';
     }
   });
 
-  syncRow.append(syncInput, syncSaveBtn);
+  syncLockBtn.addEventListener('click', () => {
+    if (!isLocked) {
+      showConfirmDialog(container, {
+        title: 'Lock Syncthing Folder?',
+        message:
+          'Locking the Syncthing folder prevents accidental changes to your sync path. You can unlock it at any time.',
+        confirmText: 'Lock Folder',
+        confirmVariant: 'primary',
+        onConfirm: async () => {
+          isLocked = true;
+          updateLockState();
+          await setAppSetting('sync_folder_locked', 'true');
+        },
+      });
+    } else {
+      showConfirmDialog(container, {
+        title: 'Unlock Syncthing Folder?',
+        message:
+          'Are you sure you want to unlock the sync folder? This will allow editing or changing the synchronization directory.',
+        confirmText: 'Unlock Folder',
+        confirmVariant: 'primary',
+        onConfirm: async () => {
+          isLocked = false;
+          updateLockState();
+          await setAppSetting('sync_folder_locked', 'false');
+        },
+      });
+    }
+  });
+
+  syncRow.append(syncInput, syncBrowseBtn, syncSaveBtn, syncLockBtn);
   syncSection.append(syncLabel, syncRow);
 
   // Footer (Active book info)

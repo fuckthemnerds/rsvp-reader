@@ -359,6 +359,98 @@ describe('createSidebar', () => {
 
     handle.destroy();
   });
+
+  it('handles Syncthing folder browsing and selection', async () => {
+    const onBrowseSyncFolder = vi.fn(async () => '/home/user/syncthing/reads');
+    const onSaveSyncFolder = vi.fn(async () => {});
+    const { handle } = setup({ onBrowseSyncFolder, onSaveSyncFolder });
+
+    const browseBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sidebar-sync-browse');
+    const input = handle.element.querySelector<HTMLInputElement>('.rsvp-sidebar-sync-input');
+    expect(browseBtn).not.toBeNull();
+    expect(browseBtn?.textContent).toBe('Browse...');
+    expect(input).not.toBeNull();
+
+    browseBtn?.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(onBrowseSyncFolder).toHaveBeenCalledTimes(1);
+    expect(input?.value).toBe('/home/user/syncthing/reads');
+    expect(onSaveSyncFolder).toHaveBeenCalledWith('/home/user/syncthing/reads');
+
+    handle.destroy();
+  });
+
+  it('guards lock and unlock with confirmation dialog and disables inputs when locked', async () => {
+    const { handle } = setup();
+
+    const input = handle.element.querySelector<HTMLInputElement>('.rsvp-sidebar-sync-input');
+    const browseBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sidebar-sync-browse');
+    const saveBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sidebar-sync-save');
+    const lockBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sidebar-sync-lock');
+
+    expect(input?.disabled).toBe(false);
+    expect(browseBtn?.disabled).toBe(false);
+    expect(saveBtn?.disabled).toBe(false);
+    expect(lockBtn?.textContent).toBe('🔓');
+
+    // Click lock button -> opens confirmation dialog
+    lockBtn?.click();
+    let dialog = handle.element.querySelector('.rsvp-confirm-dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.querySelector('.rsvp-confirm-dialog__title')?.textContent).toBe('Lock Syncthing Folder?');
+    expect(dialog?.querySelector('.rsvp-confirm-dialog__message')?.textContent).toContain(
+      'Locking the Syncthing folder prevents accidental changes',
+    );
+
+    // Cancel closes dialog without locking
+    const cancelBtn = dialog?.querySelector<HTMLButtonElement>('[data-action="dialog-cancel"]');
+    cancelBtn?.click();
+    expect(handle.element.querySelector('.rsvp-confirm-dialog')).toBeNull();
+    expect(input?.disabled).toBe(false);
+
+    // Reopen and confirm lock
+    lockBtn?.click();
+    dialog = handle.element.querySelector('.rsvp-confirm-dialog');
+    const confirmLockBtn = dialog?.querySelector<HTMLButtonElement>('[data-action="dialog-confirm"]');
+    expect(confirmLockBtn?.textContent).toBe('Lock Folder');
+    confirmLockBtn?.click();
+
+    // Microtask wait for async setting persistence
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Now locked
+    expect(input?.disabled).toBe(true);
+    expect(browseBtn?.disabled).toBe(true);
+    expect(saveBtn?.disabled).toBe(true);
+    expect(lockBtn?.textContent).toBe('🔒');
+    expect(lockBtn?.classList.contains('is-locked')).toBe(true);
+
+    // Click lock button again -> opens unlock confirmation dialog
+    lockBtn?.click();
+    dialog = handle.element.querySelector('.rsvp-confirm-dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.querySelector('.rsvp-confirm-dialog__title')?.textContent).toBe('Unlock Syncthing Folder?');
+    expect(dialog?.querySelector('.rsvp-confirm-dialog__message')?.textContent).toContain(
+      'Are you sure you want to unlock the sync folder?',
+    );
+
+    const confirmUnlockBtn = dialog?.querySelector<HTMLButtonElement>('[data-action="dialog-confirm"]');
+    expect(confirmUnlockBtn?.textContent).toBe('Unlock Folder');
+    confirmUnlockBtn?.click();
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Now unlocked
+    expect(input?.disabled).toBe(false);
+    expect(browseBtn?.disabled).toBe(false);
+    expect(saveBtn?.disabled).toBe(false);
+    expect(lockBtn?.textContent).toBe('🔓');
+    expect(lockBtn?.classList.contains('is-locked')).toBe(false);
+
+    handle.destroy();
+  });
 });
 
 describe('createNotesPanel', () => {

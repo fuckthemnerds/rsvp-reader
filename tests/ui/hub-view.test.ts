@@ -264,4 +264,85 @@ describe('createHubView', () => {
 
     handle.destroy();
   });
+
+  it('handles Syncthing folder browsing in dashboard sync card', async () => {
+    const onBrowseSyncFolder = vi.fn(async () => '/path/to/syncthing');
+    const onSaveSyncFolder = vi.fn(async () => {});
+    const { handle } = setup({ onBrowseSyncFolder, onSaveSyncFolder });
+    await handle.render();
+
+    const browseBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sync-folder-browse-btn');
+    const input = handle.element.querySelector<HTMLInputElement>('.rsvp-sync-folder-input');
+    expect(browseBtn).not.toBeNull();
+    expect(browseBtn?.textContent).toBe('Browse...');
+    expect(input).not.toBeNull();
+
+    browseBtn?.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(onBrowseSyncFolder).toHaveBeenCalledTimes(1);
+    expect(input?.value).toBe('/path/to/syncthing');
+    expect(onSaveSyncFolder).toHaveBeenCalledWith('/path/to/syncthing');
+
+    handle.destroy();
+  });
+
+  it('guards sync folder lock and unlock with confirmation dialog in dashboard', async () => {
+    const { handle } = setup();
+    await handle.render();
+
+    const input = handle.element.querySelector<HTMLInputElement>('.rsvp-sync-folder-input');
+    const browseBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sync-folder-browse-btn');
+    const saveBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sync-folder-save-btn');
+    const lockBtn = handle.element.querySelector<HTMLButtonElement>('.rsvp-sync-folder-lock-btn');
+
+    expect(input?.disabled).toBe(false);
+    expect(browseBtn?.disabled).toBe(false);
+    expect(saveBtn?.disabled).toBe(false);
+    expect(lockBtn?.textContent).toBe('🔓');
+
+    // Click lock -> dialog appears
+    lockBtn?.click();
+    let dialog = handle.element.querySelector('.rsvp-confirm-dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.querySelector('.rsvp-confirm-dialog__title')?.textContent).toBe('Lock Syncthing Folder?');
+
+    // Cancel
+    const cancelBtn = dialog?.querySelector<HTMLButtonElement>('[data-action="dialog-cancel"]');
+    cancelBtn?.click();
+    expect(handle.element.querySelector('.rsvp-confirm-dialog')).toBeNull();
+    expect(input?.disabled).toBe(false);
+
+    // Confirm lock
+    lockBtn?.click();
+    dialog = handle.element.querySelector('.rsvp-confirm-dialog');
+    const confirmBtn = dialog?.querySelector<HTMLButtonElement>('[data-action="dialog-confirm"]');
+    expect(confirmBtn?.textContent).toBe('Lock Folder');
+    confirmBtn?.click();
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(input?.disabled).toBe(true);
+    expect(browseBtn?.disabled).toBe(true);
+    expect(saveBtn?.disabled).toBe(true);
+    expect(lockBtn?.textContent).toBe('🔒');
+
+    // Unlock
+    lockBtn?.click();
+    dialog = handle.element.querySelector('.rsvp-confirm-dialog');
+    expect(dialog?.querySelector('.rsvp-confirm-dialog__title')?.textContent).toBe('Unlock Syncthing Folder?');
+    const unlockConfirmBtn = dialog?.querySelector<HTMLButtonElement>('[data-action="dialog-confirm"]');
+    expect(unlockConfirmBtn?.textContent).toBe('Unlock Folder');
+    unlockConfirmBtn?.click();
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(input?.disabled).toBe(false);
+    expect(browseBtn?.disabled).toBe(false);
+    expect(saveBtn?.disabled).toBe(false);
+    expect(lockBtn?.textContent).toBe('🔓');
+
+    handle.destroy();
+  });
 });
