@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: hardening
-status: in_progress
-stopped_at: "2026-11-05T19:15:00+01:00"
-last_updated: "2026-11-05T19:15:00+01:00"
-last_activity: "2026-11-05 -- Phase 17 planned (3 plans, 6 atomic tasks) covering Dashboard fixes, notes persistence, themes/presets removal, dropdown styling, submenu back button, Syncthing folder picker + lock dialog, and multi-monitor text clarity."
+status: complete
+stopped_at: "2026-11-05T20:00:00+01:00"
+last_updated: "2026-11-05T20:00:00+01:00"
+last_activity: "2026-11-05 -- Phase 17 complete and verified (10/10 must-haves). All 17 phases complete."
 progress:
   total_phases: 17
-  completed_phases: 16
+  completed_phases: 17
   total_plans: 35
-  completed_plans: 32
-  percent: 91
+  completed_plans: 35
+  percent: 100
 ---
 
 # Project State
@@ -21,23 +21,23 @@ progress:
 See: .planning/PROJECT.md (updated: 2026-11-05)
 
 **Core value:** If everything else fails, the RSVP viewport must keep the pivot glyph pinned to a fixed pixel column with zero horizontal jitter while chunks advance.
-**Current focus:** Phase 17: UI Polish, Syncthing Folder Picker & Font Rendering Clarity.
+**Current focus:** Phase 17 completed (Dashboard streamline, vim H keybind, notes save fix, themes/presets removal, dropdown styling & sharp corners, icon-only submenu back button, Syncthing directory picker with lock dialog, and multi-monitor text clarity).
 
 ## Current Position
 
 Phase: 17 of 17 (UI Polish, Syncthing Folder Picker & Font Rendering Clarity)
-Status: Planning complete (ready for execution)
-Last activity: 2026-11-05 -- Phase 17 planned across 2 waves.
+Status: Complete (all 3 plans verified)
+Last activity: 2026-11-05 -- Phase 17 complete: 10/10 must-haves verified by independent verifier. 551 Vitest tests passing. Typecheck, build, and lint clean.
 
-Progress: [█████████░] 91%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 32
+- Total plans completed: 35
 - Average duration: ~10 min
-- Total execution time: ~5.3 hours
+- Total execution time: ~5.8 hours
 
 **By Phase:**
 
@@ -59,7 +59,7 @@ Progress: [█████████░] 91%
 | 14 | 2 | Complete (UI Polish, Controls Streamline & Design Refinements) |
 | 15 | 4 | Complete (Notes & Highlights + Position-Stable Chunk Resizing) |
 | 16 | 5 | Complete (Tauri-only, SQLite & Syncthing sync hardening) |
-| 17 | 3 | Ready for execution (UI Polish, Syncthing Folder Picker & Font Rendering Clarity) |
+| 17 | 3 | Complete (UI Polish, Syncthing Folder Picker & Font Rendering Clarity) |
 
 ## Accumulated Context
 

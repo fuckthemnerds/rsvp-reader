@@ -117,11 +117,11 @@
 
 ### UI Polish, Syncthing Folder Picker & Font Rendering Clarity (Phase 17)
 
-- [ ] **UI-05**: Rename "Reading Hub & Dashboard" to "Dashboard", remove themes & presets, fix dropdown colors & sharp corners, and streamline submenu header to icon-only back arrow with centered title
-- [ ] **CTRL-05**: Restore vim navigation keybinds (`h`/`H` moves backward, 'H' badge removed from Dashboard)
-- [ ] **ANNO-07**: Notes and highlights reliably save from both sidebar composer (click / Ctrl+Enter) and pause view, with SAMPLE_BOOK registered in SQLite
-- [ ] **SYNC-11**: Syncthing folder setting features a directory picker dialog and a Lock/Unlock toggle with confirmation dialog
-- [ ] **FONT-01**: Multi-monitor text clarity enhanced through subpixel font rendering, removal of forced grayscale antialiasing, layer compositing optimization, and clarity controls
+- [x] **UI-05**: Rename "Reading Hub & Dashboard" to "Dashboard", remove themes & presets, fix dropdown colors & sharp corners, and streamline submenu header to icon-only back arrow with centered title
+- [x] **CTRL-05**: Restore vim navigation keybinds (`h`/`H` moves backward, 'H' badge removed from Dashboard)
+- [x] **ANNO-07**: Notes and highlights reliably save from both sidebar composer (click / Ctrl+Enter) and pause view, with SAMPLE_BOOK registered in SQLite
+- [x] **SYNC-11**: Syncthing folder setting features a directory picker dialog and a Lock/Unlock toggle with confirmation dialog
+- [x] **FONT-01**: Multi-monitor text clarity enhanced through subpixel font rendering, removal of forced grayscale antialiasing, layer compositing optimization, and clarity controls
 
 ### Future
 
@@ -209,11 +209,11 @@
 | SYNC-09 | Phase 16 | Complete |
 | SYNC-10 | Phase 16 | Complete |
 | QA-05 | Phase 16 | Complete |
-| UI-05 | Phase 17 | Pending |
-| CTRL-05 | Phase 17 | Pending |
-| ANNO-07 | Phase 17 | Pending |
-| SYNC-11 | Phase 17 | Pending |
-| FONT-01 | Phase 17 | Pending |
+| UI-05 | Phase 17 | Complete |
+| CTRL-05 | Phase 17 | Complete |
+| ANNO-07 | Phase 17 | Complete |
+| SYNC-11 | Phase 17 | Complete |
+| FONT-01 | Phase 17 | Complete |
 
 **Coverage:**
 - Requirements: 70 total
