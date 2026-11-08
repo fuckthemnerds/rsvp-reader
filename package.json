@@ -18,6 +18,8 @@
     "test:watch": "vitest",
     "test:rust": "nix-shell shell.nix --run 'cd src-tauri && cargo test'",
     "test:jitter": "node scripts/run-jitter-test.mjs",
+    "build:tauri": "nix-shell shell.nix --run 'npx tauri build --no-bundle'",
+    "tauri:build": "nix-shell shell.nix --run 'npx tauri build'",
     "tauri": "tauri",
     "prepare": "node scripts/install-git-hooks.mjs"
   },
