@@ -197,7 +197,7 @@ export async function fetchDashboardData(syncEngine?: SyncEngine): Promise<Dashb
       let percentComplete = 0;
 
       if (progress && totalParagraphs > 0) {
-        if (fullBook && fullBook.paragraphs) {
+        if (fullBook?.paragraphs) {
         const matchIndex = fullBook.paragraphs.findIndex((p) => {
           if (p.locator.kind === 'cfi' && progress.locator.kind === 'cfi') {
             return p.locator.cfi === progress.locator.cfi;

@@ -9,7 +9,7 @@
 import type { RawClip, WebClipBook, WebClipResult } from './types';
 import { runReadability, splitIntoParagraphs } from './readability';
 import type { SourceLocator } from '../engine/types';
-import { VIRTUAL_LOCATION_BYTES, virtualLocationCount, bookIdFromMd5 } from '../ingest/types';
+import { virtualLocationCount, bookIdFromMd5 } from '../ingest/types';
 import { strToU8 } from 'fflate';
 import { md5 } from '../utils/md5';
 
@@ -48,7 +48,7 @@ export async function processWebClip(clip: RawClip): Promise<WebClipResult> {
     }
 
     // Convert to WebClipParagraph with SourceLocator (character offset)
-    const webParagraphs = paragraphs.map((p, index) => ({
+    const webParagraphs = paragraphs.map((p, _index) => ({
       text: p.text,
       locator: { kind: 'web-clip', url: clip.url, charOffset: p.charOffset } as SourceLocator,
     }));
@@ -145,7 +145,7 @@ export function createWebViewClipper(): WebViewClipperHandle {
 
   async function loadUrl(url: string): Promise<void> {
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      url = 'https://' + url;
+      url = `https://${url}`;
     }
     iframe.src = url;
     urlInput.value = url;

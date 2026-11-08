@@ -34,7 +34,6 @@ import {
   saveAnnotation,
   deleteAnnotation,
   getAppSetting,
-  setAppSetting,
   type Annotation,
   type StoredBookRecord,
   listBooks,
@@ -565,7 +564,7 @@ const libraryDrawer = createLibraryDrawer(doc, {
   },
 });
 
-function cycleHighlightMode(): void {
+function _cycleHighlightMode(): void {
   const index = HIGHLIGHT_MODES.indexOf(highlightMode);
   const next = HIGHLIGHT_MODES[(index + 1) % HIGHLIGHT_MODES.length];
   if (next === undefined) return;
@@ -746,7 +745,7 @@ window.addEventListener('keydown', (event) => {
     case 'b':
     case 'B': {
       const state = player?.getState();
-      if (state && state.chunk) {
+      if (state?.chunk) {
         const startToken = state.chunk.startIndex;
         const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
         const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
@@ -770,7 +769,7 @@ window.addEventListener('keydown', (event) => {
     case 'N': {
       player?.pause();
       const state = player?.getState();
-      if (state && state.chunk) {
+      if (state?.chunk) {
         const startToken = state.chunk.startIndex;
         const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
         const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
@@ -902,7 +901,7 @@ notesPanel = createNotesPanel(doc, {
   },
   onRequestAddNote: () => {
     const state = player?.getState();
-    if (state && state.chunk) {
+    if (state?.chunk) {
       const startToken = state.chunk.startIndex;
       const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
       const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
@@ -1028,7 +1027,7 @@ export function getPlayer(): Player | undefined {
 
 export function getCurrentTokenIndex(): number {
   const state = player?.getState();
-  if (state && state.chunk && state.chunk.tokens[0]) {
+  if (state?.chunk?.tokens[0]) {
     return state.chunk.tokens[0].index;
   }
   return 0;
@@ -1068,7 +1067,7 @@ void (async () => {
 
   // Check Android share intent on launch
   const shared = await checkAndroidShareIntent();
-  if (shared && shared.ok) {
+  if (shared?.ok) {
     await saveBook(shared.book);
     await loadDocumentBook(shared.book);
   }

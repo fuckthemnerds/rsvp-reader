@@ -5,20 +5,22 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { attachTouchControls } from '../src/ui/touch';
 
+type MockEvent = { readonly type: string; readonly [key: string]: unknown };
+
 function createMockEventTarget() {
-  const listeners: Record<string, ((e: Event) => void)[]> = {};
+  const listeners: Record<string, ((e: MockEvent) => void)[]> = {};
 
   return {
-    addEventListener: (type: string, listener: (e: Event) => void) => {
+    addEventListener: (type: string, listener: (e: MockEvent) => void) => {
       if (!listeners[type]) listeners[type] = [];
       listeners[type]?.push(listener);
     },
-    removeEventListener: (type: string, listener: (e: Event) => void) => {
+    removeEventListener: (type: string, listener: (e: MockEvent) => void) => {
       if (listeners[type]) {
         listeners[type] = listeners[type]?.filter((l) => l !== listener);
       }
     },
-    dispatchEvent: (event: Event) => {
+    dispatchEvent: (event: MockEvent) => {
       const type = event.type;
       for (const listener of listeners[type] ?? []) {
         listener(event);

@@ -7,6 +7,7 @@
  */
 
 import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite';
+import type { Database as SqlJsDatabase } from 'sql.js';
 
 export interface SqlDriver {
   execute(query: string, bindValues?: unknown[]): Promise<{ rowsAffected: number; lastInsertId: number }>;
@@ -147,18 +148,6 @@ export function isNodeEnvironment(): boolean {
  * Driver implementation using `sql.js` (WebAssembly SQLite) for standard web browsers.
  * Loads the local `/sql-wasm.wasm` binary and runs 100% offline.
  */
-interface SqlJsDatabase {
-  run(query: string, params?: unknown[]): void;
-  getRowsModified?(): number;
-  prepare(query: string): {
-    bind(params: unknown[]): void;
-    step(): boolean;
-    getAsObject(): Record<string, unknown>;
-    free(): void;
-  };
-  close(): void;
-}
-
 export class SqlJsDriver implements SqlDriver {
   private db: SqlJsDatabase | null = null;
   private initPromise: Promise<SqlJsDatabase> | null = null;
@@ -186,15 +175,15 @@ export class SqlJsDriver implements SqlDriver {
     bindValues?: unknown[],
   ): Promise<{ rowsAffected: number; lastInsertId: number }> {
     const db = await this.getDb();
-    const args = (bindValues ?? []) as unknown[];
+    const args = (bindValues ?? []) as unknown as (number | string | Uint8Array | null)[];
     db.run(query, args);
-    const rowsAffected = typeof db.getRowsModified === 'function' ? db.getRowsModified() : 0;
+    const rowsAffected = typeof (db as unknown as { getRowsModified?: () => number }).getRowsModified === 'function' ? (db as unknown as { getRowsModified: () => number }).getRowsModified() : 0;
     return { rowsAffected, lastInsertId: 0 };
   }
 
   async select<T>(query: string, bindValues?: unknown[]): Promise<T> {
     const db = await this.getDb();
-    const args = (bindValues ?? []) as unknown[];
+    const args = (bindValues ?? []) as unknown as (number | string | Uint8Array | null)[];
     const stmt = db.prepare(query);
     stmt.bind(args);
     const rows: unknown[] = [];
@@ -207,7 +196,7 @@ export class SqlJsDriver implements SqlDriver {
 
   async close(): Promise<void> {
     if (this.db) {
-      (this.db as { close: () => void }).close();
+      this.db.close();
       this.db = null;
       this.initPromise = null;
     }

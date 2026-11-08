@@ -64,7 +64,8 @@ describe('LocalSyncTransport IPC parameter contract and atomic write safety', ()
     expect(calls).toHaveLength(1);
     const call = calls[0];
     expect(call).toBeDefined();
-    expect(call?.cmd).toBe('sync_write');
+    if (!call) throw new Error('Expected call to be defined');
+    expect(call.cmd).toBe('sync_write');
 
     // Crucial check: parameter key MUST be 'content' matching Rust fn sync_write(path, content)
     expect(call.args).toHaveProperty('content');
@@ -81,7 +82,8 @@ describe('LocalSyncTransport IPC parameter contract and atomic write safety', ()
     expect(calls).toHaveLength(1);
     const call = calls[0];
     expect(call).toBeDefined();
-    expect(call?.cmd).toBe('sync_write');
+    if (!call) throw new Error('Expected call to be defined');
+    expect(call.cmd).toBe('sync_write');
     expect(call.args).toHaveProperty('content');
     expect(call.args).not.toHaveProperty('contents');
     expect(call.args.path).toBe('/storage/rsvp/e2fc714c4727ee9395f324cd2e7f331f.json');
