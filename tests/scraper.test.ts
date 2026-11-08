@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import {
+  checkAndroidShareIntent,
+  clipText,
+  clipUrl,
   fetchAndIngestUrl,
   getBrowserExtensionFiles,
+  getInitialSharedText,
+  handleSharedIntake,
   ingestAndroidShare,
   ingestWebClip,
+  isWebUrl,
   runReadability,
   splitIntoParagraphs,
 } from '../src/scraper/index';
@@ -180,4 +186,97 @@ describe('fetchAndIngestUrl pipeline', () => {
     }
   });
 });
+
+describe('Android Share and Intent routing', () => {
+  it('identifies web URLs correctly with isWebUrl', () => {
+    expect(isWebUrl('https://example.com/article')).toBe(true);
+    expect(isWebUrl('http://sub.domain.org/path?q=1')).toBe(true);
+    expect(isWebUrl('example.com/speed-reading')).toBe(true);
+    expect(isWebUrl('just some random plain text words')).toBe(false);
+    expect(isWebUrl('multi line\ntext url https://example.com')).toBe(false);
+  });
+
+  it('routes raw plain text through clipText into a valid WebClipBook', async () => {
+    const raw =
+      'Rapid serial visual presentation enables high speed reading by fixing the focal point.\nSecond paragraph discusses cadence pauses.';
+    const res = await clipText(raw);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.book.format).toBe('web');
+      expect(res.book.paragraphs.length).toBe(2);
+      expect(res.book.paragraphs[0]?.text).toContain('Rapid serial visual presentation');
+    }
+  });
+
+  it('rejects empty text in clipText', async () => {
+    const res = await clipText('   ');
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.kind).toBe('empty-clip');
+    }
+  });
+
+  it('routes URL through clipUrl with network fetch', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () => SAMPLE_HTML,
+    } as unknown as Response);
+
+    try {
+      const res = await clipUrl('https://example.com/article');
+      expect(global.fetch).toHaveBeenCalledWith('https://example.com/article');
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.book.title).toContain('The Science of RSVP Speed Reading');
+      }
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('handleSharedIntake routes URL inputs to clipUrl and text inputs to clipText', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () => SAMPLE_HTML,
+    } as unknown as Response);
+
+    try {
+      // URL input
+      const urlRes = await handleSharedIntake('https://example.com/shared-url');
+      expect(urlRes?.ok).toBe(true);
+      if (urlRes?.ok) {
+        expect(urlRes.book.title).toContain('The Science of RSVP Speed Reading');
+      }
+
+      // Plain text input
+      const textRes = await handleSharedIntake('Punctuation pauses grant consolidation time.');
+      expect(textRes?.ok).toBe(true);
+      if (textRes?.ok) {
+        expect(textRes.book.paragraphs[0]?.text).toContain('Punctuation pauses');
+      }
+
+      // Empty or null input
+      const nullRes = await handleSharedIntake(null);
+      expect(nullRes).toBeNull();
+      const emptyRes = await handleSharedIntake('   ');
+      expect(emptyRes).toBeNull();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('checkAndroidShareIntent delegates to handleSharedIntake', async () => {
+    const res = await checkAndroidShareIntent();
+    // In test environment without Tauri backend, returns null cleanly
+    expect(res).toBeNull();
+  });
+
+  it('getInitialSharedText returns null in non-Tauri environment', async () => {
+    const text = await getInitialSharedText();
+    expect(text).toBeNull();
+  });
+});
+
 

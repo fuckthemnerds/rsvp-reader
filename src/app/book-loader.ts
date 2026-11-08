@@ -5,7 +5,7 @@ import { tokenizeParagraphs } from '../engine/tokenize';
 import type { Chunk, SourceLocator } from '../engine/types';
 import { ingestInWorker } from '../ingest/index';
 import type { DocumentBook, Paragraph } from '../ingest/types';
-import { checkAndroidShareIntent, fetchAndIngestUrl } from '../scraper/index';
+import { fetchAndIngestUrl, handleSharedIntake } from '../scraper/index';
 import { recordReadingSession } from '../storage/analytics';
 import {
   type Annotation,
@@ -253,7 +253,7 @@ export async function startupApp(
     await loadBook(SAMPLE_BOOK);
   }
 
-  const shared = await checkAndroidShareIntent();
+  const shared = await handleSharedIntake();
   if (shared?.ok) {
     await saveBook(shared.book);
     await loadBook(shared.book);

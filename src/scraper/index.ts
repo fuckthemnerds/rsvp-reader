@@ -53,9 +53,18 @@ export async function ingestAndroidShare(input: {
   title?: string;
 }): Promise<WebClipResult> {
   if (input.text && input.text.trim().length > 0) {
-    // Direct text share — wrap as minimal HTML
+    const lines = input.text
+      .trim()
+      .split(/\n+/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const html =
+      lines.length > 1
+        ? lines.map((p) => `<p>${p}</p>`).join('\n')
+        : `<p>${input.text.trim()}</p>`;
+    // Direct text share — wrap as HTML paragraphs
     const clip: RawClip = {
-      html: `<html><body>${input.text.trim()}</body></html>`,
+      html: `<html><body>${html}</body></html>`,
       url: input.url ?? 'android-share:text',
       timestamp: Date.now(),
       route: 'android-share',
@@ -63,12 +72,7 @@ export async function ingestAndroidShare(input: {
     return processWebClip(clip);
   }
   if (input.url) {
-    // URL share — fetch via Rust HTTP (route 4)
-    // This will be handled by the Rust invoke handler
-    return {
-      ok: false,
-      error: { kind: 'empty-clip', reason: 'URL share requires Rust HTTP fetch' },
-    };
+    return fetchAndIngestUrl(input.url);
   }
   return { ok: false, error: { kind: 'empty-clip', reason: 'No text or URL in share intent' } };
 }
@@ -176,19 +180,76 @@ export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
 }
 
 /**
- * Check for pending Android Share Intent on app startup or resume.
+ * Clip and ingest a web URL via native Tauri or web fetch.
  */
-export async function checkAndroidShareIntent(): Promise<WebClipResult | null> {
+export async function clipUrl(url: string): Promise<WebClipResult> {
+  return fetchAndIngestUrl(url);
+}
+
+/**
+ * Ingest raw plain text into a readable WebClipBook.
+ */
+export async function clipText(text: string, title?: string): Promise<WebClipResult> {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: { kind: 'empty-clip', reason: 'Shared text cannot be empty' },
+    };
+  }
+  return ingestAndroidShare(title !== undefined ? { text: trimmed, title } : { text: trimmed });
+}
+
+/**
+ * Checks if a string looks like a web URL.
+ */
+export function isWebUrl(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.includes('\n')) return false;
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[^\s]*)?$/i.test(trimmed) && !trimmed.includes(' ')) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Retrieves initial shared text or URL passed from Android ACTION_SEND intent or CLI arguments.
+ */
+export async function getInitialSharedText(): Promise<string | null> {
   try {
     const mod = await import('@tauri-apps/api/core').catch(() => null);
     if (!mod || typeof mod.invoke !== 'function') return null;
-    const textOrUrl = await mod.invoke<string | null>('check_android_intent');
-    if (!textOrUrl || textOrUrl.trim().length === 0) return null;
-    if (textOrUrl.startsWith('http://') || textOrUrl.startsWith('https://')) {
-      return fetchAndIngestUrl(textOrUrl);
+    let text = await mod.invoke<string | null>('get_initial_shared_text').catch(() => null);
+    if (!text) {
+      text = await mod.invoke<string | null>('check_android_intent').catch(() => null);
     }
-    return ingestAndroidShare({ text: textOrUrl });
+    return text && text.trim().length > 0 ? text.trim() : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Routes shared text or URL into either clipUrl or clipText.
+ * If textOrUrl is not provided, queries getInitialSharedText().
+ */
+export async function handleSharedIntake(
+  textOrUrl?: string | null,
+): Promise<WebClipResult | null> {
+  const input = textOrUrl !== undefined ? textOrUrl : await getInitialSharedText();
+  if (!input || input.trim().length === 0) return null;
+  const trimmed = input.trim();
+
+  if (isWebUrl(trimmed)) {
+    return clipUrl(trimmed);
+  }
+  return clipText(trimmed);
+}
+
+/**
+ * Check for pending Android Share Intent on app startup or resume.
+ */
+export async function checkAndroidShareIntent(): Promise<WebClipResult | null> {
+  return handleSharedIntake();
 }
