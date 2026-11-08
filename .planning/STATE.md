@@ -1,35 +1,35 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.0
-milestone_name: hardening
-status: complete
-stopped_at: "2026-11-05T20:00:00+01:00"
-last_updated: "2026-11-05T20:00:00+01:00"
-last_activity: "2026-11-05 -- Phase 17 complete and verified (10/10 must-haves). All 17 phases complete."
+milestone: v1.1
+milestone_name: quality-and-platform-hardening
+status: ready
+stopped_at: "2026-11-08T22:55:00+01:00"
+last_updated: "2026-11-08T22:55:00+01:00"
+last_activity: "2026-11-08 -- Planned Phases 18, 19, and 20 covering Space toggle, jitter test, Biome zero-warning linting, main.ts modularization, Tauri Linux packaging, Android intent wiring, and sync conflict UI."
 progress:
-  total_phases: 17
+  total_phases: 20
   completed_phases: 17
-  total_plans: 35
+  total_plans: 42
   completed_plans: 35
-  percent: 100
+  percent: 83
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated: 2026-11-05)
+See: .planning/PROJECT.md (updated: 2026-11-08)
 
 **Core value:** If everything else fails, the RSVP viewport must keep the pivot glyph pinned to a fixed pixel column with zero horizontal jitter while chunks advance.
-**Current focus:** Phase 17 completed (Dashboard streamline, vim H keybind, notes save fix, themes/presets removal, dropdown styling & sharp corners, icon-only submenu back button, Syncthing directory picker with lock dialog, and multi-monitor text clarity).
+**Current focus:** Phase 18: Quality Hardening, Jitter Gate & Codebase Hygiene (Space key play/pause toggle fix, Playwright jitter gate pass, Biome lint warnings remediation, god-object main.ts decomposition, and documentation status synchronization).
 
 ## Current Position
 
-Phase: 17 of 17 (UI Polish, Syncthing Folder Picker & Font Rendering Clarity)
-Status: Complete (all 3 plans verified)
-Last activity: 2026-11-05 -- Phase 17 complete: 10/10 must-haves verified by independent verifier. 551 Vitest tests passing. Typecheck, build, and lint clean.
+Phase: 18 of 20 (Quality Hardening, Jitter Gate & Codebase Hygiene)
+Status: Ready for execution (all 3 plans authored)
+Last activity: 2026-11-08 -- Phases 18, 19, 20 planned across 7 atomic execution plans. 557 Vitest tests and 3 Rust tests passing.
 
-Progress: [██████████] 100%
+Progress: [████████░░] 85%
 
 ## Performance Metrics
 
@@ -60,6 +60,9 @@ Progress: [██████████] 100%
 | 15 | 4 | Complete (Notes & Highlights + Position-Stable Chunk Resizing) |
 | 16 | 5 | Complete (Tauri-only, SQLite & Syncthing sync hardening) |
 | 17 | 3 | Complete (UI Polish, Syncthing Folder Picker & Font Rendering Clarity) |
+| 18 | 3 | Ready (Quality Hardening, Jitter Gate & Codebase Hygiene) |
+| 19 | 2 | Ready (Tauri Native Packaging & Platform Hardening) |
+| 20 | 2 | Ready (Sync Conflict UI & Reading Precision) |
 
 ## Accumulated Context
 

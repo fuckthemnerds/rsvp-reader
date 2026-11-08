@@ -22,6 +22,9 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 15: Notes & Highlights + Position-Stable Chunk Resizing** — Token-anchored chunk resizing and progress resume, multi-color annotations with note text, pause-view selection toolbar and RSVP display, sidebar notes panel, server-free `<md5>.notes.json` sync, and Markdown export
 - [x] **Phase 16: Tauri-only, SQLite Storage & Syncthing Sync Hardening** — Drop the browser/PWA target, replace IndexedDB + localStorage with SQLite (`tauri-plugin-sql`), make sync Syncthing-only and actually wired end-to-end (folder setting, pull-on-open, notes sync, atomic writes, conflict-file merge), plus housekeeping fixes
 - [x] **Phase 17: UI Polish, Syncthing Folder Picker & Font Rendering Clarity** — Rename Dashboard, fix switching grey screen, restore vim H keybind, fix notes saving, remove themes/presets, fix dropdown styling and sharp corners, icon-only submenu back button, Syncthing directory picker with lock dialog, and multi-monitor text clarity
+- [ ] **Phase 18: Quality Hardening, Jitter Gate & Codebase Hygiene** — Space key play/pause toggle fix, Playwright jitter gate pass, Biome lint warnings remediation, god-object main.ts decomposition, and documentation status synchronization
+- [ ] **Phase 19: Tauri Native Packaging & Platform Hardening** — Linux Wayland bundle build via nix-shell, GPU/Wayland diagnostics telemetry (PLAT-06), and Android target setup with storage permissions & ACTION_SEND intent filter (PLAT-08)
+- [ ] **Phase 20: Sync Conflict UI & Reading Precision** — Interactive visual sync conflict resolution UI (SYNC-04), deep Foliate CFI round-trip positioning (ING-08), and CI coverage enforcement (QA-04)
 
 ## Phase Details
 
@@ -248,9 +251,40 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
   10. Text clarity on lower-resolution monitors is enhanced by removing forced grayscale antialiasing, enabling subpixel text rendering, optimizing layer compositing, and offering a Text Clarity configuration.
 **Plans**: 3 created (3 complete, verified)
 
+### Phase 18: Quality Hardening, Jitter Gate & Codebase Hygiene
+**Goal**: Restore play/pause Space key toggle while preserving optional hold-to-read, ensure the Playwright jitter gate test (`verify-rsvp.cjs`) passes cleanly with zero jitter, resolve all 103 Biome lint warnings, modularize `src/main.ts` into isolated controllers, and synchronize requirements and documentation status.
+**Depends on**: Phase 17
+**Requirements**: ERGO-01, QA-01, QA-02, TECH-01, DOCS-01
+**Success Criteria** (what must be TRUE):
+  1. Space key toggles play/pause cleanly on tap without requiring continuous holding; `npm run test:jitter` passes with zero jitter (<0.05px) and correct WPM assertions.
+  2. All 103 Biome lint warnings across `src/` and `tests/` are resolved; `npm run lint` reports 0 errors and 0 warnings.
+  3. `src/main.ts` is modularized by extracting keyboard shortcuts and view routing into dedicated controllers, bringing `main.ts` under 350 lines.
+  4. `AGENTS.md` and `.planning/REQUIREMENTS.md` reflect current truth, ticking off completed requirements and removing outdated caveats.
+**Plans**: 3 created (0 complete)
+
+### Phase 19: Tauri Native Packaging & Platform Hardening
+**Goal**: Verify native Linux bundle build via Tauri in `nix-shell`, implement renderer telemetry/diagnostics (`PLAT-06`), and configure the Android target with intent filtering (`PLAT-08`).
+**Depends on**: Phase 18
+**Requirements**: PLAT-01, PLAT-02, PLAT-03, PLAT-06, PLAT-08
+**Success Criteria** (what must be TRUE):
+  1. `tauri build` compiles and packages native Linux bundles (`.deb` / `.AppImage`) in `nix-shell` successfully.
+  2. Renderer & GPU diagnostics command (`PLAT-06`) surfaces Wayland/DMABUF/software fallback status in the Dashboard system health card.
+  3. Android project is initialized with Tauri v2 Android target, configured with Syncthing local folder permissions and `ACTION_SEND` intent filter for web/text clipping.
+**Plans**: 2 created (0 complete)
+
+### Phase 20: Sync Conflict UI & Reading Precision
+**Goal**: Build an interactive sync conflict resolution UI (`SYNC-04`), enhance EPUB foliate CFI round-trip precision (`ING-08`), and establish CI test coverage thresholds (`QA-04`).
+**Depends on**: Phase 19
+**Requirements**: SYNC-04, ING-08, QA-04
+**Success Criteria** (what must be TRUE):
+  1. Conflicting `<md5>.json` or `<md5>.notes.json` states present a side-by-side visual diff modal allowing the user to inspect differences and choose "Keep Local", "Accept Remote", or "Merge Both".
+  2. Granular sub-paragraph CFI locators are preserved during EPUB ingestion and pause-view/RSVP synchronization.
+  3. Vitest coverage configuration enforces 90%+ branch and statement thresholds on engine, storage, and sync modules.
+**Plans**: 2 created (0 complete)
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12 → 13 → 14 → 15 → 16 → 17
+Phases execute in numeric order: 1 → ... → 17 → 18 → 19 → 20
 
-[██████████] 100% (17/17 phases complete)
+[████████░░] 85% (17/20 phases complete)
