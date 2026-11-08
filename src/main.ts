@@ -3,8 +3,7 @@ import { buildChunks, findChunkIndexForToken } from './engine/chunk';
 import { createPlayer, createRealClock } from './engine/player';
 import type { Player, PlayerState } from './engine/player';
 import { tokenizeParagraphs } from './engine/tokenize';
-import type { Chunk, SourceLocator } from './engine/types';
-import { HIGHLIGHT_MODES, type HighlightMode } from './engine/types';
+import type { Chunk, HighlightMode, SourceLocator } from './engine/types';
 import { DEFAULT_WPM, stepWpm } from './engine/wpm';
 import { createViewport } from './ui/viewport';
 import { createTypographyStudio } from './ui/typography';
@@ -12,14 +11,10 @@ import { createPauseView } from './ui/pause-view';
 import { createLibraryDrawer } from './ui/library-drawer';
 import { createSidebar, createNotesPanel } from './ui/sidebar';
 import { createHubView } from './ui/hub-view';
-import { createBadgeControls } from './ui/controls';
+import { createControlsBar } from './ui/controls-bar';
 import { attachTouchControls } from './ui/touch';
 import { attachKeyboardControls } from './ui/key-bindings';
 import { createTopBar } from './ui/header';
-import {
-  iconSubtract,
-  iconAdd,
-} from './ui/icons';
 import { ingestInWorker } from './ingest/index';
 import type { DocumentBook, Paragraph } from './ingest/types';
 import { SAMPLE_BOOK } from './data/sample-book';
@@ -97,13 +92,13 @@ function setView(view: 'hub' | 'reader'): void {
     }
     topBar.element.style.display = 'none';
     stage.style.display = 'none';
-    controlsWrapper.style.display = 'none';
+    controlsBar.element.style.display = 'none';
     void hubView?.show();
   } else {
     hubView?.hide();
     topBar.element.style.display = '';
     stage.style.display = '';
-    controlsWrapper.style.display = '';
+    controlsBar.element.style.display = '';
     if (player) {
       render(player.getState());
     }
@@ -128,61 +123,22 @@ const topBar = createTopBar(doc, {
 });
 root.prepend(topBar.element);
 
-// ==========================================================================
-// Controls HUD (.controls-wrapper)
-// ==========================================================================
-const controlsWrapper = doc.createElement('div');
-controlsWrapper.className = 'controls-wrapper';
-
-const controls = doc.createElement('div');
-controls.className = 'controls';
-
-const controlsLeft = doc.createElement('div');
-controlsLeft.className = 'controls-left';
-
-// Speed Stepper Group (±10 WPM)
-const wpmControlGroup = doc.createElement('div');
-wpmControlGroup.className = 'wpm-control-group';
-
-const wpmMinusBtn = doc.createElement('button');
-wpmMinusBtn.type = 'button';
-wpmMinusBtn.className = 'wpm-step-btn';
-wpmMinusBtn.title = 'Decrease speed by 10 WPM (Down Arrow)';
-wpmMinusBtn.append(iconSubtract());
-wpmMinusBtn.addEventListener('click', (e) => {
-  e.stopPropagation();
-  if (player !== undefined) {
-    const next = stepWpm(player.getState().wpm, -1);
-    currentWpm = next;
-    player.setWpm(next);
-  }
-});
-
-const wpmLabel = doc.createElement('button');
-wpmLabel.className = 'wpm-readout';
-wpmLabel.type = 'button';
-wpmLabel.title = 'Click to type exact WPM (50-1500)';
-
-const wpmPlusBtn = doc.createElement('button');
-wpmPlusBtn.type = 'button';
-wpmPlusBtn.className = 'wpm-step-btn';
-wpmPlusBtn.title = 'Increase speed by 10 WPM (Up Arrow)';
-wpmPlusBtn.append(iconAdd());
-wpmPlusBtn.addEventListener('click', (e) => {
-  e.stopPropagation();
-  if (player !== undefined) {
-    const next = stepWpm(player.getState().wpm, 1);
-    currentWpm = next;
-    player.setWpm(next);
-  }
-});
-
-wpmControlGroup.append(wpmMinusBtn, wpmLabel, wpmPlusBtn);
-
-// Badge controls (Chunk size numeric input & Highlight mode popover)
-const badgeControls = createBadgeControls(doc, {
+const controlsBar = createControlsBar(doc, {
+  initialWpm: currentWpm,
   initialChunkSize: wordsPerChunk,
   initialHighlightMode: highlightMode,
+  onStepWpm: (delta) => {
+    if (player !== undefined) {
+      const next = stepWpm(player.getState().wpm, delta);
+      currentWpm = next;
+      player.setWpm(next);
+      controlsBar.setWpm(next);
+    }
+  },
+  onSetWpm: (wpm) => {
+    currentWpm = wpm;
+    player?.setWpm(wpm);
+  },
   onChunkSizeChange: (nextChunkSize) => {
     const currentTokenIndex = chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;
     wordsPerChunk = nextChunkSize;
@@ -192,27 +148,9 @@ const badgeControls = createBadgeControls(doc, {
     highlightMode = nextMode;
     player?.setHighlightMode(nextMode);
   },
+  getCurrentWpm: () => player?.getState().wpm ?? currentWpm ?? DEFAULT_WPM,
 });
-
-controlsLeft.append(wpmControlGroup, badgeControls.element);
-
-// Progress section
-const progressSection = doc.createElement('div');
-progressSection.className = 'progress-section';
-
-const progressLabel = doc.createElement('div');
-progressLabel.className = 'progress';
-
-const progressTrack = doc.createElement('div');
-progressTrack.className = 'progress-track';
-const progressFill = doc.createElement('div');
-progressFill.className = 'progress-fill';
-progressTrack.append(progressFill);
-progressSection.append(progressLabel, progressTrack);
-
-controls.append(controlsLeft, progressSection);
-controlsWrapper.append(controls);
-root.append(controlsWrapper);
+root.append(controlsBar.element);
 
 // ==========================================================================
 // Reading Session Analytics
@@ -257,29 +195,10 @@ function render(state: PlayerState): void {
   const nextChunks = index >= 0 ? chunks.slice(index + 1, index + 1 + count) : [];
   typography.setContextChunks(previousChunks, nextChunks);
 
-  wpmLabel.textContent = `${state.wpm} WPM`;
-  const pct = chunks.length > 0 && index >= 0 ? Math.round(((index + 1) / chunks.length) * 100) : 0;
-  progressFill.style.width = `${pct}%`;
-
-  const remainingWords = Math.max(0, chunks.length - (index + 1)) * wordsPerChunk;
-  const wpm = state.wpm > 0 ? state.wpm : DEFAULT_WPM;
-  const remainingMinutes = remainingWords / wpm;
-  let timeLeftStr: string;
-  if (remainingMinutes < 1) {
-    timeLeftStr = '< 1 min left';
-  } else if (remainingMinutes < 60) {
-    timeLeftStr = `${Math.ceil(remainingMinutes)} min left`;
-  } else {
-    timeLeftStr = `${Math.floor(remainingMinutes / 60)}h ${Math.round(remainingMinutes % 60)}m left`;
-  }
-
-  progressLabel.textContent =
-    state.chunkIndex < 0
-      ? '0 / 0'
-      : `${pct}% • ${timeLeftStr} (${state.chunkIndex + 1}/${chunks.length})`;
-
-  badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
-  badgeControls.highlightControl.setMode(state.highlightMode);
+  controlsBar.setWpm(state.wpm);
+  controlsBar.updateProgress(index, chunks.length, wordsPerChunk, state.wpm);
+  controlsBar.setWordsPerChunk(wordsPerChunk);
+  controlsBar.setHighlightMode(state.highlightMode);
 
   // Progress and sync updates on state change
   if (index >= 0 && state.chunk) {
@@ -501,70 +420,6 @@ const libraryDrawer = createLibraryDrawer(doc, {
   },
 });
 
-function _cycleHighlightMode(): void {
-  const index = HIGHLIGHT_MODES.indexOf(highlightMode);
-  const next = HIGHLIGHT_MODES[(index + 1) % HIGHLIGHT_MODES.length];
-  if (next === undefined) return;
-  highlightMode = next;
-  badgeControls.highlightControl.setMode(next);
-  player?.setHighlightMode(next);
-}
-
-let isEditingWpm = false;
-
-wpmLabel.addEventListener('click', () => {
-  if (isEditingWpm) return;
-  isEditingWpm = true;
-
-  const current = player?.getState().wpm ?? currentWpm ?? DEFAULT_WPM;
-  const input = doc.createElement('input');
-  input.type = 'number';
-  input.min = '50';
-  input.max = '1500';
-  input.value = String(current);
-  input.className = 'wpm-inline-input';
-
-  let committed = false;
-
-  const finish = (save: boolean) => {
-    if (committed) return;
-    committed = true;
-    let clamped: number | undefined;
-    if (save) {
-      const parsed = Number.parseInt(input.value, 10);
-      if (!Number.isNaN(parsed)) {
-        clamped = Math.max(50, Math.min(1500, parsed));
-        currentWpm = clamped;
-      }
-    }
-    if (input.parentNode) {
-      input.replaceWith(wpmLabel);
-    }
-    isEditingWpm = false;
-    if (clamped !== undefined) {
-      player?.setWpm(clamped);
-      wpmLabel.textContent = `${clamped} WPM`;
-    }
-  };
-
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      finish(true);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      finish(false);
-    }
-  });
-
-  input.addEventListener('blur', () => {
-    finish(true);
-  });
-
-  wpmLabel.replaceWith(input);
-  input.focus();
-  input.select();
-});
 
 // ==========================================================================
 // Tap-to-Read Touch & Screen Controls
@@ -614,7 +469,7 @@ attachKeyboardControls({
   onStepChunk: (delta) => {
     const currentTokenIndex = chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;
     wordsPerChunk = Math.max(1, Math.min(4, wordsPerChunk + delta));
-    badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
+    controlsBar.setWordsPerChunk(wordsPerChunk);
     rebuild(currentTokenIndex);
   },
   onRestartParagraph: () => player?.restartParagraph(),
@@ -660,8 +515,8 @@ attachKeyboardControls({
     }
   },
   onEscape: () => {
-    if (badgeControls.highlightControl.isOpen()) {
-      badgeControls.highlightControl.close();
+    if (controlsBar.isHighlightMenuOpen()) {
+      controlsBar.closeHighlightMenu();
     } else if (pauseView?.isOpen()) {
       pauseView.close();
     } else if (sidebar?.isOpen()) {
