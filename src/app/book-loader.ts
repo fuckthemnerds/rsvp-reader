@@ -28,6 +28,9 @@ import { fetchDashboardData } from '../storage/dashboard';
 import {
   type SyncEngine,
   type SyncState,
+  type PendingConflict,
+  type ConflictResolutionChoice,
+  checkAndPromptConflicts,
   findConflictFiles,
   resolveNotesConflicts,
   resolveStateConflicts,
@@ -52,6 +55,7 @@ export interface BookLoaderContext {
   syncEngine: SyncEngine;
   getWordsPerChunk: () => number;
   getCurrentWpm: () => number;
+  onConflictPrompt?: (conflict: PendingConflict) => Promise<ConflictResolutionChoice>;
   onBookLoaded: (payload: BookLoadedPayload) => void;
 }
 
@@ -90,33 +94,44 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
     if (syncEngine.isConfigured()) {
       const transport = syncEngine.getTransport();
 
-      // 1. Scan for and merge any Syncthing conflict files for book.id
+      // 1. Scan for and resolve any Syncthing conflict files for book.id
       try {
-        const allFiles = transport.listRaw ? await transport.listRaw() : [];
-        if (allFiles.length > 0) {
-          const { stateConflicts, notesConflicts } = findConflictFiles(allFiles, book.id);
-          if (stateConflicts.length > 0) {
-            const existingRemote = await syncEngine.load(book.id);
-            const baseState = existingRemote.ok
-              ? existingRemote.state
-              : syncEngine.createInitialState(
-                  book.id,
-                  saved?.locator ?? { kind: 'cfi', cfi: '' },
-                  currentWpm,
-                );
-            await resolveStateConflicts(book.id, baseState, stateConflicts, transport);
+        const existingRemote = await syncEngine.load(book.id);
+        const baseState: SyncState = existingRemote.ok
+          ? existingRemote.state
+          : {
+              bookId: book.id,
+              tokenIndex: targetTokenIndex,
+              locator: saved?.locator ?? { kind: 'cfi', cfi: '' },
+              wpm: currentWpm,
+              bookmarks: [],
+              lastModified: saved?.lastReadAt ?? 0,
+              version: 1,
+            };
+
+        const conflictResult = await checkAndPromptConflicts(
+          book.id,
+          baseState,
+          bookAnnotations,
+          transport,
+          context.onConflictPrompt,
+        );
+
+        if (conflictResult.hasConflict) {
+          targetTokenIndex = conflictResult.state.tokenIndex;
+          currentWpm = conflictResult.state.wpm;
+          bookAnnotations = conflictResult.annotations;
+          for (const anno of bookAnnotations) {
+            await saveAnnotation(anno);
           }
-          if (notesConflicts.length > 0) {
-            bookAnnotations = await resolveNotesConflicts(
-              book.id,
-              bookAnnotations,
-              notesConflicts,
-              transport,
-            );
-            for (const anno of bookAnnotations) {
-              await saveAnnotation(anno);
-            }
-          }
+          await saveProgress({
+            bookId: book.id,
+            chunkIndex: 0,
+            tokenIndex: targetTokenIndex,
+            locator: conflictResult.state.locator,
+            wpm: currentWpm,
+            lastReadAt: conflictResult.state.lastModified,
+          });
         }
       } catch {
         // ignore conflict merge errors
@@ -126,7 +141,8 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
       try {
         const remote = await syncEngine.load(book.id);
         if (remote.ok) {
-          const localLastRead = saved?.lastReadAt ?? 0;
+          const currentSaved = await getProgress(book.id);
+          const localLastRead = currentSaved?.lastReadAt ?? saved?.lastReadAt ?? 0;
           if (remote.state.lastModified > localLastRead) {
             targetTokenIndex = remote.state.tokenIndex;
             currentWpm = remote.state.wpm;

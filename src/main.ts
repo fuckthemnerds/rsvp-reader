@@ -22,8 +22,15 @@ import type { Chunk, HighlightMode, SourceLocator } from './engine/types';
 import { DEFAULT_WPM, stepWpm } from './engine/wpm';
 import type { DocumentBook, Paragraph } from './ingest/types';
 import type { Annotation, StoredBookRecord } from './storage/db';
-import { createSyncEngine } from './sync/index';
+import {
+  createSyncEngine,
+  checkAndPromptConflicts,
+  type PendingConflict,
+  type ConflictResolutionChoice,
+  type SyncState,
+} from './sync/index';
 import { createControlsBar } from './ui/controls-bar';
+import { showConflictDialog } from './ui/conflict-dialog';
 import { createTopBar } from './ui/header';
 import type { createHubView } from './ui/hub-view';
 import { createLibraryDrawer } from './ui/library-drawer';
@@ -190,10 +197,47 @@ function getActiveDraft() {
   return { startToken, endToken, locator, selectedText: state.chunk.text, color: 'yellow' as const };
 }
 
+let activeConflictPrompter: ((conflict: PendingConflict) => Promise<ConflictResolutionChoice>) | null = null;
+export const setConflictPrompter = (
+  prompter: ((conflict: PendingConflict) => Promise<ConflictResolutionChoice>) | null,
+): void => {
+  activeConflictPrompter = prompter;
+};
+
 const bookLoader: BookLoader = createBookLoader({
   syncEngine,
   getWordsPerChunk: () => wordsPerChunk,
   getCurrentWpm: () => currentWpm,
+  onConflictPrompt: async (conflict: PendingConflict) => {
+    if (activeConflictPrompter) {
+      return activeConflictPrompter(conflict);
+    }
+    // In headless test environments where UI is not interacted with,
+    // automatically fall back to 'merge-both'
+    if (typeof process !== 'undefined' && process.env?.VITEST && !(window as any).__RSVP_TEST_PROMPT__) {
+      return 'merge-both';
+    }
+
+    return showConflictDialog(doc, {
+      bookTitle: currentBookTitle || 'Current Book',
+      bookMd5: conflict.bookMd5,
+      conflictFilename: conflict.stateConflicts[0] ?? conflict.notesConflicts[0],
+      local: {
+        tokenIndex: conflict.localState.tokenIndex,
+        totalTokens: paragraphs.reduce((sum, p) => sum + p.text.split(/\s+/).length, 0),
+        lastModified: conflict.localState.lastModified,
+        annotationCount: conflict.localAnnotations.length,
+        wpm: conflict.localState.wpm,
+      },
+      remote: {
+        tokenIndex: conflict.remoteConflictState?.tokenIndex ?? conflict.localState.tokenIndex,
+        totalTokens: paragraphs.reduce((sum, p) => sum + p.text.split(/\s+/).length, 0),
+        lastModified: conflict.remoteConflictState?.lastModified ?? Date.now(),
+        annotationCount: conflict.remoteConflictAnnotations?.length ?? 0,
+        wpm: conflict.remoteConflictState?.wpm ?? conflict.localState.wpm,
+      },
+    });
+  },
   onBookLoaded: (loaded) => {
     currentBookId = loaded.bookId;
     currentBookTitle = loaded.title;
@@ -328,5 +372,53 @@ export const initializeSyncFromStorage = (): Promise<void> => initSync(syncEngin
 export const getCurrentWpm = (): number => currentWpm;
 export const getPlayer = (): Player | undefined => player;
 export const getCurrentTokenIndex = (): number => player?.getState()?.chunk?.tokens[0]?.index ?? 0;
+
+export const checkAndPromptActiveConflicts = async (): Promise<boolean> => {
+  if (!currentBookId || !syncEngine.isConfigured()) return false;
+  const currentState: SyncState = {
+    bookId: currentBookId,
+    tokenIndex: getCurrentTokenIndex(),
+    locator: { kind: 'cfi', cfi: '' },
+    wpm: currentWpm,
+    bookmarks: [],
+    lastModified: Date.now(),
+    version: 1,
+  };
+  const res = await checkAndPromptConflicts(
+    currentBookId,
+    currentState,
+    bookAnnotations,
+    syncEngine.getTransport(),
+    async (conflict) => {
+      return showConflictDialog(doc, {
+        bookTitle: currentBookTitle || 'Current Book',
+        bookMd5: conflict.bookMd5,
+        conflictFilename: conflict.stateConflicts[0] ?? conflict.notesConflicts[0],
+        local: {
+          tokenIndex: conflict.localState.tokenIndex,
+          lastModified: conflict.localState.lastModified,
+          annotationCount: conflict.localAnnotations.length,
+          wpm: conflict.localState.wpm,
+        },
+        remote: {
+          tokenIndex: conflict.remoteConflictState?.tokenIndex ?? 0,
+          lastModified: conflict.remoteConflictState?.lastModified ?? Date.now(),
+          annotationCount: conflict.remoteConflictAnnotations?.length ?? 0,
+          wpm: conflict.remoteConflictState?.wpm,
+        },
+      });
+    },
+  );
+  if (res.hasConflict) {
+    bookAnnotations = res.annotations;
+    pauseView?.setAnnotations(bookAnnotations);
+    notesPanel?.update(bookAnnotations);
+    if (player) {
+      player.seek(findChunkIndexForToken(chunks, res.state.tokenIndex));
+      render(player.getState());
+    }
+  }
+  return res.hasConflict;
+};
 
 void startupApp(syncEngine, loadDocumentBook);

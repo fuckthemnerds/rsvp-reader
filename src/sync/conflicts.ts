@@ -29,6 +29,19 @@ export interface ConflictFiles {
   readonly notesConflicts: string[];
 }
 
+export type ConflictResolutionChoice = 'keep-local' | 'use-remote' | 'merge-both';
+
+export interface PendingConflict {
+  readonly bookId: string;
+  readonly bookMd5: string;
+  readonly stateConflicts: readonly string[];
+  readonly notesConflicts: readonly string[];
+  readonly localState: SyncState;
+  readonly remoteConflictState?: SyncState | undefined;
+  readonly localAnnotations: readonly Annotation[];
+  readonly remoteConflictAnnotations?: readonly Annotation[] | undefined;
+}
+
 /**
  * Find all state and notes conflict files matching a given book MD5 hash.
  * Accepts either `foliate:<md5>` or raw `<md5>`.
@@ -58,12 +71,101 @@ export function findConflictFiles(filenames: string[], bookMd5: string): Conflic
 /**
  * Delete a conflict file using raw delete or bookId delete.
  */
-async function deleteConflictFile(filename: string, transport: SyncTransportImpl): Promise<void> {
+export async function deleteConflictFile(filename: string, transport: SyncTransportImpl): Promise<void> {
   if (transport.deleteRaw) {
     await transport.deleteRaw(filename);
   } else {
     await transport.delete(filename);
   }
+}
+
+/**
+ * Detect pending conflicts for a book and parse remote states without mutating files.
+ */
+export async function getPendingConflict(
+  bookId: string,
+  localState: SyncState,
+  localAnnotations: readonly Annotation[],
+  transport: SyncTransportImpl,
+): Promise<PendingConflict | null> {
+  const targetMd5 = (bookId.startsWith('foliate:') ? bookId.slice(8) : bookId).toLowerCase();
+  const allFiles = transport.listRaw ? await transport.listRaw() : await transport.list();
+  const { stateConflicts, notesConflicts } = findConflictFiles(allFiles, bookId);
+
+  if (stateConflicts.length === 0 && notesConflicts.length === 0) {
+    return null;
+  }
+
+  let remoteConflictState: SyncState | undefined;
+  for (const filename of stateConflicts) {
+    try {
+      const content = transport.readRaw ? await transport.readRaw(filename) : null;
+      if (content) {
+        const parsed = JSON.parse(content) as SyncState;
+        if (
+          parsed &&
+          typeof parsed === 'object' &&
+          typeof parsed.lastModified === 'number' &&
+          Number.isFinite(parsed.lastModified)
+        ) {
+          if (!remoteConflictState || parsed.lastModified > remoteConflictState.lastModified) {
+            remoteConflictState = parsed;
+          }
+        }
+      }
+    } catch {
+      // Ignore parse error
+    }
+  }
+
+  const remoteNotesMap = new Map<string, Annotation>();
+  for (const filename of notesConflicts) {
+    try {
+      const content = transport.readRaw ? await transport.readRaw(filename) : null;
+      if (content) {
+        const parsed = JSON.parse(content) as
+          | BookNotesSyncState
+          | { annotations?: unknown }
+          | unknown[];
+        let notes: readonly Annotation[] = [];
+        if (Array.isArray(parsed)) {
+          notes = parsed as Annotation[];
+        } else if (
+          parsed &&
+          typeof parsed === 'object' &&
+          'annotations' in parsed &&
+          Array.isArray(parsed.annotations)
+        ) {
+          notes = parsed.annotations as Annotation[];
+        }
+
+        for (const note of notes) {
+          if (note && note.id) {
+            const existing = remoteNotesMap.get(note.id);
+            if (!existing || note.updatedAt > existing.updatedAt) {
+              remoteNotesMap.set(note.id, note);
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore parse error
+    }
+  }
+
+  const remoteConflictAnnotations =
+    remoteNotesMap.size > 0 ? Array.from(remoteNotesMap.values()) : undefined;
+
+  return {
+    bookId,
+    bookMd5: targetMd5,
+    stateConflicts,
+    notesConflicts,
+    localState,
+    remoteConflictState,
+    localAnnotations,
+    remoteConflictAnnotations,
+  };
 }
 
 /**
@@ -170,4 +272,133 @@ export async function resolveNotesConflicts(
 
   await writeBookNotes(updatedState, transport);
   return winnerAnnotations;
+}
+
+/**
+ * Execute interactive resolution for a pending conflict based on user choice.
+ * - 'keep-local': Writes local state and notes to transport, cleans up conflict copies.
+ * - 'use-remote': Adopts remote conflict state and notes, writes to transport, cleans up conflict copies.
+ * - 'merge-both': Applies LWW progress and annotation union, writes to transport, cleans up conflict copies.
+ */
+export async function resolveInteractiveConflict(
+  choice: ConflictResolutionChoice,
+  conflict: PendingConflict,
+  transport: SyncTransportImpl,
+): Promise<{ state: SyncState; annotations: Annotation[] }> {
+  let winnerState: SyncState;
+  let winnerAnnotations: Annotation[];
+
+  switch (choice) {
+    case 'keep-local': {
+      winnerState = conflict.localState;
+      winnerAnnotations = [...conflict.localAnnotations];
+      await transport.write(winnerState);
+      const updatedNotes: BookNotesSyncState = {
+        bookId: conflict.bookId,
+        version: 1,
+        lastModified: Date.now(),
+        annotations: winnerAnnotations,
+      };
+      await writeBookNotes(updatedNotes, transport);
+
+      for (const file of conflict.stateConflicts) {
+        try {
+          await deleteConflictFile(file, transport);
+        } catch {}
+      }
+      for (const file of conflict.notesConflicts) {
+        try {
+          await deleteConflictFile(file, transport);
+        } catch {}
+      }
+      break;
+    }
+    case 'use-remote': {
+      winnerState = conflict.remoteConflictState ?? conflict.localState;
+      winnerAnnotations =
+        conflict.remoteConflictAnnotations && conflict.remoteConflictAnnotations.length > 0
+          ? [...conflict.remoteConflictAnnotations]
+          : [...conflict.localAnnotations];
+      await transport.write(winnerState);
+      const updatedNotes: BookNotesSyncState = {
+        bookId: conflict.bookId,
+        version: 1,
+        lastModified: Date.now(),
+        annotations: winnerAnnotations,
+      };
+      await writeBookNotes(updatedNotes, transport);
+
+      for (const file of conflict.stateConflicts) {
+        try {
+          await deleteConflictFile(file, transport);
+        } catch {}
+      }
+      for (const file of conflict.notesConflicts) {
+        try {
+          await deleteConflictFile(file, transport);
+        } catch {}
+      }
+      break;
+    }
+    case 'merge-both':
+    default: {
+      winnerState = await resolveStateConflicts(
+        conflict.bookId,
+        conflict.localState,
+        [...conflict.stateConflicts],
+        transport,
+      );
+      winnerAnnotations = await resolveNotesConflicts(
+        conflict.bookId,
+        conflict.localAnnotations,
+        [...conflict.notesConflicts],
+        transport,
+      );
+      break;
+    }
+  }
+
+  return { state: winnerState, annotations: winnerAnnotations };
+}
+
+/**
+ * Check for conflict files on active books and prompt for resolution or use automatic fallback.
+ */
+export async function checkAndPromptConflicts(
+  bookId: string,
+  localState: SyncState,
+  localAnnotations: readonly Annotation[],
+  transport: SyncTransportImpl,
+  prompter?: (conflict: PendingConflict) => Promise<ConflictResolutionChoice>,
+): Promise<{
+  state: SyncState;
+  annotations: Annotation[];
+  hasConflict: boolean;
+  conflict: PendingConflict | null;
+  choice?: ConflictResolutionChoice;
+}> {
+  const pending = await getPendingConflict(bookId, localState, localAnnotations, transport);
+  if (!pending) {
+    return {
+      state: localState,
+      annotations: [...localAnnotations],
+      hasConflict: false,
+      conflict: null,
+    };
+  }
+
+  let choice: ConflictResolutionChoice = 'merge-both';
+  if (prompter) {
+    choice = await prompter(pending);
+  }
+
+  const resolved = await resolveInteractiveConflict(choice, pending, transport);
+
+  return {
+    state: resolved.state,
+    annotations: resolved.annotations,
+    hasConflict: true,
+    conflict: pending,
+    choice,
+  };
 }

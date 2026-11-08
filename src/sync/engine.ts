@@ -15,6 +15,12 @@ import type {
   SyncTransportImpl,
   Bookmark,
 } from './types';
+import type { Annotation } from '../storage/db';
+import {
+  checkAndPromptConflicts,
+  type PendingConflict,
+  type ConflictResolutionChoice,
+} from './conflicts';
 
 /** Sync engine configuration. */
 export interface SyncConfig {
@@ -248,6 +254,36 @@ export class SyncEngine {
       bookmarks: state.bookmarks.filter((b) => b.id !== bookmarkId),
       lastModified: Date.now(),
     };
+  }
+
+  /** Check and resolve conflict files for a book. */
+  async checkConflicts(
+    bookId: string,
+    currentState: SyncState,
+    currentAnnotations: readonly Annotation[] = [],
+    prompter?: (conflict: PendingConflict) => Promise<ConflictResolutionChoice>,
+  ): Promise<{
+    state: SyncState;
+    annotations: Annotation[];
+    hasConflict: boolean;
+    conflict: PendingConflict | null;
+    choice?: ConflictResolutionChoice;
+  }> {
+    if (!this.isConfigured()) {
+      return {
+        state: currentState,
+        annotations: [...currentAnnotations],
+        hasConflict: false,
+        conflict: null,
+      };
+    }
+    return checkAndPromptConflicts(
+      bookId,
+      currentState,
+      currentAnnotations,
+      this.transport,
+      prompter,
+    );
   }
 
   /** Check for conflicts between local, remote, and incoming state. */

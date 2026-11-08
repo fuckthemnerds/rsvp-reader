@@ -12,22 +12,22 @@ export type ConflictResolutionChoice = 'keep-local' | 'use-remote' | 'merge-both
 
 export interface ConflictVersionInfo {
   readonly tokenIndex: number;
-  readonly totalTokens?: number;
-  readonly progressPercent?: number;
+  readonly totalTokens?: number | undefined;
+  readonly progressPercent?: number | undefined;
   readonly lastModified: number;
   readonly annotationCount: number;
-  readonly wpm?: number;
-  readonly deviceId?: string;
+  readonly wpm?: number | undefined;
+  readonly deviceId?: string | undefined;
 }
 
 export interface ConflictDialogOptions {
   readonly bookTitle: string;
   readonly bookMd5: string;
-  readonly conflictFilename?: string;
+  readonly conflictFilename?: string | undefined;
   readonly local: ConflictVersionInfo;
   readonly remote: ConflictVersionInfo;
   readonly onResolve: (choice: ConflictResolutionChoice) => void | Promise<void>;
-  readonly onCancel?: () => void;
+  readonly onCancel?: (() => void) | undefined;
 }
 
 export interface ConflictDialogHandle {
