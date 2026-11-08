@@ -10,7 +10,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createChunkPicker,
-  createChunkControl,
   createHighlightControl,
   createBadgeControls,
   HIGHLIGHT_MODE_DEFS,

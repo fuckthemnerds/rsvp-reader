@@ -16,7 +16,7 @@
 
 import { EPUB } from 'foliate-js/epub.js';
 import { strFromU8, unzipSync } from 'fflate';
-import type { DocumentBook, IngestError, IngestResult, Paragraph } from './types';
+import type { DocumentBook, IngestResult, Paragraph } from './types';
 import type { SourceLocator } from '../engine/types';
 
 export interface EpubLoader {
@@ -32,12 +32,12 @@ export function createFflateEpubLoader(bytes: Uint8Array): EpubLoader {
   for (const [key, val] of Object.entries(files)) {
     fileMap.set(key, val);
     fileMap.set(key.replace(/^\//, ''), val);
-    fileMap.set('/' + key.replace(/^\//, ''), val);
+    fileMap.set(`/${key.replace(/^\//, '')}`, val);
   }
 
   function findFile(uri: string): Uint8Array | undefined {
     const clean = decodeURI(uri).replace(/^(\.+[/\\])+/, '');
-    return fileMap.get(clean) ?? fileMap.get('/' + clean) ?? fileMap.get(clean.replace(/^\//, ''));
+    return fileMap.get(clean) ?? fileMap.get(`/${clean}`) ?? fileMap.get(clean.replace(/^\//, ''));
   }
 
   return {
@@ -206,7 +206,7 @@ export async function ingestEpub(options: EpubIngestOptions): Promise<IngestResu
       const parser = new DOMParser();
       const wrapped = clean.includes('<html')
         ? clean
-        : '<html xmlns="http://www.w3.org/1999/xhtml"><body>' + clean + '</body></html>';
+        : `<html xmlns="http://www.w3.org/1999/xhtml"><body>${clean}</body></html>`;
       const safeDoc = parser.parseFromString(wrapped, 'application/xhtml+xml');
 
       const title = safeDoc.querySelector('title')?.textContent?.trim() ?? `Chapter ${i + 1}`;

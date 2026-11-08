@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Chunk, HighlightMode, SourceLocator, Token } from '../src/engine/types';
+import type { Chunk, HighlightMode, Token } from '../src/engine/types';
 import { HIGHLIGHT_MODES } from '../src/engine/types';
 import type { ParagraphInput } from '../src/engine/tokenize';
 import { tokenizeParagraphs } from '../src/engine/tokenize';

@@ -101,7 +101,7 @@ export function createLibraryDrawer(
     const url = urlInput.value.trim();
     if (!url || !options.onClipUrl) return;
     clipBtn.disabled = true;
-    const prevText = clipBtn.textContent;
+    const _prevText = clipBtn.textContent;
     clipBtn.textContent = 'Fetching…';
     try {
       await options.onClipUrl(url);

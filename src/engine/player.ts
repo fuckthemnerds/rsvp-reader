@@ -139,10 +139,10 @@ export function createPlayer(options: PlayerOptions): Player {
   let finished = false;
   let wpm = options.wpm === undefined ? DEFAULT_WPM : clampWpm(options.wpm);
   let highlightMode = options.highlightMode ?? DEFAULT_HIGHLIGHT_MODE;
-  let pending: number | undefined = undefined;
+  let pending: number | undefined ;
   let destroyed = false;
   // Memoized: getState() must return the same reference across no-op calls.
-  let lastSnapshot: PlayerState | undefined = undefined;
+  let lastSnapshot: PlayerState | undefined ;
 
   function currentChunk(): Chunk | undefined {
     if (chunkIndex < 0) return undefined;
@@ -318,7 +318,7 @@ export function createPlayer(options: PlayerOptions): Player {
       const lastToken = previous.tokens[previous.tokens.length - 1];
       // `noUncheckedIndexedAccess`: an empty previous chunk carries no evidence
       // of a paragraph break, so keep walking down to index 0.
-      if (lastToken !== undefined && lastToken.paragraphEnd) return j;
+      if (lastToken?.paragraphEnd) return j;
     }
     return 0;
   }

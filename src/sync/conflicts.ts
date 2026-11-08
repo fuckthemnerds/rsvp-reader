@@ -72,7 +72,7 @@ async function deleteConflictFile(filename: string, transport: SyncTransportImpl
  * Returns the winning SyncState.
  */
 export async function resolveStateConflicts(
-  bookId: string,
+  _bookId: string,
   currentState: SyncState,
   conflictFilenames: string[],
   transport: SyncTransportImpl,

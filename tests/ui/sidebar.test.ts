@@ -560,7 +560,7 @@ describe('createNotesPanel', () => {
     expect(editingItem).not.toBeNull();
     const editTextarea = editingItem?.querySelector<HTMLTextAreaElement>('.rsvp-notes-edit__textarea');
     expect(editTextarea?.value).toBe('Interesting point on cadence');
-    editTextarea!.value = 'Updated cadence observation';
+    if (editTextarea) editTextarea.value = 'Updated cadence observation';
     const saveEditBtn = editingItem?.querySelector<HTMLButtonElement>('[data-action="save-edit"]');
     saveEditBtn?.click();
     expect(onEdit).toHaveBeenCalledTimes(1);
@@ -642,7 +642,7 @@ describe('createNotesPanel', () => {
 
     const textarea = composer?.querySelector<HTMLTextAreaElement>('.rsvp-notes-composer__textarea');
     expect(textarea).not.toBeNull();
-    textarea!.value = 'Great concept to practice';
+    if (textarea) textarea.value = 'Great concept to practice';
 
     const saveBtn = composer?.querySelector<HTMLButtonElement>('[data-action="save-composer"]');
     saveBtn?.click();
@@ -681,9 +681,9 @@ describe('createNotesPanel', () => {
 
     const textarea = panel.element.querySelector<HTMLTextAreaElement>('.rsvp-notes-composer__textarea');
     expect(textarea).not.toBeNull();
-    textarea!.value = 'Note via shortcut';
+    if (textarea) textarea.value = 'Note via shortcut';
 
-    textarea!.dispatchEvent(
+    textarea?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
     );
 
@@ -717,9 +717,9 @@ describe('createNotesPanel', () => {
 
     const textarea = panel.element.querySelector<HTMLTextAreaElement>('.rsvp-notes-composer__textarea');
     expect(textarea).not.toBeNull();
-    textarea!.value = 'Note via Enter';
+    if (textarea) textarea.value = 'Note via Enter';
 
-    textarea!.dispatchEvent(
+    textarea?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
     );
 

@@ -147,11 +147,23 @@ export function isNodeEnvironment(): boolean {
  * Driver implementation using `sql.js` (WebAssembly SQLite) for standard web browsers.
  * Loads the local `/sql-wasm.wasm` binary and runs 100% offline.
  */
-export class SqlJsDriver implements SqlDriver {
-  private db: unknown = null;
-  private initPromise: Promise<unknown> | null = null;
+interface SqlJsDatabase {
+  run(query: string, params?: unknown[]): void;
+  getRowsModified?(): number;
+  prepare(query: string): {
+    bind(params: unknown[]): void;
+    step(): boolean;
+    getAsObject(): Record<string, unknown>;
+    free(): void;
+  };
+  close(): void;
+}
 
-  private async getDb(): Promise<any> {
+export class SqlJsDriver implements SqlDriver {
+  private db: SqlJsDatabase | null = null;
+  private initPromise: Promise<SqlJsDatabase> | null = null;
+
+  private async getDb(): Promise<SqlJsDatabase> {
     if (this.db) return this.db;
     if (!this.initPromise) {
       this.initPromise = (async () => {

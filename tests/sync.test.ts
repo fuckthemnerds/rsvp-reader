@@ -4,7 +4,6 @@ import {
   createSyncEngine,
   isSyncStateOversize,
   setMockInvoke,
-  SYNC_STATE_MAX_BYTES,
   type SyncState,
 } from '../src/sync/index';
 

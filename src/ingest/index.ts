@@ -8,9 +8,7 @@
 import { ingestEpub, createFflateEpubLoader } from './epub';
 import { ingestPdfSelectable } from './pdf';
 import type { EpubLoader } from './epub';
-import { bookIdFromMd5 } from './types';
 import type { DocumentBook, IngestError, IngestResult } from './types';
-import type { SourceLocator } from '../engine/types';
 
 export interface IngestInput {
   readonly bytes: Uint8Array;

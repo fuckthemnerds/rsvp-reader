@@ -62,14 +62,15 @@ describe('LocalSyncTransport IPC parameter contract and atomic write safety', ()
     await transport.writeRaw('e2fc714c4727ee9395f324cd2e7f331f.notes.json', rawContent);
 
     expect(calls).toHaveLength(1);
-    const call = calls[0]!;
-    expect(call.cmd).toBe('sync_write');
+    const call = calls[0];
+    expect(call).toBeDefined();
+    expect(call?.cmd).toBe('sync_write');
 
     // Crucial check: parameter key MUST be 'content' matching Rust fn sync_write(path, content)
     expect(call.args).toHaveProperty('content');
     expect(call.args).not.toHaveProperty('contents');
-    expect(call.args['content']).toBe(rawContent);
-    expect(call.args['path']).toBe('/storage/rsvp/e2fc714c4727ee9395f324cd2e7f331f.notes.json');
+    expect(call.args.content).toBe(rawContent);
+    expect(call.args.path).toBe('/storage/rsvp/e2fc714c4727ee9395f324cd2e7f331f.notes.json');
   });
 
   it('write invokes sync_write with parameter "content" (matching Rust)', async () => {
@@ -78,12 +79,13 @@ describe('LocalSyncTransport IPC parameter contract and atomic write safety', ()
 
     expect(res.ok).toBe(true);
     expect(calls).toHaveLength(1);
-    const call = calls[0]!;
-    expect(call.cmd).toBe('sync_write');
+    const call = calls[0];
+    expect(call).toBeDefined();
+    expect(call?.cmd).toBe('sync_write');
     expect(call.args).toHaveProperty('content');
     expect(call.args).not.toHaveProperty('contents');
-    expect(call.args['path']).toBe('/storage/rsvp/e2fc714c4727ee9395f324cd2e7f331f.json');
-    expect(JSON.parse(call.args['content'] as string)).toEqual(sampleState);
+    expect(call.args.path).toBe('/storage/rsvp/e2fc714c4727ee9395f324cd2e7f331f.json');
+    expect(JSON.parse(call.args.content as string)).toEqual(sampleState);
   });
 
   it('customInvoke injection passes custom invoke function to LocalSyncTransport', async () => {
@@ -100,8 +102,8 @@ describe('LocalSyncTransport IPC parameter contract and atomic write safety', ()
     await transport.writeRaw('test.json', '{"test":true}');
 
     expect(customCalls).toHaveLength(1);
-    expect(customCalls[0]!.cmd).toBe('sync_write');
-    expect(customCalls[0]!.args['content']).toBe('{"test":true}');
+    expect(customCalls[0]?.cmd).toBe('sync_write');
+    expect(customCalls[0]?.args.content).toBe('{"test":true}');
     expect(calls).toHaveLength(0); // Global mockInvoke should NOT have been called
   });
 
@@ -121,8 +123,8 @@ describe('LocalSyncTransport IPC parameter contract and atomic write safety', ()
     const list = await transport.list();
 
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.cmd).toBe('sync_list');
-    expect(calls[0]!.args).toEqual({ dir: '/storage/rsvp' });
+    expect(calls[0]?.cmd).toBe('sync_list');
+    expect(calls[0]?.args).toEqual({ dir: '/storage/rsvp' });
     expect(list).toEqual(['foliate:e2fc714c4727ee9395f324cd2e7f331f']);
   });
 

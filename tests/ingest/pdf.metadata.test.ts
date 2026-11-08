@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('pdfjs-dist', () => {
   return {
-    getDocument: (opts: { data: Uint8Array }) => ({
+    getDocument: (_opts: { data: Uint8Array }) => ({
       promise: Promise.resolve({
         numPages: 1,
         getMetadata: async () => ({

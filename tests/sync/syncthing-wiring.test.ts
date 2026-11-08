@@ -18,8 +18,6 @@ import {
   loadDocumentBook,
   syncEngine,
   getCurrentWpm,
-  getPlayer,
-  getCurrentTokenIndex,
 } from '../../src/main';
 
 describe('Syncthing Integration Wiring', () => {

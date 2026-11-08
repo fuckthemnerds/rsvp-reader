@@ -523,7 +523,7 @@ describe('chunk index <-> token index mapping and stability', () => {
           const targetChunk = chunksB[chunkIndexB];
           expect(targetChunk).toBeDefined();
           // The target chunk in B must contain the activeToken or the nearest preceding token
-          const tokensInB = targetChunk!.tokens.map((t) => t.index);
+          const tokensInB = targetChunk?.tokens.map((t) => t.index);
           expect(tokensInB).toContain(activeToken);
         }
       }

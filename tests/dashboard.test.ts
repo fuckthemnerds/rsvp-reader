@@ -35,7 +35,7 @@ function createMockIndexedDB() {
         createIndex: () => {},
       };
     },
-    transaction: (storeNames: string[], _mode: string) => {
+    transaction: (_storeNames: string[], _mode: string) => {
       let pendingRequests = 0;
       const tx = {
         objectStore: (name: string) => {

@@ -36,5 +36,3 @@ self.onmessage = async (event: MessageEvent<IngestRequest>) => {
     self.postMessage(response);
   }
 };
-
-export {};

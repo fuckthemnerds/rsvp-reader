@@ -6,19 +6,19 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { attachTouchControls } from '../src/ui/touch';
 
 function createMockEventTarget() {
-  const listeners: Record<string, ((e: any) => void)[]> = {};
+  const listeners: Record<string, ((e: Event) => void)[]> = {};
 
   return {
-    addEventListener: (type: string, listener: (e: any) => void) => {
+    addEventListener: (type: string, listener: (e: Event) => void) => {
       if (!listeners[type]) listeners[type] = [];
       listeners[type]?.push(listener);
     },
-    removeEventListener: (type: string, listener: (e: any) => void) => {
+    removeEventListener: (type: string, listener: (e: Event) => void) => {
       if (listeners[type]) {
-        listeners[type] = listeners[type]!.filter((l) => l !== listener);
+        listeners[type] = listeners[type]?.filter((l) => l !== listener);
       }
     },
-    dispatchEvent: (event: any) => {
+    dispatchEvent: (event: Event) => {
       const type = event.type;
       for (const listener of listeners[type] ?? []) {
         listener(event);
@@ -29,17 +29,17 @@ function createMockEventTarget() {
 }
 
 describe('attachTouchControls (Hold-to-Read)', () => {
-  let fakeWindow: any;
-  let originalWindow: any;
+  let fakeWindow: ReturnType<typeof createMockEventTarget>;
+  let originalWindow: unknown;
 
   beforeEach(() => {
     fakeWindow = createMockEventTarget();
-    originalWindow = (globalThis as any).window;
-    (globalThis as any).window = fakeWindow;
+    originalWindow = (globalThis as unknown as { window?: unknown }).window;
+    (globalThis as unknown as { window?: unknown }).window = fakeWindow;
   });
 
   afterEach(() => {
-    (globalThis as any).window = originalWindow;
+    (globalThis as unknown as { window?: unknown }).window = originalWindow;
   });
 
   it('triggers onStartHold on pointerdown and onEndHold on pointerup', () => {
@@ -68,7 +68,7 @@ describe('attachTouchControls (Hold-to-Read)', () => {
       clientY: 100,
       target: el,
       preventDefault: vi.fn(),
-    } as any);
+    } as unknown as PointerEvent);
 
     expect(onStartHold).toHaveBeenCalledTimes(1);
     expect(onEndHold).toHaveBeenCalledTimes(0);
@@ -112,7 +112,7 @@ describe('attachTouchControls (Hold-to-Read)', () => {
       clientY: 200,
       target: el,
       preventDefault: vi.fn(),
-    } as any);
+    } as unknown as PointerEvent);
 
     // Pointer up at Y=100 (swiped up > 48px)
     fakeWindow.dispatchEvent({
@@ -155,7 +155,7 @@ describe('attachTouchControls (Hold-to-Read)', () => {
       clientY: 100,
       target: el,
       preventDefault: vi.fn(),
-    } as any);
+    } as unknown as PointerEvent);
 
     // Pointer up at X=100 (swiped left > 48px -> next chunk)
     fakeWindow.dispatchEvent({
@@ -195,7 +195,7 @@ describe('attachTouchControls (Hold-to-Read)', () => {
       clientY: 100,
       target: el,
       preventDefault: vi.fn(),
-    } as any);
+    } as unknown as PointerEvent);
 
     expect(onStartHold).toHaveBeenCalledTimes(1);
 
@@ -233,7 +233,7 @@ describe('attachTouchControls (Hold-to-Read)', () => {
       clientY: 100,
       target: el,
       preventDefault: vi.fn(),
-    } as any);
+    } as unknown as PointerEvent);
 
     // Pointer up at (108, 105) (small movement < 24px and immediate)
     fakeWindow.dispatchEvent({
@@ -275,7 +275,7 @@ describe('attachTouchControls (Hold-to-Read)', () => {
       clientY: 200,
       target: el,
       preventDefault: vi.fn(),
-    } as any);
+    } as unknown as PointerEvent);
 
     fakeWindow.dispatchEvent({
       type: 'pointerup',
@@ -295,7 +295,7 @@ describe('attachTouchControls (Hold-to-Read)', () => {
       clientY: 100,
       target: el,
       preventDefault: vi.fn(),
-    } as any);
+    } as unknown as PointerEvent);
 
     fakeWindow.dispatchEvent({
       type: 'pointerup',

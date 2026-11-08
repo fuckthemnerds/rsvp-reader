@@ -99,7 +99,7 @@ function parseHeading(paragraph: {
     };
   }
   const match = paragraph.text.match(/^(#{1,3})\s+(.*)$/);
-  if (match && match[1] && match[2]) {
+  if (match?.[1] && match[2]) {
     const level = match[1].length as 1 | 2 | 3;
     return {
       isHeading: true,
@@ -280,7 +280,7 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
               return;
             }
             e.stopPropagation();
-            seekPlayer(currentPlayer, chunkIndex >= 0 ? chunkIndex : 0);
+            seekPlayer(currentPlayer, Math.max(chunkIndex , 0));
             closeView();
             currentPlayer.play();
           });
@@ -288,7 +288,7 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
         }
 
         chunkSpan.addEventListener('click', () => {
-          seekPlayer(currentPlayer, chunkIndex >= 0 ? chunkIndex : 0);
+          seekPlayer(currentPlayer, Math.max(chunkIndex , 0));
           closeView();
           currentPlayer.play();
         });
@@ -520,8 +520,8 @@ export function createPauseView(player: Player, viewport: ViewportHandle): Pause
       return;
     }
 
-    const startToken = tokenIndices[0]!;
-    const endToken = tokenIndices[tokenIndices.length - 1]!;
+    const startToken = tokenIndices[0] ?? 0;
+    const endToken = tokenIndices[tokenIndices.length - 1] ?? startToken;
     const selectedText = selected.map((s) => s.textContent ?? '').join(' ');
     const firstSpan = selected[0];
     const chunkSpan = firstSpan?.closest('.rsvp-context-chunk') as HTMLElement | null;

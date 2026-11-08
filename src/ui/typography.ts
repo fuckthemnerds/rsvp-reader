@@ -119,7 +119,7 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
   let contextLineCount = 1;
   let contextAboveChunks: Chunk[] = [];
   let contextBelowChunks: Chunk[] = [];
-  let irlen: string = 'none';
+  let _irlen: string = 'none';
 
   const element = doc.createElement('section');
   element.className = 'rsvp-typography-studio';
@@ -421,7 +421,7 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
       normalized === 'peach' || normalized === 'mint' || normalized === 'parchment'
         ? normalized
         : 'none';
-    irlen = key;
+    _irlen = key;
     irlenSelect.value = key === 'none' ? 'none' : key;
     root.classList.remove('rsvp-irlen-peach', 'rsvp-irlen-mint', 'rsvp-irlen-parchment');
     if (key !== 'none') root.classList.add(`rsvp-irlen-${key}`);

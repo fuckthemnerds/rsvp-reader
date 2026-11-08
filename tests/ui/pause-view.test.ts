@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { createPauseView, type PauseViewHandle } from '../../src/ui/pause-view';
+import { createPauseView, } from '../../src/ui/pause-view';
 import type { Player, PlayerState } from '../../src/engine/player';
 import type { ViewportHandle } from '../../src/ui/viewport';
 import type { Chunk, SourceLocator } from '../../src/engine/types';
@@ -35,8 +35,8 @@ describe('createPauseView', () => {
     },
   ];
 
-  let tokens = tokenizeParagraphs(sampleParagraphs);
-  let chunks = buildChunks(tokens, 3);
+  const tokens = tokenizeParagraphs(sampleParagraphs);
+  const chunks = buildChunks(tokens, 3);
   let viewportEl: HTMLElement;
   let mockViewport: ViewportHandle;
 

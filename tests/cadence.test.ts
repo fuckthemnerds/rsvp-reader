@@ -358,7 +358,7 @@ describe('frameDurationMs — full formula', () => {
       makeToken({ text: 'extraordinarily', charLength: 15, index: 0 }),
       makeToken({ text: 'complicated', charLength: 11, index: 1, punctuation: 'clause' }),
     ]);
-    const lAvg = (15 + 11) / 2; // 13
+    const _lAvg = (15 + 11) / 2; // 13
     // 1 + 0.08*(13 - 6) + 0.5 = 2.06
     const expected = baseDurationMs(300, 2) * 1.6 * (1 + 0.08 * (13 - 6) + 0.5);
     expect(frameDurationMs(chunk, 300, 1)).toBe(expected);

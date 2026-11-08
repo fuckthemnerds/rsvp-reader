@@ -70,7 +70,7 @@ export async function runReadability(html: string, url: string): Promise<Readabi
     // Continue to fallback below
   }
 
-  let title =
+  const title =
     article?.title && article.title.trim() !== ''
       ? article.title.trim()
       : fallbackH1 || fallbackTitle || 'Untitled Web Clip';
@@ -157,7 +157,7 @@ export function splitIntoParagraphs(
     if (currentText === '') {
       currentOffset = charOffset;
     }
-    currentText += text + ' ';
+    currentText += `${text} `;
     charOffset += text.length + 1;
 
     // Check if we're at a block boundary

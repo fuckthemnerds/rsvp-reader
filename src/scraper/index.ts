@@ -11,22 +11,12 @@
  */
 
 import {
-  clipFromWebView,
   processWebClip,
-  createWebViewClipper,
-  type WebViewClipperHandle,
 } from './webview-clipper';
-import { runReadability, splitIntoParagraphs } from './readability';
 import type {
   RawClip,
-  ReadabilityResult,
-  WebClipParagraph,
-  WebClipChapter,
-  WebClipBook,
-  WebClipError,
   WebClipResult,
 } from './types';
-import { getBrowserExtensionFiles } from './browser-extension';
 import { isTauriEnvironment } from '../storage/driver';
 
 // Re-export types
@@ -39,7 +29,7 @@ export type {
   WebClipError,
   WebClipResult,
 } from './types';
-export { type WebViewClipperHandle } from './webview-clipper';
+export type { WebViewClipperHandle } from './webview-clipper';
 
 export { clipFromWebView, processWebClip, createWebViewClipper } from './webview-clipper';
 export { runReadability, splitIntoParagraphs } from './readability';

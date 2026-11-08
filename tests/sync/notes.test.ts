@@ -3,7 +3,6 @@ import {
   getNotesFilename,
   mergeAnnotations,
   readBookNotes,
-  writeBookNotes,
   syncNotesWithRemote,
   type BookNotesSyncState,
 } from '../../src/sync/notes';
@@ -96,7 +95,7 @@ describe('Notes Sync & LWW Merge', () => {
 
     const savedRaw = storage.get('test.notes.json');
     expect(savedRaw).toBeDefined();
-    const parsed = JSON.parse(savedRaw!) as BookNotesSyncState;
+    const parsed = JSON.parse(savedRaw ?? '{}') as BookNotesSyncState;
     expect(parsed.annotations[0]?.id).toBe('a1');
 
     // Read back

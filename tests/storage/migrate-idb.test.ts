@@ -17,7 +17,7 @@ function createMockIndexedDB(data: {
     objectStoreNames: {
       contains: (name: string) => stores.has(name),
     },
-    transaction: (storeNames: string[]) => ({
+    transaction: (_storeNames: string[]) => ({
       objectStore: (name: string) => ({
         getAll: () => {
           const req: { result?: unknown; onsuccess?: () => void; onerror?: () => void } = {};

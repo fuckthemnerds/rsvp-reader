@@ -17,7 +17,7 @@
  */
 
 import * as pdfjsLib from 'pdfjs-dist';
-import type { DocumentBook, IngestError, IngestResult, Paragraph } from './types';
+import type { DocumentBook, IngestResult, Paragraph } from './types';
 import type { SourceLocator } from '../engine/types';
 import { ingestScannedPage, renderPageToCanvas } from './ocr';
 
@@ -63,10 +63,14 @@ export function assignColumns(
   // than the threshold. Boundaries are midpoints, sorted ascending.
   const boundaries: number[] = [];
   for (let i = 1; i < xs.length; i += 1) {
-    const gap = xs[i]! - xs[i - 1]!;
+    const curr = xs[i];
+    const prev = xs[i - 1];
+    if (curr === undefined || prev === undefined) continue;
+    const gap = curr - prev;
     if (gap > threshold) {
-      const mid = (xs[i]! + xs[i - 1]!) / 2;
-      if (boundaries.length === 0 || mid - boundaries[boundaries.length - 1]! > threshold) {
+      const mid = (curr + prev) / 2;
+      const lastBoundary = boundaries[boundaries.length - 1];
+      if (lastBoundary === undefined || mid - lastBoundary > threshold) {
         boundaries.push(mid);
       }
     }
@@ -82,7 +86,7 @@ export function assignColumns(
       if (it.x >= b) col += 1;
       else break;
     }
-    groups[col]!.push(it);
+    groups[col]?.push(it);
   }
   const ordered = groups.flatMap((g) => [...g].sort((a, b) => a.y - b.y || a.x - b.x));
   return { items: ordered, columns };
@@ -272,7 +276,8 @@ export function linesToParagraphs(lines: readonly Line[], lineHeight: number): s
   let current = '';
   let prevY = lines[0]?.y ?? 0;
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (line === undefined) continue;
     if (i > 0 && line.y - prevY > lineHeight * 1.5 && current.length > 0) {
       paragraphs.push(current.trim());
       current = line.text;
