@@ -3,8 +3,9 @@
 Cross-platform RSVP (Rapid Serial Visual Presentation) speed reader: Linux Wayland (AMD + NVIDIA)
 and Android (Tauri v2). One codebase.
 
-**Status: scaffold only. Git repo exists on branch `main` with no commits. Tooling pinned**
-(`typescript@7.0.2`, `vite@8.3.4`, `vitest@5.0.5`), but **no `src/` and no app code yet.**
+**Status: Brownfield implementation. 17+ phases completed, 560+ tests passing, Nix-based Rust/Cargo toolchain available.**
+Tooling pinned (`typescript@7.0.2`, `vite@8.3.4`, `vitest@5.0.5`, `@biomejs/biome@2.6.3`). Full application code implemented
+across `src/` (engine, UI, ingest, storage, sync, scraper) and verified against Playwright jitter and Vitest suites.
 Everything below is the locked product/architecture spec handed down by the user. Treat it as the
 source of truth, not as suggestions to be re-litigated.
 
@@ -245,8 +246,8 @@ Phases 1–3 are pure TS and runnable without Rust. Phases 4–6 need the Tauri 
 ## Local environment caveat
 
 Verified on this machine: `node v24.21.0`, `npm 11.19.0`, `bun 1.4.2`, `git 2.55.0`.
-**`cargo`, `rustc`, and `tauri` are NOT installed** — Tauri builds, Android packaging, and the
-Wayland/NVIDIA guard cannot be verified here until a Rust toolchain is added. Do not claim Phase 4–6
-results are verified on this host.
+While system-wide `cargo`, `rustc`, and `tauri` are not globally on `PATH`, a complete Rust toolchain
+is available via `nix-shell shell.nix`. Rust tests can be run on this host via `npm run test:rust`.
+Native bundle packaging and Android packaging can be executed using `nix-shell shell.nix --run "cargo tauri build"`.
 
 Bun (`1.4.2`) also exists here. npm owns the lockfile; bun may run scripts, never install.

@@ -7,55 +7,55 @@
 
 ### Ingestion
 
-- [ ] **ING-01**: Ingest (EPUB/PDF/OCR) runs in a Web Worker so 500-page imports stay under 1.5 s without UI jank
-- [ ] **ING-02**: Scanned PDF pages are OCR'd at 300 DPI into real text (renderPageToCanvas implemented)
+- [x] **ING-01**: Ingest (EPUB/PDF/OCR) runs in a Web Worker so 500-page imports stay under 1.5 s without UI jank
+- [x] **ING-02**: Scanned PDF pages are OCR'd at 300 DPI into real text (renderPageToCanvas implemented)
 - [x] **ING-03**: 3-column PDFs are detected and sorted top-to-bottom, left-to-right in assignColumns
-- [ ] **ING-04**: EPUB title/author are extracted from OPF metadata and locators record real foliate CFIs per paragraph
+- [x] **ING-04**: EPUB title/author are extracted from OPF metadata and locators record real foliate CFIs per paragraph
 - [x] **ING-05**: PDF title/author are extracted from the document info dict
 - [x] **ING-06**: Line-end hyphen splits are rejoined without losing the separating space
 - [x] **ING-07**: Dead `groupIntoParagraphs` is either removed or implemented correctly with tests
 
 ### Engine & Viewport
 
-- [ ] **ENG-01**: `rebuild` registers `render` exactly once (no duplicate side effects on pause)
-- [ ] **ENG-02**: Anti-jitter grid CSS contract remains pinned and verified by an updated Playwright gate
+- [x] **ENG-01**: `rebuild` registers `render` exactly once (no duplicate side effects on pause)
+- [x] **ENG-02**: Anti-jitter grid CSS contract remains pinned and verified by an updated Playwright gate
 
 ### Storage
 
-- [ ] **STOR-01**: Reading analytics are capped or moved to IndexedDB to prevent unbounded localStorage growth
-- [ ] **STOR-02**: Library backup import validates record shape before writing
+- [x] **STOR-01**: Reading analytics are capped or moved to IndexedDB to prevent unbounded localStorage growth
+- [x] **STOR-02**: Library backup import validates record shape before writing
 
 ### Sync
 
-- [ ] **SYNC-01**: Sync flush always persists the latest state and surfaces sync status with retry
-- [ ] **SYNC-02**: Google Drive read does not create empty files or crash on empty bodies
-- [ ] **SYNC-03**: WebDAV `list()` parses display names reliably across servers
+- [x] **SYNC-01**: Sync flush always persists the latest state and surfaces sync status with retry
+- [x] **SYNC-02**: Google Drive read does not create empty files or crash on empty bodies
+- [x] **SYNC-03**: WebDAV `list()` parses display names reliably across servers
 
 ### Platform & Shell
 
-- [ ] **PLAT-01**: `tauri-bundler >= 2.10.0` is pinned/verified in flake.nix and CI
-- [ ] **PLAT-02**: Rust shell has a test harness covering the NVIDIA guard, Android intent, and sync fs commands
-- [ ] **PLAT-03**: Wayland/NVIDIA guard auto-retries with `--disable-dmabuf` when EGL display creation fails
-- [ ] **PLAT-04**: Release CSP drops `unsafe-inline` and `unsafe-eval`
-- [ ] **PLAT-05**: `@tauri-apps/api` is a runtime dependency (not dev-only)
+- [x] **PLAT-01**: `tauri-bundler >= 2.10.0` is pinned/verified in flake.nix and CI
+- [x] **PLAT-02**: Rust shell has a test harness covering the NVIDIA guard, Android intent, and sync fs commands
+- [x] **PLAT-03**: Wayland/NVIDIA guard auto-retries with `--disable-dmabuf` when EGL display creation fails
+- [x] **PLAT-04**: Release CSP drops `unsafe-inline` and `unsafe-eval`
+- [x] **PLAT-05**: `@tauri-apps/api` is a runtime dependency (not dev-only)
 
 ### Quality & Tooling
 
-- [ ] **QA-01**: ESLint/Prettier (or Biome) is configured and wired into npm scripts
-- [ ] **QA-02**: Playwright jitter gate selectors match the current DOM
-- [ ] **QA-03**: Rust `hash_file_md5` streams the first 10 MB instead of reading the whole file
+- [x] **QA-01**: ESLint/Prettier (or Biome) is configured and wired into npm scripts
+- [x] **QA-02**: Playwright jitter gate selectors match the current DOM
+- [x] **QA-03**: Rust `hash_file_md5` streams the first 10 MB instead of reading the whole file
 
 ### UI
 
-- [ ] **UI-01**: iA Writer Quattro font licensing is verified; replaced or removed if not redistributable
+- [x] **UI-01**: iA Writer Quattro font licensing is verified; replaced or removed if not redistributable
 
 ## v2 Requirements
 
 ### Dashboard
 
-- [ ] **DASH-01**: Hub Dashboard UI component with top-bar launcher and keyboard shortcut `D`
+- [x] **DASH-01**: Hub Dashboard UI component with top-bar launcher and keyboard shortcut `D`
 - [x] **DASH-02**: Reading analytics display with session history, reading time, total words, and average/peak WPM
-- [ ] **DASH-03**: Library reading progress summary and quick book navigation
+- [x] **DASH-03**: Library reading progress summary and quick book navigation
 - [x] **DASH-04**: Sync status monitor with manual trigger and storage health overview
 
 ### Ergonomics & Navigation
@@ -91,14 +91,14 @@
 
 ### Notes, Highlights & Position Stability (Phase 15)
 
-- [ ] **POS-01**: Changing chunk size keeps the reader on the same word (token-anchored remap, no jump)
-- [ ] **POS-02**: Saved progress/resume anchored to token index so a different chunk size resumes on the same word
-- [ ] **ANNO-01**: Annotation model + IndexedDB store (per-book highlights with optional note, multi-color)
-- [ ] **ANNO-02**: Create highlights/notes by word selection in pause view and via `B`/`N` on current RSVP chunk
-- [ ] **ANNO-03**: Render highlight colors in pause view and RSVP viewport without breaking the anti-jitter grid
-- [ ] **ANNO-04**: Sidebar Notes panel: list in reading order, jump-to, edit, delete
-- [ ] **ANNO-05**: Export annotations to Markdown
-- [ ] **ANNO-06**: Server-free sync of annotations via separate `<md5>.notes.json` (LWW merge + tombstones); `<md5>.json` stays < 15 KB
+- [x] **POS-01**: Changing chunk size keeps the reader on the same word (token-anchored remap, no jump)
+- [x] **POS-02**: Saved progress/resume anchored to token index so a different chunk size resumes on the same word
+- [x] **ANNO-01**: Annotation model + IndexedDB store (per-book highlights with optional note, multi-color)
+- [x] **ANNO-02**: Create highlights/notes by word selection in pause view and via `B`/`N` on current RSVP chunk
+- [x] **ANNO-03**: Render highlight colors in pause view and RSVP viewport without breaking the anti-jitter grid
+- [x] **ANNO-04**: Sidebar Notes panel: list in reading order, jump-to, edit, delete
+- [x] **ANNO-05**: Export annotations to Markdown
+- [x] **ANNO-06**: Server-free sync of annotations via separate `<md5>.notes.json` (LWW merge + tombstones); `<md5>.json` stays < 15 KB
 
 ### Tauri-only, SQLite & Syncthing (Phase 16)
 
@@ -143,32 +143,32 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| ING-01 | Phase 1 | Pending |
-| ING-02 | Phase 1 | Pending |
+| ING-01 | Phase 1 | Complete |
+| ING-02 | Phase 1 | Complete |
 | ING-03 | Phase 1 | Complete |
-| ING-04 | Phase 2 | Pending |
+| ING-04 | Phase 2 | Complete |
 | ING-05 | Phase 2 | Complete |
 | ING-06 | Phase 2 | Complete |
 | ING-07 | Phase 2 | Complete |
-| ENG-01 | Phase 3 | Pending |
-| ENG-02 | Phase 3 | Pending |
-| STOR-01 | Phase 4 | Pending |
-| STOR-02 | Phase 4 | Pending |
-| SYNC-01 | Phase 5 | Pending |
-| SYNC-02 | Phase 5 | Pending |
-| SYNC-03 | Phase 5 | Pending |
-| PLAT-01 | Phase 6 | Pending |
-| PLAT-02 | Phase 6 | Pending |
-| PLAT-03 | Phase 6 | Pending |
-| PLAT-04 | Phase 7 | Pending |
-| PLAT-05 | Phase 7 | Pending |
-| QA-01 | Phase 8 | Pending |
-| QA-02 | Phase 8 | Pending |
-| QA-03 | Phase 8 | Pending |
-| UI-01 | Phase 9 | Pending |
-| DASH-01 | Phase 10 | Pending |
+| ENG-01 | Phase 3 | Complete |
+| ENG-02 | Phase 3 | Complete |
+| STOR-01 | Phase 4 | Complete |
+| STOR-02 | Phase 4 | Complete |
+| SYNC-01 | Phase 5 | Complete |
+| SYNC-02 | Phase 5 | Complete |
+| SYNC-03 | Phase 5 | Complete |
+| PLAT-01 | Phase 6 | Complete |
+| PLAT-02 | Phase 6 | Complete |
+| PLAT-03 | Phase 6 | Complete |
+| PLAT-04 | Phase 7 | Complete |
+| PLAT-05 | Phase 7 | Complete |
+| QA-01 | Phase 8 | Complete |
+| QA-02 | Phase 8 | Complete |
+| QA-03 | Phase 8 | Complete |
+| UI-01 | Phase 9 | Complete |
+| DASH-01 | Phase 10 | Complete |
 | DASH-02 | Phase 10 | Complete |
-| DASH-03 | Phase 10 | Pending |
+| DASH-03 | Phase 10 | Complete |
 | DASH-04 | Phase 10 | Complete |
 | ERGO-01 | Phase 11 | Complete |
 | ERGO-02 | Phase 11 | Complete |
@@ -189,14 +189,14 @@
 | UI-04 | Phase 14 | Complete |
 | CTRL-04 | Phase 14 | Complete |
 | VIEW-03 | Phase 14 | Complete |
-| POS-01 | Phase 15 | Pending |
-| POS-02 | Phase 15 | Pending |
-| ANNO-01 | Phase 15 | Pending |
-| ANNO-02 | Phase 15 | Pending |
-| ANNO-03 | Phase 15 | Pending |
-| ANNO-04 | Phase 15 | Pending |
-| ANNO-05 | Phase 15 | Pending |
-| ANNO-06 | Phase 15 | Pending |
+| POS-01 | Phase 15 | Complete |
+| POS-02 | Phase 15 | Complete |
+| ANNO-01 | Phase 15 | Complete |
+| ANNO-02 | Phase 15 | Complete |
+| ANNO-03 | Phase 15 | Complete |
+| ANNO-04 | Phase 15 | Complete |
+| ANNO-05 | Phase 15 | Complete |
+| ANNO-06 | Phase 15 | Complete |
 | PLAT-07 | Phase 16 | Complete |
 | PLAT-08 | Phase 16 | Complete |
 | STOR-03 | Phase 16 | Complete |
@@ -222,4 +222,4 @@
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-10-26 with Phase 15 notes/highlights + position stability*
+*Last updated: 2026-11-08 with Phase 18 quality hardening and traceability reconciliation*
