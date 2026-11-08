@@ -14,6 +14,7 @@ import { createSidebar, createNotesPanel } from './ui/sidebar';
 import { createHubView } from './ui/hub-view';
 import { createBadgeControls } from './ui/controls';
 import { attachTouchControls } from './ui/touch';
+import { attachKeyboardControls } from './ui/key-bindings';
 import {
   iconMenu,
   iconFullscreen,
@@ -656,155 +657,89 @@ attachTouchControls(stage, {
 // ==========================================================================
 // Keyboard Controls
 // ==========================================================================
-window.addEventListener('keydown', (event) => {
-  const target = event.target;
-  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-
-  if (event.key === ' ') {
-    event.preventDefault();
-    if (event.repeat) return;
+attachKeyboardControls({
+  onTogglePlay: () => {
     if (player?.getState().playing) {
       player.pause();
     } else {
       player?.play();
     }
-    return;
-  }
-
-  switch (event.key) {
-    case 'w':
-    case 'W':
-    case 'k':
-    case 'K':
-    case 'ArrowUp':
-      event.preventDefault();
-      if (player !== undefined) {
-        const next = stepWpm(player.getState().wpm, 1);
-        currentWpm = next;
-        player.setWpm(next);
-      }
-      break;
-    case 's':
-    case 'S':
-    case 'j':
-    case 'J':
-    case 'ArrowDown':
-      event.preventDefault();
-      if (player !== undefined) {
-        const next = stepWpm(player.getState().wpm, -1);
-        currentWpm = next;
-        player.setWpm(next);
-      }
-      break;
-    case 'a':
-    case 'A':
-    case 'h':
-    case 'H':
-    case 'ArrowLeft':
-      event.preventDefault();
-      player?.prev();
-      break;
-    case 'd':
-    case 'D':
-    case 'l':
-    case 'L':
-    case 'ArrowRight':
-      event.preventDefault();
-      player?.next();
-      break;
-    case '[': {
-      const currentTokenIndex = chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;
-      wordsPerChunk = Math.max(1, wordsPerChunk - 1);
-      badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
-      rebuild(currentTokenIndex);
-      break;
+  },
+  onStepWpm: (delta) => {
+    if (player !== undefined) {
+      const step: -1 | 1 = delta > 0 ? 1 : -1;
+      const next = stepWpm(player.getState().wpm, step);
+      currentWpm = next;
+      player.setWpm(next);
     }
-    case ']': {
-      const currentTokenIndex = chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;
-      wordsPerChunk = Math.min(4, wordsPerChunk + 1);
-      badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
-      rebuild(currentTokenIndex);
-      break;
+  },
+  onPrev: () => player?.prev(),
+  onNext: () => player?.next(),
+  onStepChunk: (delta) => {
+    const currentTokenIndex = chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;
+    wordsPerChunk = Math.max(1, Math.min(4, wordsPerChunk + delta));
+    badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
+    rebuild(currentTokenIndex);
+  },
+  onRestartParagraph: () => player?.restartParagraph(),
+  onTogglePauseView: () => pauseView?.toggle(),
+  onToggleSidebar: () => sidebar?.toggle(),
+  onQuickHighlight: () => {
+    const state = player?.getState();
+    if (state?.chunk) {
+      const startToken = state.chunk.startIndex;
+      const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
+      const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
+      const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const anno: Annotation = {
+        id,
+        bookId: currentBookId,
+        startToken,
+        endToken,
+        locator,
+        color: 'yellow',
+        selectedText: state.chunk.text,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      void saveAnnotation(anno).then(refreshAnnotations);
     }
-    case 'r':
-    case 'R':
-      player?.restartParagraph();
-      break;
-    case 'f':
-    case 'F':
-    case 'v':
-    case 'V':
-      event.preventDefault();
-      pauseView?.toggle();
-      break;
-    case 'm':
-    case 'M':
-      event.preventDefault();
-      sidebar?.toggle();
-      break;
-    case 'b':
-    case 'B': {
-      const state = player?.getState();
-      if (state?.chunk) {
-        const startToken = state.chunk.startIndex;
-        const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
-        const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
-        const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-        const anno: Annotation = {
-          id,
-          bookId: currentBookId,
-          startToken,
-          endToken,
-          locator,
-          color: 'yellow',
-          selectedText: state.chunk.text,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        };
-        void saveAnnotation(anno).then(refreshAnnotations);
-      }
-      break;
+  },
+  onQuickNote: () => {
+    player?.pause();
+    const state = player?.getState();
+    if (state?.chunk) {
+      const startToken = state.chunk.startIndex;
+      const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
+      const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
+      sidebar?.open();
+      sidebar?.showSubpanel('Notes & Highlights', notesPanel?.element);
+      notesPanel?.openComposer({
+        startToken,
+        endToken,
+        locator,
+        selectedText: state.chunk.text,
+        color: 'yellow',
+      });
     }
-    case 'n':
-    case 'N': {
-      player?.pause();
-      const state = player?.getState();
-      if (state?.chunk) {
-        const startToken = state.chunk.startIndex;
-        const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
-        const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
-        sidebar?.open();
-        sidebar?.showSubpanel('Notes & Highlights', notesPanel?.element);
-        notesPanel?.openComposer({
-          startToken,
-          endToken,
-          locator,
-          selectedText: state.chunk.text,
-          color: 'yellow',
-        });
+  },
+  onEscape: () => {
+    if (badgeControls.highlightControl.isOpen()) {
+      badgeControls.highlightControl.close();
+    } else if (pauseView?.isOpen()) {
+      pauseView.close();
+    } else if (sidebar?.isOpen()) {
+      if (sidebar.getSubview() !== 'main') {
+        sidebar.showMain();
+      } else {
+        sidebar.close();
       }
-      break;
+    } else if (activeView === 'reader') {
+      setView('hub');
+    } else if (activeView === 'hub') {
+      setView('reader');
     }
-    case 'Escape':
-      if (badgeControls.highlightControl.isOpen()) {
-        badgeControls.highlightControl.close();
-      } else if (pauseView?.isOpen()) {
-        pauseView.close();
-      } else if (sidebar?.isOpen()) {
-        if (sidebar.getSubview() !== 'main') {
-          sidebar.showMain();
-        } else {
-          sidebar.close();
-        }
-      } else if (activeView === 'reader') {
-        setView('hub');
-      } else if (activeView === 'hub') {
-        setView('reader');
-      }
-      break;
-    default:
-      break;
-  }
+  },
 });
 
 

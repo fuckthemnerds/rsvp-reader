@@ -1,0 +1,167 @@
+/**
+ * Keyboard shortcut manager and event router for RSVP reader.
+ *
+ * Implements desktop keyboard ergonomics:
+ * - Space: toggle play/pause
+ * - ArrowUp / W / K: +10 WPM
+ * - ArrowDown / S / J: -10 WPM
+ * - ArrowLeft / A / H: previous chunk
+ * - ArrowRight / D / L: next chunk
+ * - [ / ]: decrease / increase words per chunk (1-4)
+ * - R: restart current paragraph
+ * - F / V: toggle full-page pause view
+ * - M: toggle sidebar navigation
+ * - B: quick highlight current chunk
+ * - N: quick note on current chunk
+ * - Escape: hierarchical dismissal (menus -> pause view -> sidebar -> hub/reader view)
+ */
+
+export interface KeyBindingsActions {
+  onTogglePlay(): void;
+  onStepWpm(delta: number): void;
+  onPrev(): void;
+  onNext(): void;
+  onStepChunk(delta: number): void;
+  onRestartParagraph(): void;
+  onTogglePauseView(): void;
+  onToggleSidebar(): void;
+  onQuickHighlight(): void;
+  onQuickNote(): void;
+  onEscape(): void;
+}
+
+export interface KeyBindingsHandle {
+  destroy(): void;
+}
+
+function isInteractiveInput(target: EventTarget | null): boolean {
+  if (!target || !(target instanceof Element)) return false;
+  if (
+    (typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement) ||
+    (typeof HTMLTextAreaElement !== 'undefined' && target instanceof HTMLTextAreaElement)
+  ) {
+    return true;
+  }
+  const contentEditableAttr = target.getAttribute('contenteditable');
+  if (contentEditableAttr !== null && contentEditableAttr !== 'false') return true;
+  if ('isContentEditable' in target && (target as HTMLElement).isContentEditable) return true;
+  if ('contentEditable' in target && (target as HTMLElement).contentEditable === 'true') return true;
+  if (typeof target.closest === 'function') {
+    return target.closest('input, textarea, [contenteditable="true"], [contenteditable=""]') !== null;
+  }
+  return false;
+}
+
+export function attachKeyboardControls(
+  actionsOrTarget: KeyBindingsActions | EventTarget,
+  maybeActions?: KeyBindingsActions,
+): KeyBindingsHandle {
+  let target: EventTarget;
+  let actions: KeyBindingsActions;
+
+  if (typeof actionsOrTarget === 'object' && actionsOrTarget !== null && 'onTogglePlay' in actionsOrTarget) {
+    actions = actionsOrTarget as KeyBindingsActions;
+    target =
+      typeof window !== 'undefined'
+        ? window
+        : (globalThis as unknown as EventTarget);
+  } else {
+    target = actionsOrTarget as EventTarget;
+    if (!maybeActions) {
+      throw new Error('KeyBindingsActions must be provided when target is specified.');
+    }
+    actions = maybeActions;
+  }
+
+  const handleKeyDown = (event: Event) => {
+    const keyboardEvent = event as KeyboardEvent;
+    if (isInteractiveInput(keyboardEvent.target)) {
+      return;
+    }
+
+    if (keyboardEvent.key === ' ') {
+      keyboardEvent.preventDefault();
+      if (keyboardEvent.repeat) return;
+      actions.onTogglePlay();
+      return;
+    }
+
+    switch (keyboardEvent.key) {
+      case 'w':
+      case 'W':
+      case 'k':
+      case 'K':
+      case 'ArrowUp':
+        keyboardEvent.preventDefault();
+        actions.onStepWpm(1);
+        break;
+      case 's':
+      case 'S':
+      case 'j':
+      case 'J':
+      case 'ArrowDown':
+        keyboardEvent.preventDefault();
+        actions.onStepWpm(-1);
+        break;
+      case 'a':
+      case 'A':
+      case 'h':
+      case 'H':
+      case 'ArrowLeft':
+        keyboardEvent.preventDefault();
+        actions.onPrev();
+        break;
+      case 'd':
+      case 'D':
+      case 'l':
+      case 'L':
+      case 'ArrowRight':
+        keyboardEvent.preventDefault();
+        actions.onNext();
+        break;
+      case '[':
+        actions.onStepChunk(-1);
+        break;
+      case ']':
+        actions.onStepChunk(1);
+        break;
+      case 'r':
+      case 'R':
+        actions.onRestartParagraph();
+        break;
+      case 'f':
+      case 'F':
+      case 'v':
+      case 'V':
+        keyboardEvent.preventDefault();
+        actions.onTogglePauseView();
+        break;
+      case 'm':
+      case 'M':
+        keyboardEvent.preventDefault();
+        actions.onToggleSidebar();
+        break;
+      case 'b':
+      case 'B':
+        actions.onQuickHighlight();
+        break;
+      case 'n':
+      case 'N':
+        actions.onQuickNote();
+        break;
+      case 'Escape':
+        actions.onEscape();
+        break;
+      default:
+        break;
+    }
+  };
+
+  target.addEventListener('keydown', handleKeyDown);
+
+  return {
+    destroy: () => {
+      target.removeEventListener('keydown', handleKeyDown);
+    },
+  };
+}
