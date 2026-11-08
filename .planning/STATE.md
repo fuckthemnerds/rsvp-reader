@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: quality-and-platform-hardening
 status: ready
-stopped_at: "2026-11-08T23:47:00+01:00"
-last_updated: "2026-11-08T23:47:00+01:00"
-last_activity: "2026-11-08 -- Phase 18 complete and verified (16/16 must-haves). All 4 plans complete. Next: Phase 19."
+stopped_at: "2026-11-09T00:17:00+01:00"
+last_updated: "2026-11-09T00:17:00+01:00"
+last_activity: "2026-11-09 -- Phase 19 complete and verified (10/10 must-haves). All 2 plans complete. Next: Phase 20."
 progress:
   total_phases: 20
-  completed_phases: 18
+  completed_phases: 19
   total_plans: 43
-  completed_plans: 39
-  percent: 90
+  completed_plans: 41
+  percent: 95
 ---
 
 # Project State
@@ -21,23 +21,23 @@ progress:
 See: .planning/PROJECT.md (updated: 2026-11-08)
 
 **Core value:** If everything else fails, the RSVP viewport must keep the pivot glyph pinned to a fixed pixel column with zero horizontal jitter while chunks advance.
-**Current focus:** Phase 19: Tauri Native Packaging & Platform Hardening (Linux Wayland native build via nix-shell, GPU/Wayland diagnostics telemetry, and Android target setup with storage permissions & ACTION_SEND intent filter).
+**Current focus:** Phase 20: Sync Conflict UI & Reading Precision (Interactive visual sync conflict resolution UI, deep Foliate CFI round-trip positioning, and CI coverage enforcement).
 
 ## Current Position
 
-Phase: 19 of 20 (Tauri Native Packaging & Platform Hardening)
+Phase: 20 of 20 (Sync Conflict UI & Reading Precision)
 Status: Ready for execution (all 2 plans authored)
-Last activity: 2026-11-08 -- Phase 18 complete: 16/16 must-haves verified by independent verifier. 569 Vitest tests passing, Biome lint 0 warnings, Playwright jitter variance 0.0078px, main.ts reduced to 332 lines.
+Last activity: 2026-11-09 -- Phase 19 complete: 10/10 must-haves verified by independent verifier. 574 Vitest tests passing, 4 Rust tests passing, platform diagnostics wired to Dashboard, Android intent command and permissions configured.
 
-Progress: [█████████░] 90%
+Progress: [█████████▉] 95%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 39
+- Total plans completed: 41
 - Average duration: ~10 min
-- Total execution time: ~6.5 hours
+- Total execution time: ~7.2 hours
 
 **By Phase:**
 
@@ -61,7 +61,8 @@ Progress: [█████████░] 90%
 | 16 | 5 | Complete (Tauri-only, SQLite & Syncthing sync hardening) |
 | 17 | 3 | Complete (UI Polish, Syncthing Folder Picker & Font Rendering Clarity) |
 | 18 | 4 | Complete (Quality Hardening, Jitter Gate & Codebase Hygiene) |
-| 19 | 2 | Ready (Tauri Native Packaging & Platform Hardening) |
+| 19 | 2 | Complete (Tauri Native Packaging & Platform Hardening) |
+| 20 | 2 | Ready (Sync Conflict UI & Reading Precision) |
 | 20 | 2 | Ready (Sync Conflict UI & Reading Precision) |
 | 19 | 2 | Ready (Tauri Native Packaging & Platform Hardening) |
 | 20 | 2 | Ready (Sync Conflict UI & Reading Precision) |

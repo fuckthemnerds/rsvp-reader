@@ -23,7 +23,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 16: Tauri-only, SQLite Storage & Syncthing Sync Hardening** — Drop the browser/PWA target, replace IndexedDB + localStorage with SQLite (`tauri-plugin-sql`), make sync Syncthing-only and actually wired end-to-end (folder setting, pull-on-open, notes sync, atomic writes, conflict-file merge), plus housekeeping fixes
 - [x] **Phase 17: UI Polish, Syncthing Folder Picker & Font Rendering Clarity** — Rename Dashboard, fix switching grey screen, restore vim H keybind, fix notes saving, remove themes/presets, fix dropdown styling and sharp corners, icon-only submenu back button, Syncthing directory picker with lock dialog, and multi-monitor text clarity
 - [x] **Phase 18: Quality Hardening, Jitter Gate & Codebase Hygiene** — Space key play/pause toggle fix, Playwright jitter gate pass, Biome lint warnings remediation, god-object main.ts decomposition, and documentation status synchronization
-- [ ] **Phase 19: Tauri Native Packaging & Platform Hardening** — Linux Wayland bundle build via nix-shell, GPU/Wayland diagnostics telemetry (PLAT-06), and Android target setup with storage permissions & ACTION_SEND intent filter (PLAT-08)
+- [x] **Phase 19: Tauri Native Packaging & Platform Hardening** — Linux Wayland bundle build via nix-shell, GPU/Wayland diagnostics telemetry (PLAT-06), and Android target setup with storage permissions & ACTION_SEND intent filter (PLAT-08)
 - [ ] **Phase 20: Sync Conflict UI & Reading Precision** — Interactive visual sync conflict resolution UI (SYNC-04), deep Foliate CFI round-trip positioning (ING-08), and CI coverage enforcement (QA-04)
 
 ## Phase Details
@@ -270,7 +270,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
   1. `tauri build` compiles and packages native Linux bundles (`.deb` / `.AppImage`) in `nix-shell` successfully.
   2. Renderer & GPU diagnostics command (`PLAT-06`) surfaces Wayland/DMABUF/software fallback status in the Dashboard system health card.
   3. Android project is initialized with Tauri v2 Android target, configured with Syncthing local folder permissions and `ACTION_SEND` intent filter for web/text clipping.
-**Plans**: 2 created (0 complete)
+**Plans**: 2 created (2 complete, verified)
 
 ### Phase 20: Sync Conflict UI & Reading Precision
 **Goal**: Build an interactive sync conflict resolution UI (`SYNC-04`), enhance EPUB foliate CFI round-trip precision (`ING-08`), and establish CI test coverage thresholds (`QA-04`).
