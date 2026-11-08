@@ -664,7 +664,9 @@ window.addEventListener('keydown', (event) => {
   if (event.key === ' ') {
     event.preventDefault();
     if (event.repeat) return;
-    if (!player?.getState().playing) {
+    if (player?.getState().playing) {
+      player.pause();
+    } else {
       player?.play();
     }
     return;
@@ -806,18 +808,6 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-// Hold-to-read with Space: releasing Space pauses playback
-window.addEventListener('keyup', (event) => {
-  const target = event.target;
-  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-
-  if (event.key === ' ') {
-    event.preventDefault();
-    if (player?.getState().playing) {
-      player.pause();
-    }
-  }
-});
 
 // ==========================================================================
 // Focus Loss & Visibility Change Guards
