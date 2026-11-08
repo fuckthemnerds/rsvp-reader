@@ -15,6 +15,7 @@
  */
 
 import { EPUB } from 'foliate-js/epub.js';
+import * as CFI from 'foliate-js/epubcfi.js';
 import { strFromU8, unzipSync } from 'fflate';
 import type { DocumentBook, IngestResult, Paragraph } from './types';
 import type { SourceLocator } from '../engine/types';
@@ -129,22 +130,284 @@ function authorFromMetadata(meta: unknown): string | undefined {
   return undefined;
 }
 
-function extractParagraphs(doc: Document, chapterId: string): Paragraph[] {
+function getDeepFirstTextNode(node: Node): Node | null {
+  if (node.nodeType === 3 || node.nodeType === 4) return node;
+  for (let i = 0; i < node.childNodes.length; i += 1) {
+    const child = node.childNodes[i];
+    if (child) {
+      const found = getDeepFirstTextNode(child);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+export interface ParsedCfi {
+  readonly raw: string;
+  readonly spineStep: string;
+  readonly innerPath: string;
+  readonly charOffset: number;
+  readonly isRange: boolean;
+  readonly startOffset?: number;
+  readonly endOffset?: number;
+}
+
+/**
+ * Parses any standard or Foliate-wrapped CFI into structured components.
+ */
+export function parseCfi(cfi: string): ParsedCfi {
+  const parsed = CFI.parse(cfi);
+
+  if (parsed.parent) {
+    // Range CFI
+    const spineParts = parsed.parent.length > 1 ? parsed.parent[0] : null;
+    const docParts = parsed.parent.length > 1 ? parsed.parent[1] : parsed.parent[0];
+    const spineStep = spineParts ? spineParts.map((p: any) => `/${p.index}`).join('') : '';
+    const innerPath = docParts ? docParts.map((p: any) => `/${p.index}${p.id ? `[${p.id}]` : ''}`).join('') : '';
+    const startPart = parsed.start?.[0]?.[0];
+    const endPart = parsed.end?.[0]?.[0];
+    const startOffset = typeof startPart?.offset === 'number' ? startPart.offset : 0;
+    const endOffset = typeof endPart?.offset === 'number' ? endPart.offset : 0;
+    return {
+      raw: cfi,
+      spineStep,
+      innerPath,
+      charOffset: startOffset,
+      isRange: true,
+      startOffset,
+      endOffset,
+    };
+  }
+
+  // Single CFI
+  const spineParts = parsed.length > 1 ? parsed[0] : null;
+  const docParts = parsed.length > 1 ? parsed[1] : parsed[0];
+  const spineStep = spineParts ? spineParts.map((p: any) => `/${p.index}`).join('') : '';
+  const innerPath = docParts ? docParts.map((p: any) => `/${p.index}${p.id ? `[${p.id}]` : ''}`).join('') : '';
+  const lastDocPart = docParts?.[docParts.length - 1];
+  const charOffset = typeof lastDocPart?.offset === 'number' ? lastDocPart.offset : 0;
+
+  return {
+    raw: cfi,
+    spineStep,
+    innerPath,
+    charOffset,
+    isRange: false,
+  };
+}
+
+/**
+ * Derives a granular sub-paragraph CFI pointing directly to a specific character offset.
+ */
+export function generateTokenCfi(paragraphCfi: string, charOffset: number): string {
+  if (!paragraphCfi) return '';
+  const unwrapped = paragraphCfi.startsWith('epubcfi(') && paragraphCfi.endsWith(')')
+    ? paragraphCfi.slice(8, -1)
+    : paragraphCfi;
+
+  let result: string;
+  if (/:\d+$/.test(unwrapped)) {
+    result = unwrapped.replace(/:\d+$/, `:${charOffset}`);
+  } else if (/\/\d+$/.test(unwrapped)) {
+    const match = unwrapped.match(/\/(\d+)$/);
+    const num = match && match[1] ? parseInt(match[1], 10) : 0;
+    if (num % 2 === 1) {
+      result = `${unwrapped}:${charOffset}`;
+    } else {
+      result = `${unwrapped}/1:${charOffset}`;
+    }
+  } else {
+    result = `${unwrapped}/1:${charOffset}`;
+  }
+  return `epubcfi(${result})`;
+}
+
+/**
+ * Resolves a CFI (single or range) within a DOM document into a standard DOM Range.
+ */
+export function resolveCfiToRange(doc: Document, cfi: string): Range | null {
+  try {
+    const parsed = CFI.parse(cfi);
+    if (parsed.parent) {
+      const docParts = {
+        parent: parsed.parent.length > 1 ? [parsed.parent[1]] : parsed.parent,
+        start: parsed.start,
+        end: parsed.end,
+      };
+      return CFI.toRange(doc, docParts);
+    }
+    const docParts = parsed.length > 1 ? [parsed[1]] : parsed;
+    return CFI.toRange(doc, docParts);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Converts a DOM Range to an EPUB CFI string, optionally joined to a spine step.
+ */
+export function rangeToCfi(range: Range, spineCfi?: string): string {
+  try {
+    const local = CFI.fromRange(range);
+    if (spineCfi) {
+      return CFI.joinIndir(spineCfi, local);
+    }
+    return local;
+  } catch {
+    return '';
+  }
+}
+
+function extractCfiOffset(cfi: string): number {
+  try {
+    const parsed = CFI.parse(cfi);
+    const target = parsed.parent ? parsed.parent : parsed;
+    const docParts = target.length > 1 ? target[1] : target[0];
+    const last = docParts?.[docParts.length - 1];
+    return typeof last?.offset === 'number' ? last.offset : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Maps any target CFI (point or range) to the exact token index in a flat token list.
+ */
+export function findTokenIndexForCfi(
+  tokens: readonly { readonly text: string; readonly locator: SourceLocator }[],
+  targetCfi: string,
+): number {
+  if (!tokens || tokens.length === 0) return 0;
+  if (!targetCfi) return 0;
+
+  let searchCfi = targetCfi;
+  try {
+    searchCfi = CFI.collapse(targetCfi);
+  } catch {
+    searchCfi = targetCfi;
+  }
+
+  // 1. Exact match
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    if (tok && tok.locator.kind === 'cfi' && tok.locator.cfi === searchCfi) {
+      return i;
+    }
+  }
+
+  // 2. Relative CFI positioning via CFI.compare
+  let bestIndex = 0;
+  let foundLe = false;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    if (!tok || tok.locator.kind !== 'cfi') continue;
+    try {
+      const cmp = CFI.compare(tok.locator.cfi, searchCfi);
+      if (cmp <= 0) {
+        bestIndex = i;
+        foundLe = true;
+      } else {
+        break;
+      }
+    } catch {
+      // ignore compare errors for synthetic/non-standard CFIs
+    }
+  }
+
+  // 3. If tokens share the same paragraph CFI and target has a sub-paragraph offset
+  const targetOffset = extractCfiOffset(searchCfi);
+  if (targetOffset > 0 && foundLe) {
+    const bestTok = tokens[bestIndex];
+    const paraCfi = bestTok && bestTok.locator.kind === 'cfi' ? bestTok.locator.cfi : '';
+    if (paraCfi) {
+      const sameParaTokens: { index: number; text: string }[] = [];
+      for (let i = 0; i < tokens.length; i += 1) {
+        const t = tokens[i];
+        if (t && t.locator.kind === 'cfi' && t.locator.cfi === paraCfi) {
+          sameParaTokens.push({ index: i, text: t.text });
+        }
+      }
+      if (sameParaTokens.length > 1) {
+        let cumOffset = 0;
+        for (const item of sameParaTokens) {
+          if (cumOffset + item.text.length >= targetOffset) {
+            return item.index;
+          }
+          cumOffset += item.text.length + 1;
+        }
+        const last = sameParaTokens[sameParaTokens.length - 1];
+        if (last) return last.index;
+      }
+    }
+  }
+
+  return bestIndex;
+}
+
+export function extractParagraphs(doc: Document, chapterId: string): Paragraph[] {
   const out: Paragraph[] = [];
   const blocks = doc.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, blockquote, pre');
   blocks.forEach((node, index) => {
     const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
     if (text.length === 0) return;
-    const locator: SourceLocator = { kind: 'cfi', cfi: `epubcfi(${chapterId}!/${index + 1})` };
+
+    let cfi = '';
+    try {
+      if (typeof doc.createRange === 'function') {
+        const range = doc.createRange();
+        const textNode = getDeepFirstTextNode(node);
+        if (textNode) {
+          range.setStart(textNode, 0);
+          range.collapse(true);
+        } else {
+          range.selectNodeContents(node);
+          range.collapse(true);
+        }
+        const localCfi = CFI.fromRange(range);
+        cfi = CFI.joinIndir(chapterId, localCfi);
+      }
+    } catch {
+      // Fallback if DOM range construction fails
+    }
+
+    if (!cfi) {
+      cfi = `epubcfi(${chapterId}!/${index + 1})`;
+    }
+    const locator: SourceLocator = { kind: 'cfi', cfi };
     out.push({ text, locator });
   });
+
   // Fallback: if no block elements found, split the body text by blank lines.
   if (out.length === 0) {
-    const body = doc.body?.textContent ?? '';
-    for (const chunk of body.split(/\n\s*\n/)) {
-      const text = chunk.replace(/\s+/g, ' ').trim();
-      if (text.length === 0) continue;
-      out.push({ text, locator: { kind: 'cfi', cfi: `epubcfi(${chapterId})` } });
+    const body = doc.body;
+    if (body) {
+      const bodyText = body.textContent ?? '';
+      let runningOffset = 0;
+      for (const chunk of bodyText.split(/\n\s*\n/)) {
+        const text = chunk.replace(/\s+/g, ' ').trim();
+        if (text.length === 0) continue;
+        const charIndex = bodyText.indexOf(chunk, runningOffset);
+        runningOffset = (charIndex >= 0 ? charIndex : runningOffset) + chunk.length;
+        let cfi = '';
+        try {
+          if (typeof doc.createRange === 'function') {
+            const range = doc.createRange();
+            const textNode = getDeepFirstTextNode(body);
+            if (textNode) {
+              range.setStart(textNode, Math.max(0, charIndex));
+              range.collapse(true);
+              const localCfi = CFI.fromRange(range);
+              cfi = CFI.joinIndir(chapterId, localCfi);
+            }
+          }
+        } catch {
+          // Fallback
+        }
+        if (!cfi) {
+          cfi = `epubcfi(${chapterId}!/4/1:${Math.max(0, charIndex)})`;
+        }
+        out.push({ text, locator: { kind: 'cfi', cfi } });
+      }
     }
   }
   return out;
