@@ -1,11 +1,17 @@
+const fs = require('node:fs');
 const { chromium } = require('playwright');
 
 (async () => {
+  const defaultHelium = '/etc/profiles/per-user/sisyphus/bin/helium';
+  const executablePath =
+    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
+    (fs.existsSync(defaultHelium) ? defaultHelium : undefined);
+
   const browser = await chromium.launch({
-    executablePath: '/etc/profiles/per-user/sisyphus/bin/helium',
     headless: true,
     args: ['--no-sandbox'],
-    timeout: 30000
+    timeout: 30000,
+    ...(executablePath ? { executablePath } : {}),
   });
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
   await page.goto('http://localhost:5173/', { timeout: 30000 });
@@ -52,12 +58,14 @@ const { chromium } = require('playwright');
     throw new Error(`Expected 310 WPM after ArrowUp, got ${wpm}`);
   }
 
-  await page.keyboard.press('H');
-  await page.waitForTimeout(100);
-
-  // Pause to test pause view
+  // Pause to test pause view and verify Space pauses playback
   await page.keyboard.press('Space');
   await page.waitForTimeout(200);
+  const pausedAfterSpace = await page.evaluate(() => document.body.classList.contains('is-reading'));
+  console.log('After second Space reading:', pausedAfterSpace);
+  if (pausedAfterSpace) {
+    throw new Error('Expected playback paused after second Space press');
+  }
 
   await page.keyboard.press('V');
   await page.waitForTimeout(200);
@@ -70,7 +78,21 @@ const { chromium } = require('playwright');
     throw new Error('Pause view was expected to be visible after pressing V');
   }
 
+  await page.keyboard.press('V');
+  await page.waitForTimeout(200);
+
+  // Test Hub toggle (H) and return to reader view
+  await page.keyboard.press('H');
+  await page.waitForTimeout(200);
+  const hubActive = await page.evaluate(() => document.querySelector('.rsvp-hub-view') !== null);
+  console.log('Hub active after H:', hubActive);
+  if (!hubActive) {
+    throw new Error('Expected Hub view to be open after pressing H');
+  }
+  await page.keyboard.press('H');
+  await page.waitForTimeout(200);
+
   await browser.close({ timeout: 10000 });
-  console.log('ALL PHASE 3 VERIFICATION CHECKS PASSED: Zero jitter and clean pause view toggle confirmed.');
+  console.log('ALL PHASE 18 VERIFICATION CHECKS PASSED: Zero jitter and clean Space/pause/Hub toggles confirmed.');
   process.exit(0);
 })();
