@@ -1,0 +1,516 @@
+import { SAMPLE_BOOK } from '../data/sample-book';
+import { buildChunks, findChunkIndexForToken } from '../engine/chunk';
+import type { PlayerState } from '../engine/player';
+import { tokenizeParagraphs } from '../engine/tokenize';
+import type { Chunk, SourceLocator } from '../engine/types';
+import { ingestInWorker } from '../ingest/index';
+import type { DocumentBook, Paragraph } from '../ingest/types';
+import { checkAndroidShareIntent, fetchAndIngestUrl } from '../scraper/index';
+import { recordReadingSession } from '../storage/analytics';
+import {
+  type Annotation,
+  type StoredBookRecord,
+  deleteAnnotation,
+  getAnnotationsForBook,
+  getAppSetting,
+  getBook,
+  getProgress,
+  listBooks,
+  saveAnnotation,
+  saveBook,
+  saveProgress,
+} from '../storage/db';
+export { getAnnotationsForBook } from '../storage/db';
+import { getSqlDriver } from '../storage/driver';
+import { downloadMarkdownFile, formatNotesAsMarkdown } from '../storage/export-notes';
+import { migrateLegacyDataToSqlite } from '../storage/migrate-idb';
+import { fetchDashboardData } from '../storage/dashboard';
+import {
+  type SyncEngine,
+  type SyncState,
+  findConflictFiles,
+  resolveNotesConflicts,
+  resolveStateConflicts,
+  syncNotesWithRemote,
+} from '../sync/index';
+import { createHubView } from '../ui/hub-view';
+import { attachKeyboardControls } from '../ui/key-bindings';
+import { createNotesPanel, createSidebar } from '../ui/sidebar';
+import { attachTouchControls } from '../ui/touch';
+import { hashDocument } from '../utils/md5';
+
+export interface BookLoadedPayload {
+  bookId: string;
+  title: string;
+  paragraphs: readonly Paragraph[];
+  annotations: Annotation[];
+  targetTokenIndex: number;
+  wpm: number;
+}
+
+export interface BookLoaderContext {
+  syncEngine: SyncEngine;
+  getWordsPerChunk: () => number;
+  getCurrentWpm: () => number;
+  onBookLoaded: (payload: BookLoadedPayload) => void;
+}
+
+export interface BookLoader {
+  loadDocumentBook(book: StoredBookRecord | DocumentBook, resumeTokenIndex?: number): Promise<void>;
+  handleFileImport(file: File): Promise<void>;
+  handleClipUrl(url: string): Promise<boolean>;
+}
+
+export function createBookLoader(context: BookLoaderContext): BookLoader {
+  async function loadDocumentBook(
+    book: StoredBookRecord | DocumentBook,
+    resumeTokenIndex?: number,
+  ): Promise<void> {
+    try {
+      const existing = await getBook(book.id);
+      if (!existing) {
+        await saveBook(book);
+      }
+    } catch (err) {
+      console.error('Failed to ensure book is saved in SQLite:', err);
+    }
+
+    let bookAnnotations = await getAnnotationsForBook(book.id);
+    let targetTokenIndex = resumeTokenIndex ?? 0;
+    let currentWpm = context.getCurrentWpm();
+    const wordsPerChunk = context.getWordsPerChunk();
+
+    const saved = await getProgress(book.id);
+    if (resumeTokenIndex === undefined && saved) {
+      targetTokenIndex = saved.tokenIndex ?? saved.chunkIndex * wordsPerChunk;
+      currentWpm = saved.wpm;
+    }
+
+    const syncEngine = context.syncEngine;
+    if (syncEngine.isConfigured()) {
+      const transport = syncEngine.getTransport();
+
+      // 1. Scan for and merge any Syncthing conflict files for book.id
+      try {
+        const allFiles = transport.listRaw ? await transport.listRaw() : [];
+        if (allFiles.length > 0) {
+          const { stateConflicts, notesConflicts } = findConflictFiles(allFiles, book.id);
+          if (stateConflicts.length > 0) {
+            const existingRemote = await syncEngine.load(book.id);
+            const baseState = existingRemote.ok
+              ? existingRemote.state
+              : syncEngine.createInitialState(
+                  book.id,
+                  saved?.locator ?? { kind: 'cfi', cfi: '' },
+                  currentWpm,
+                );
+            await resolveStateConflicts(book.id, baseState, stateConflicts, transport);
+          }
+          if (notesConflicts.length > 0) {
+            bookAnnotations = await resolveNotesConflicts(
+              book.id,
+              bookAnnotations,
+              notesConflicts,
+              transport,
+            );
+            for (const anno of bookAnnotations) {
+              await saveAnnotation(anno);
+            }
+          }
+        }
+      } catch {
+        // ignore conflict merge errors
+      }
+
+      // 2. Pull remote state
+      try {
+        const remote = await syncEngine.load(book.id);
+        if (remote.ok) {
+          const localLastRead = saved?.lastReadAt ?? 0;
+          if (remote.state.lastModified > localLastRead) {
+            targetTokenIndex = remote.state.tokenIndex;
+            currentWpm = remote.state.wpm;
+            const tokens = tokenizeParagraphs(book.paragraphs);
+            const tempChunks = buildChunks(tokens, wordsPerChunk);
+            const chunkIndex = findChunkIndexForToken(tempChunks, targetTokenIndex);
+            await saveProgress({
+              bookId: book.id,
+              chunkIndex,
+              tokenIndex: targetTokenIndex,
+              locator: remote.state.locator,
+              wpm: remote.state.wpm,
+              lastReadAt: remote.state.lastModified,
+            });
+          }
+        }
+      } catch {
+        // ignore remote pull errors
+      }
+
+      // 3. Sync notes
+      try {
+        const { merged } = await syncNotesWithRemote(book.id, bookAnnotations, transport);
+        bookAnnotations = merged;
+        for (const anno of merged) {
+          await saveAnnotation(anno);
+        }
+      } catch {
+        // ignore notes sync errors
+      }
+    }
+
+    context.onBookLoaded({
+      bookId: book.id,
+      title: book.title,
+      paragraphs: book.paragraphs,
+      annotations: bookAnnotations,
+      targetTokenIndex,
+      wpm: currentWpm,
+    });
+  }
+
+  async function handleFileImport(file: File): Promise<void> {
+    try {
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      const md5Hex = hashDocument(bytes);
+
+      const res = await ingestInWorker({
+        bytes,
+        md5Hex,
+        mime: file.type || 'application/octet-stream',
+        filename: file.name,
+      });
+
+      if (!res.ok) {
+        alert(`Ingestion failed: ${res.error.kind} ${'reason' in res.error ? res.error.reason : ''}`);
+        return;
+      }
+
+      await saveBook(res.book);
+      await loadDocumentBook(res.book);
+    } catch (err) {
+      alert(`Import error: ${String(err)}`);
+    }
+  }
+
+  async function handleClipUrl(url: string): Promise<boolean> {
+    const res = await fetchAndIngestUrl(url);
+    if (res.ok) {
+      await saveBook(res.book);
+      await loadDocumentBook(res.book);
+      return true;
+    }
+    alert(`Failed to clip URL: ${res.error.reason}`);
+    return false;
+  }
+
+  return {
+    loadDocumentBook,
+    handleFileImport,
+    handleClipUrl,
+  };
+}
+
+export async function initializeSyncFromStorage(syncEngine: SyncEngine): Promise<void> {
+  const syncFolder = await getAppSetting('sync_folder');
+  if (syncFolder) {
+    syncEngine.setTransport({ kind: 'local', path: syncFolder });
+  }
+}
+
+export async function startupApp(
+  syncEngine: SyncEngine,
+  loadBook: (book: StoredBookRecord | DocumentBook) => Promise<void>,
+): Promise<void> {
+  try {
+    const driver = getSqlDriver();
+    await migrateLegacyDataToSqlite(driver);
+    await initializeSyncFromStorage(syncEngine);
+    const existingSample = await getBook(SAMPLE_BOOK.id);
+    if (!existingSample) {
+      await saveBook(SAMPLE_BOOK);
+    }
+    const books = await listBooks();
+    const first = books[0];
+    if (first) {
+      const full = await getBook(first.id);
+      if (full) {
+        await loadBook(full);
+      }
+    } else {
+      await loadBook(SAMPLE_BOOK);
+    }
+  } catch {
+    try {
+      const existingSample = await getBook(SAMPLE_BOOK.id);
+      if (!existingSample) {
+        await saveBook(SAMPLE_BOOK);
+      }
+    } catch {
+      // ignore
+    }
+    await loadBook(SAMPLE_BOOK);
+  }
+
+  const shared = await checkAndroidShareIntent();
+  if (shared?.ok) {
+    await saveBook(shared.book);
+    await loadBook(shared.book);
+  }
+}
+
+export function persistReadingProgress(
+  bookId: string,
+  chunkIndex: number,
+  tokenIndex: number,
+  locator: SourceLocator,
+  wpm: number,
+  annotations: Annotation[],
+  syncEngine: SyncEngine,
+): void {
+  void saveProgress({
+    bookId,
+    chunkIndex,
+    tokenIndex,
+    locator,
+    wpm,
+    lastReadAt: Date.now(),
+  }).catch(() => {});
+
+  const syncState: SyncState = {
+    bookId,
+    tokenIndex,
+    locator,
+    wpm,
+    bookmarks: [],
+    lastModified: Date.now(),
+    version: 1,
+  };
+  syncEngine.queueSave(syncState);
+  if (syncEngine.isConfigured()) {
+    void syncNotesWithRemote(bookId, annotations, syncEngine.getTransport()).catch(() => {});
+  }
+}
+
+export async function createAndSyncAnnotation(
+  bookId: string,
+  draft: Omit<Annotation, 'id' | 'bookId' | 'createdAt' | 'updatedAt'>,
+  syncEngine: SyncEngine,
+  onRefresh: () => Promise<void>,
+): Promise<Annotation> {
+  const id = `anno-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const fullAnno: Annotation = {
+    ...draft,
+    id,
+    bookId,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  await saveAnnotation(fullAnno);
+  await onRefresh();
+  if (syncEngine.isConfigured()) {
+    const annotations = await getAnnotationsForBook(bookId);
+    void syncNotesWithRemote(bookId, annotations, syncEngine.getTransport()).catch((err) => {
+      console.error('Failed to sync notes with remote:', err);
+    });
+  }
+  return fullAnno;
+}
+
+export async function editAndSyncAnnotation(
+  bookId: string,
+  anno: Annotation,
+  syncEngine: SyncEngine,
+  onRefresh: () => Promise<void>,
+): Promise<void> {
+  await saveAnnotation(anno);
+  await onRefresh();
+  if (syncEngine.isConfigured()) {
+    const annotations = await getAnnotationsForBook(bookId);
+    void syncNotesWithRemote(bookId, annotations, syncEngine.getTransport()).catch(() => {});
+  }
+}
+
+export async function deleteAndSyncAnnotation(
+  bookId: string,
+  annoId: string,
+  syncEngine: SyncEngine,
+  onRefresh: () => Promise<void>,
+): Promise<void> {
+  await deleteAnnotation(annoId);
+  await onRefresh();
+  if (syncEngine.isConfigured()) {
+    const annotations = await getAnnotationsForBook(bookId);
+    void syncNotesWithRemote(bookId, annotations, syncEngine.getTransport()).catch(() => {});
+  }
+}
+
+export function exportNotesAsMarkdown(title: string, annotations: Annotation[]): void {
+  const md = formatNotesAsMarkdown(title, annotations);
+  const safeTitle =
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-|-$/g, '') || 'notes';
+  downloadMarkdownFile(`${safeTitle}-notes.md`, md);
+}
+
+export interface SessionTracker {
+  start(state: PlayerState, chunk?: Chunk): void;
+  end(bookId: string, state: PlayerState, chunk?: Chunk): void;
+  isTracking(): boolean;
+}
+
+export function createSessionTracker(): SessionTracker {
+  let sessionStartTime = 0;
+  let sessionStartWordIndex = 0;
+  return {
+    start(_state: PlayerState, chunk?: Chunk): void {
+      sessionStartTime = Date.now();
+      sessionStartWordIndex = chunk?.tokens[0]?.index ?? 0;
+    },
+    end(bookId: string, state: PlayerState, chunk?: Chunk): void {
+      if (sessionStartTime > 0) {
+        const elapsedSeconds = (Date.now() - sessionStartTime) / 1000;
+        const currentTokenIndex = chunk?.tokens[0]?.index ?? sessionStartWordIndex;
+        const wordsRead = Math.max(0, currentTokenIndex - sessionStartWordIndex);
+        if (elapsedSeconds >= 1 && wordsRead > 0) {
+          recordReadingSession(bookId, elapsedSeconds, wordsRead, state.wpm);
+        }
+        sessionStartTime = 0;
+      }
+    },
+    isTracking(): boolean {
+      return sessionStartTime > 0;
+    },
+  };
+}
+
+export function createAppNotesPanel(
+  doc: Document,
+  options: {
+    getAnnotations: () => Annotation[];
+    getTitle: () => string;
+    getBookId: () => string;
+    syncEngine: SyncEngine;
+    onRefresh: () => Promise<void>;
+    onJump: (anno: Annotation) => void;
+    getActiveDraft: () => Omit<Annotation, 'id' | 'bookId' | 'createdAt' | 'updatedAt'> | null;
+  },
+): ReturnType<typeof createNotesPanel> {
+  const panel: ReturnType<typeof createNotesPanel> = createNotesPanel(doc, {
+    annotations: options.getAnnotations(),
+    onJump: options.onJump,
+    onAddAnnotation: async (draft) => {
+      await createAndSyncAnnotation(options.getBookId(), draft, options.syncEngine, options.onRefresh);
+    },
+    onRequestAddNote: () => {
+      const draft = options.getActiveDraft();
+      if (draft) panel.openComposer(draft);
+    },
+    onEdit: (anno) => editAndSyncAnnotation(options.getBookId(), anno, options.syncEngine, options.onRefresh),
+    onDelete: (anno) => deleteAndSyncAnnotation(options.getBookId(), anno.id, options.syncEngine, options.onRefresh),
+    onExport: () => exportNotesAsMarkdown(options.getTitle(), options.getAnnotations()),
+  });
+  return panel;
+}
+
+export function createAppSidebar(
+  doc: Document,
+  options: {
+    onOpenLibrary: () => void;
+    onOpenContext: () => void;
+    onOpenDashboard: () => void;
+    onSaveSyncFolder: (path: string) => void;
+    getCurrentBookTitle: () => string;
+    typographyElement: HTMLElement;
+    notesElement: HTMLElement;
+  },
+): ReturnType<typeof createSidebar> {
+  const sidebar: ReturnType<typeof createSidebar> = createSidebar(doc, {
+    onOpenLibrary: options.onOpenLibrary,
+    onOpenContext: options.onOpenContext,
+    onOpenNotes: () => sidebar.showSubpanel('Notes & Highlights', options.notesElement),
+    onOpenDisplay: () => sidebar.showSubpanel('Display & Typography', options.typographyElement),
+    onOpenDashboard: options.onOpenDashboard,
+    onSaveSyncFolder: options.onSaveSyncFolder,
+    getCurrentBookTitle: options.getCurrentBookTitle,
+    typographyContent: options.typographyElement,
+    notesContent: options.notesElement,
+  });
+  return sidebar;
+}
+
+export function createAppHubView(
+  doc: Document,
+  options: {
+    syncEngine: SyncEngine;
+    bookLoader: BookLoader;
+    onOpenReader: () => void;
+    getActiveBookTitle: () => string;
+  },
+): ReturnType<typeof createHubView> {
+  return createHubView(doc, {
+    fetchData: () => fetchDashboardData(options.syncEngine),
+    onSelectBook: async (id) => {
+      const b = await getBook(id);
+      if (b) {
+        await options.bookLoader.loadDocumentBook(b);
+        options.onOpenReader();
+      }
+    },
+    onImportFile: async (f) => {
+      await options.bookLoader.handleFileImport(f);
+      options.onOpenReader();
+    },
+    onClipUrl: async (u) => {
+      if (await options.bookLoader.handleClipUrl(u)) options.onOpenReader();
+    },
+    onSaveSyncFolder: (path) => options.syncEngine.setTransport({ kind: 'local', path }),
+    onSyncNow: () => options.syncEngine.flush(),
+    onOpenReader: options.onOpenReader,
+    getActiveBookTitle: options.getActiveBookTitle,
+  });
+}
+
+export function attachControls(
+  stage: HTMLElement,
+  options: {
+    togglePlay: () => void;
+    stepWpm: (d: -1 | 1) => void;
+    next: () => void;
+    prev: () => void;
+    restartParagraph: () => void;
+    stepChunk: (d: -1 | 1) => void;
+    togglePauseView: () => void;
+    toggleSidebar: () => void;
+    onQuickHighlight: () => void;
+    onQuickNote: () => void;
+    onEscape: () => void;
+  },
+): void {
+  attachTouchControls(stage, {
+    onTogglePlay: options.togglePlay,
+    onStepWpm: (delta: number) => options.stepWpm(delta > 0 ? 1 : -1),
+    onNextChunk: options.next,
+    onPrevChunk: options.prev,
+    onRestartParagraph: options.restartParagraph,
+  });
+  attachKeyboardControls({
+    onTogglePlay: options.togglePlay,
+    onStepWpm: options.stepWpm,
+    onPrev: options.prev,
+    onNext: options.next,
+    onStepChunk: options.stepChunk,
+    onRestartParagraph: options.restartParagraph,
+    onTogglePauseView: options.togglePauseView,
+    onToggleSidebar: options.toggleSidebar,
+    onQuickHighlight: options.onQuickHighlight,
+    onQuickNote: options.onQuickNote,
+    onEscape: options.onEscape,
+  });
+}
+
+
+
