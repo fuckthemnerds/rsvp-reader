@@ -6,6 +6,7 @@ commands.allow = [
   "fetch_url",
   "hash_file_md5",
   "check_android_intent",
+  "get_initial_shared_text",
   "sync_read",
   "sync_write",
   "sync_delete",

@@ -19,6 +19,7 @@ pub fn run() {
             fetch_url,
             hash_file_md5,
             check_android_intent,
+            get_initial_shared_text,
             sync_read,
             sync_write,
             sync_delete,
@@ -164,8 +165,28 @@ fn hash_file_md5(path: String) -> Result<String, String> {
     Ok(format!("{:x}", digest))
 }
 
+pub fn extract_shared_text_from_args(args: &[String]) -> Option<String> {
+    for (i, arg) in args.iter().enumerate() {
+        if (arg == "--shared-text" || arg == "--share") && i + 1 < args.len() {
+            return Some(args[i + 1].clone());
+        }
+        if let Some(stripped) = arg.strip_prefix("--shared-text=") {
+            return Some(stripped.to_string());
+        }
+        if let Some(stripped) = arg.strip_prefix("--share=") {
+            return Some(stripped.to_string());
+        }
+    }
+    for arg in args.iter().skip(1) {
+        if arg.starts_with("http://") || arg.starts_with("https://") {
+            return Some(arg.clone());
+        }
+    }
+    None
+}
+
 #[tauri::command]
-fn check_android_intent() -> Result<Option<String>, String> {
+fn get_initial_shared_text() -> Option<String> {
     #[cfg(target_os = "android")]
     {
         use tauri::plugin::android::activity::AndroidActivity;
@@ -174,19 +195,22 @@ fn check_android_intent() -> Result<Option<String>, String> {
         if let Some(action) = intent.get_action() {
             if action == "android.intent.action.SEND" {
                 if let Some(text) = intent.get_string_extra("android.intent.extra.TEXT") {
-                    return Ok(Some(text));
+                    return Some(text);
                 }
                 if let Some(url) = intent.get_string_extra("android.intent.extra.STREAM") {
-                    return Ok(Some(url.to_string()));
+                    return Some(url.to_string());
                 }
             }
         }
-        Ok(None)
     }
-    #[cfg(not(target_os = "android"))]
-    {
-        Ok(None)
-    }
+
+    let args: Vec<String> = std::env::args().collect();
+    extract_shared_text_from_args(&args)
+}
+
+#[tauri::command]
+fn check_android_intent() -> Result<Option<String>, String> {
+    Ok(get_initial_shared_text())
 }
 
 use std::fs;
@@ -426,5 +450,36 @@ mod tests {
             std::env::remove_var("WEBKIT_DISABLE_DMABUF_RENDERER");
             std::env::remove_var("__NV_DISABLE_EXPLICIT_SYNC");
         }
+    }
+
+    #[test]
+    fn test_extract_shared_text_from_args() {
+        // Flag separated
+        let args = vec!["rsvp-reader".to_string(), "--shared-text".to_string(), "hello world".to_string()];
+        assert_eq!(extract_shared_text_from_args(&args), Some("hello world".to_string()));
+
+        // Flag equals
+        let args = vec!["rsvp-reader".to_string(), "--shared-text=https://example.com".to_string()];
+        assert_eq!(extract_shared_text_from_args(&args), Some("https://example.com".to_string()));
+
+        // --share alias
+        let args = vec!["rsvp-reader".to_string(), "--share".to_string(), "sample text".to_string()];
+        assert_eq!(extract_shared_text_from_args(&args), Some("sample text".to_string()));
+
+        let args = vec!["rsvp-reader".to_string(), "--share=https://example.org".to_string()];
+        assert_eq!(extract_shared_text_from_args(&args), Some("https://example.org".to_string()));
+
+        // Positional URL
+        let args = vec!["rsvp-reader".to_string(), "https://example.com/speed-reading".to_string()];
+        assert_eq!(extract_shared_text_from_args(&args), Some("https://example.com/speed-reading".to_string()));
+
+        // No share args
+        let args = vec!["rsvp-reader".to_string(), "--debug".to_string()];
+        assert_eq!(extract_shared_text_from_args(&args), None);
+    }
+
+    #[test]
+    fn test_get_initial_shared_text_does_not_panic() {
+        let _ = get_initial_shared_text();
     }
 }
