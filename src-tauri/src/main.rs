@@ -1,35 +1,8 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::Path;
-
 fn detect_nvidia_on_wayland() -> bool {
-    // Check /proc/driver/nvidia/version exists
-    if Path::new("/proc/driver/nvidia/version").exists() {
-        return true;
-    }
-    // Check EGL renderer reports NVIDIA while WAYLAND_DISPLAY is set
-    if std::env::var("WAYLAND_DISPLAY").is_ok() {
-        if let Ok(output) = std::process::Command::new("glxinfo")
-            .arg("-B")
-            .output()
-        {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            if stdout.to_lowercase().contains("nvidia") {
-                return true;
-            }
-        }
-        // Fallback: check eglinfo if available
-        if let Ok(output) = std::process::Command::new("eglinfo")
-            .output()
-        {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            if stdout.to_lowercase().contains("nvidia") {
-                return true;
-            }
-        }
-    }
-    false
+    app_lib::detect_nvidia()
 }
 
 fn apply_nvidia_guard() {

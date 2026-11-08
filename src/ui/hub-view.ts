@@ -680,7 +680,41 @@ export function createHubView(doc: Document, options: HubViewOptions): HubViewHa
 
       storageCard.append(storageCardTitle, storageMeta);
 
-      healthGrid.append(syncCard, storageCard);
+      // Platform & Graphics Engine Card
+      const platformCard = doc.createElement('div');
+      platformCard.className = 'rsvp-hub-card rsvp-hub-platform-card';
+
+      const platformCardTitle = doc.createElement('h3');
+      platformCardTitle.textContent = 'Graphics & Display Engine';
+
+      const platformMeta = doc.createElement('div');
+      platformMeta.className = 'rsvp-hub-health-meta';
+
+      if (data.platform) {
+        const osLabel = data.platform.os.charAt(0).toUpperCase() + data.platform.os.slice(1);
+        const displayLabel = data.platform.wayland_active ? 'Wayland (Native)' : 'X11 / Fallback';
+        const gpuLabel = data.platform.nvidia_detected ? 'NVIDIA Proprietary' : 'AMD / Intel / Standard';
+        const dmabufLabel = data.platform.dmabuf_disabled ? 'Disabled (Fallback)' : 'Enabled (Hardware Accel)';
+        const syncLabel = data.platform.explicit_sync_disabled ? 'Disabled (__NV Guard)' : 'Standard';
+
+        platformMeta.innerHTML = `
+          <div><strong>Operating System:</strong> ${osLabel}</div>
+          <div><strong>Display Protocol:</strong> ${displayLabel}</div>
+          <div><strong>GPU Driver:</strong> ${gpuLabel}</div>
+          <div><strong>DMABUF Hardware Accel:</strong> ${dmabufLabel}</div>
+          <div><strong>Explicit Sync:</strong> ${syncLabel}</div>
+        `;
+      } else {
+        platformMeta.innerHTML = `
+          <div><strong>Operating System:</strong> Native / Standard Platform</div>
+          <div><strong>Display Protocol:</strong> WebKit / Tauri Engine</div>
+          <div><strong>Telemetry:</strong> Standalone or Diagnostics Inactive</div>
+        `;
+      }
+
+      platformCard.append(platformCardTitle, platformMeta);
+
+      healthGrid.append(syncCard, storageCard, platformCard);
       healthSection.append(healthHeader, healthGrid);
       container.append(healthSection);
     } finally {

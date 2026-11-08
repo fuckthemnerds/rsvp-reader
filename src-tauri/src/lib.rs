@@ -23,7 +23,8 @@ pub fn run() {
             sync_write,
             sync_delete,
             sync_list,
-            sync_list_all
+            sync_list_all,
+            get_platform_diagnostics
         ])
         .setup(|_app| {
             #[cfg(debug_assertions)]
@@ -273,6 +274,58 @@ fn is_book_state_file(name: &str) -> bool {
     true
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PlatformDiagnostics {
+    pub os: String,
+    pub wayland_active: bool,
+    pub nvidia_detected: bool,
+    pub dmabuf_disabled: bool,
+    pub explicit_sync_disabled: bool,
+}
+
+pub fn detect_nvidia() -> bool {
+    // Check /proc/driver/nvidia/version exists
+    if std::path::Path::new("/proc/driver/nvidia/version").exists() {
+        return true;
+    }
+    // Check EGL renderer reports NVIDIA while WAYLAND_DISPLAY is set
+    if std::env::var("WAYLAND_DISPLAY").is_ok() {
+        if let Ok(output) = std::process::Command::new("glxinfo").arg("-B").output() {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if stdout.to_lowercase().contains("nvidia") {
+                return true;
+            }
+        }
+        // Fallback: check eglinfo if available
+        if let Ok(output) = std::process::Command::new("eglinfo").output() {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if stdout.to_lowercase().contains("nvidia") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[tauri::command]
+fn get_platform_diagnostics() -> PlatformDiagnostics {
+    let os = std::env::consts::OS.to_string();
+    let wayland_active = std::env::var("WAYLAND_DISPLAY")
+        .map(|v| !v.trim().is_empty())
+        .unwrap_or(false);
+    let nvidia_detected = detect_nvidia();
+    let dmabuf_disabled = std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").as_deref() == Ok("1");
+    let explicit_sync_disabled = std::env::var("__NV_DISABLE_EXPLICIT_SYNC").as_deref() == Ok("1");
+
+    PlatformDiagnostics {
+        os,
+        wayland_active,
+        nvidia_detected,
+        dmabuf_disabled,
+        explicit_sync_disabled,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,5 +403,28 @@ mod tests {
         assert_eq!(hash, expected);
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_platform_diagnostics_structure() {
+        let diag = get_platform_diagnostics();
+        assert_eq!(diag.os, std::env::consts::OS);
+        let _ = diag.wayland_active;
+        let _ = diag.nvidia_detected;
+    }
+
+    #[test]
+    fn test_platform_diagnostics_flags() {
+        unsafe {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+            std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+        }
+        let diag = get_platform_diagnostics();
+        assert!(diag.dmabuf_disabled);
+        assert!(diag.explicit_sync_disabled);
+        unsafe {
+            std::env::remove_var("WEBKIT_DISABLE_DMABUF_RENDERER");
+            std::env::remove_var("__NV_DISABLE_EXPLICIT_SYNC");
+        }
     }
 }

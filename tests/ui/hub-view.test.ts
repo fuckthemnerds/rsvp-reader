@@ -69,6 +69,7 @@ describe('createHubView', () => {
         quotaBytes: 104857600,
         usageBytes: 2097152,
       },
+      platform: null,
     };
   });
 

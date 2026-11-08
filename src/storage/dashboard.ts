@@ -41,12 +41,48 @@ export interface StorageHealthInfo {
   readonly usageBytes: number | null;
 }
 
+export interface PlatformDiagnostics {
+  readonly os: string;
+  readonly wayland_active: boolean;
+  readonly nvidia_detected: boolean;
+  readonly dmabuf_disabled: boolean;
+  readonly explicit_sync_disabled: boolean;
+}
+
 export interface DashboardData {
   readonly stats: ReadingStats;
   readonly peakWpm: number;
   readonly books: readonly BookProgressSummary[];
   readonly sync: SyncDashboardInfo;
   readonly storage: StorageHealthInfo;
+  readonly platform: PlatformDiagnostics | null;
+}
+
+let mockPlatformDiagnostics: PlatformDiagnostics | null | undefined;
+
+/** Set a mock platform diagnostics object for testing outside Tauri. */
+export function setMockPlatformDiagnostics(
+  diagnostics: PlatformDiagnostics | null | undefined,
+): void {
+  mockPlatformDiagnostics = diagnostics;
+}
+
+/** Query native Tauri platform diagnostics telemetry. */
+export async function getPlatformDiagnostics(
+  customInvoke?: typeof import('@tauri-apps/api/core').invoke,
+): Promise<PlatformDiagnostics | null> {
+  if (mockPlatformDiagnostics !== undefined) {
+    return mockPlatformDiagnostics;
+  }
+  try {
+    const invoke = customInvoke ?? (await import('@tauri-apps/api/core')).invoke;
+    if (typeof invoke === 'function') {
+      return await invoke<PlatformDiagnostics>('get_platform_diagnostics');
+    }
+  } catch {
+    // Non-Tauri or invoke failed
+  }
+  return null;
 }
 
 /**
@@ -159,7 +195,10 @@ function extractSyncInfo(syncEngine?: SyncEngine): SyncDashboardInfo {
  * Fetch and aggregate all dashboard metrics across analytics, library books,
  * sync engine, and browser storage estimates.
  */
-export async function fetchDashboardData(syncEngine?: SyncEngine): Promise<DashboardData> {
+export async function fetchDashboardData(
+  syncEngine?: SyncEngine,
+  customDiagnostics?: PlatformDiagnostics | null,
+): Promise<DashboardData> {
   const stats = await getReadingStats();
   const peakWpm = stats.sessions.reduce((max, s) => Math.max(max, s.wpm), 0);
 
@@ -291,11 +330,15 @@ export async function fetchDashboardData(syncEngine?: SyncEngine): Promise<Dashb
     usageBytes,
   };
 
+  const platform =
+    customDiagnostics !== undefined ? customDiagnostics : await getPlatformDiagnostics();
+
   return {
     stats,
     peakWpm,
     books,
     sync,
     storage,
+    platform,
   };
 }

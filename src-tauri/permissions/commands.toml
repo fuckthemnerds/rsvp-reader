@@ -10,5 +10,6 @@ commands.allow = [
   "sync_write",
   "sync_delete",
   "sync_list",
-  "sync_list_all"
+  "sync_list_all",
+  "get_platform_diagnostics"
 ]
