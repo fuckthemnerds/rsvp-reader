@@ -13,32 +13,32 @@
  */
 
 const MANIFEST_V3 = {
-  manifest_version: 3,
-  name: 'RSVP Reader Clipper',
-  version: '1.0.0',
-  description: 'Clip displayed web pages to RSVP Reader',
-  permissions: ['activeTab', 'scripting', 'downloads', 'runtime'],
-  host_permissions: ['<all_urls>'],
-  background: {
-    service_worker: 'background.js',
-  },
-  action: {
-    default_popup: 'popup.html',
-    default_title: 'Clip to RSVP Reader',
-  },
-  content_scripts: [
-    {
-      matches: ['<all_urls>'],
-      js: ['content.js'],
-      run_at: 'document_idle',
-    },
-  ],
-  web_accessible_resources: [
-    {
-      resources: ['clip.html'],
-      matches: ['<all_urls>'],
-    },
-  ],
+	manifest_version: 3,
+	name: "RSVP Reader Clipper",
+	version: "1.0.0",
+	description: "Clip displayed web pages to RSVP Reader",
+	permissions: ["activeTab", "scripting", "downloads", "runtime"],
+	host_permissions: ["<all_urls>"],
+	background: {
+		service_worker: "background.js",
+	},
+	action: {
+		default_popup: "popup.html",
+		default_title: "Clip to RSVP Reader",
+	},
+	content_scripts: [
+		{
+			matches: ["<all_urls>"],
+			js: ["content.js"],
+			run_at: "document_idle",
+		},
+	],
+	web_accessible_resources: [
+		{
+			resources: ["clip.html"],
+			matches: ["<all_urls>"],
+		},
+	],
 };
 
 /** Background service worker */
@@ -162,13 +162,13 @@ document.getElementById('clipBtn').addEventListener('click', async () => {
 `;
 
 export const BROWSER_EXTENSION_FILES = {
-  'manifest.json': JSON.stringify(MANIFEST_V3, null, 2),
-  'background.js': BACKGROUND_JS,
-  'content.js': CONTENT_JS,
-  'popup.html': POPUP_HTML,
-  'popup.js': POPUP_JS,
+	"manifest.json": JSON.stringify(MANIFEST_V3, null, 2),
+	"background.js": BACKGROUND_JS,
+	"content.js": CONTENT_JS,
+	"popup.html": POPUP_HTML,
+	"popup.js": POPUP_JS,
 };
 
 export function getBrowserExtensionFiles(): Record<string, string> {
-  return BROWSER_EXTENSION_FILES;
+	return BROWSER_EXTENSION_FILES;
 }

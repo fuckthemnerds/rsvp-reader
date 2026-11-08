@@ -20,7 +20,7 @@
  * one-word chunk — the width cap never splits a token.
  */
 
-import type { Chunk, Token } from './types';
+import type { Chunk, Token } from "./types";
 
 /** Smallest user-selectable chunk size. */
 export const MIN_CHUNK_WORDS = 1;
@@ -39,11 +39,11 @@ export const MAX_CHUNK_CHARS = 28;
  * Why an active chunk was closed. `full` is the only reason that produces
  * `truncated === false`; see {@link buildChunks}.
  */
-type CloseReason = 'full' | 'punctuation' | 'line' | 'width' | 'end';
+type CloseReason = "full" | "punctuation" | "line" | "width" | "end";
 
 /** Length of `text` in Unicode code points, not UTF-16 units. */
 function codePointLength(text: string): number {
-  return [...text].length;
+	return [...text].length;
 }
 
 /**
@@ -53,16 +53,16 @@ function codePointLength(text: string): number {
  * `[MIN_CHUNK_WORDS, MAX_CHUNK_WORDS]`. The message names the offending value.
  */
 function assertChunkSize(wordsPerChunk: number): number {
-  if (
-    !Number.isInteger(wordsPerChunk) ||
-    wordsPerChunk < MIN_CHUNK_WORDS ||
-    wordsPerChunk > MAX_CHUNK_WORDS
-  ) {
-    throw new RangeError(
-      `wordsPerChunk must be an integer in [${MIN_CHUNK_WORDS}, ${MAX_CHUNK_WORDS}], received ${String(wordsPerChunk)}`,
-    );
-  }
-  return wordsPerChunk;
+	if (
+		!Number.isInteger(wordsPerChunk) ||
+		wordsPerChunk < MIN_CHUNK_WORDS ||
+		wordsPerChunk > MAX_CHUNK_WORDS
+	) {
+		throw new RangeError(
+			`wordsPerChunk must be an integer in [${MIN_CHUNK_WORDS}, ${MAX_CHUNK_WORDS}], received ${String(wordsPerChunk)}`,
+		);
+	}
+	return wordsPerChunk;
 }
 
 /**
@@ -72,28 +72,34 @@ function assertChunkSize(wordsPerChunk: number): number {
  * a chunk that holds exactly `wordsPerChunk` words always reports
  * `truncated === false`.
  */
-function closeReasonAfter(wordCount: number, token: Token, size: number): CloseReason | null {
-  if (wordCount >= size) return 'full';
-  if (token.punctuation !== 'none') return 'punctuation';
-  if (token.endsLine) return 'line';
-  return null;
+function closeReasonAfter(
+	wordCount: number,
+	token: Token,
+	size: number,
+): CloseReason | null {
+	if (wordCount >= size) return "full";
+	if (token.punctuation !== "none") return "punctuation";
+	if (token.endsLine) return "line";
+	return null;
 }
 
 /** Freeze the tokens accumulated so far into a renderable {@link Chunk}. */
 function toChunk(tokens: readonly Token[], reason: CloseReason): Chunk {
-  const first = tokens[0];
-  if (first === undefined) {
-    throw new Error('chunk invariant violated: a chunk never holds zero tokens');
-  }
-  const text = tokens.map((token) => token.text).join(' ');
-  return {
-    tokens,
-    startIndex: first.index,
-    text,
-    charLength: codePointLength(text),
-    wordCount: tokens.length,
-    truncated: reason !== 'full',
-  };
+	const first = tokens[0];
+	if (first === undefined) {
+		throw new Error(
+			"chunk invariant violated: a chunk never holds zero tokens",
+		);
+	}
+	const text = tokens.map((token) => token.text).join(" ");
+	return {
+		tokens,
+		startIndex: first.index,
+		text,
+		charLength: codePointLength(text),
+		wordCount: tokens.length,
+		truncated: reason !== "full",
+	};
 }
 
 /**
@@ -115,42 +121,47 @@ function toChunk(tokens: readonly Token[], reason: CloseReason): Chunk {
  * `wordsPerChunk` words; it is `false` when the chunk closed by reason (a) at
  * exactly `wordsPerChunk` words.
  */
-export function buildChunks(tokens: readonly Token[], wordsPerChunk: number): Chunk[] {
-  const size = assertChunkSize(wordsPerChunk);
+export function buildChunks(
+	tokens: readonly Token[],
+	wordsPerChunk: number,
+): Chunk[] {
+	const size = assertChunkSize(wordsPerChunk);
 
-  const chunks: Chunk[] = [];
-  let active: Token[] = [];
-  /** Rendered length of `active` including the single spaces between words. */
-  let activeChars = 0;
+	const chunks: Chunk[] = [];
+	let active: Token[] = [];
+	/** Rendered length of `active` including the single spaces between words. */
+	let activeChars = 0;
 
-  for (const token of tokens) {
-    const tokenChars = codePointLength(token.text);
-    const projected = active.length === 0 ? tokenChars : activeChars + 1 + tokenChars;
+	for (const token of tokens) {
+		const tokenChars = codePointLength(token.text);
+		const projected =
+			active.length === 0 ? tokenChars : activeChars + 1 + tokenChars;
 
-    // Rule (d), look-ahead: close before the token that would overflow.
-    if (active.length > 0 && projected > MAX_CHUNK_CHARS) {
-      chunks.push(toChunk(active, 'width'));
-      active = [];
-      activeChars = 0;
-    }
+		// Rule (d), look-ahead: close before the token that would overflow.
+		if (active.length > 0 && projected > MAX_CHUNK_CHARS) {
+			chunks.push(toChunk(active, "width"));
+			active = [];
+			activeChars = 0;
+		}
 
-    active.push(token);
-    activeChars = active.length === 1 ? tokenChars : activeChars + 1 + tokenChars;
+		active.push(token);
+		activeChars =
+			active.length === 1 ? tokenChars : activeChars + 1 + tokenChars;
 
-    // Rules (a), (b), (c).
-    const reason = closeReasonAfter(active.length, token, size);
-    if (reason !== null) {
-      chunks.push(toChunk(active, reason));
-      active = [];
-      activeChars = 0;
-    }
-  }
+		// Rules (a), (b), (c).
+		const reason = closeReasonAfter(active.length, token, size);
+		if (reason !== null) {
+			chunks.push(toChunk(active, reason));
+			active = [];
+			activeChars = 0;
+		}
+	}
 
-  if (active.length > 0) {
-    chunks.push(toChunk(active, 'end'));
-  }
+	if (active.length > 0) {
+		chunks.push(toChunk(active, "end"));
+	}
 
-  return chunks;
+	return chunks;
 }
 
 /**
@@ -159,34 +170,40 @@ export function buildChunks(tokens: readonly Token[], wordsPerChunk: number): Ch
  * If `tokenIndex` is >= last chunk's start, returns the last chunk's index (or chunk containing it).
  * For empty chunks array, returns 0.
  */
-export function findChunkIndexForToken(chunks: readonly Chunk[], tokenIndex: number): number {
-  if (chunks.length === 0) return 0;
-  if (tokenIndex <= (chunks[0]?.startIndex ?? 0)) return 0;
+export function findChunkIndexForToken(
+	chunks: readonly Chunk[],
+	tokenIndex: number,
+): number {
+	if (chunks.length === 0) return 0;
+	if (tokenIndex <= (chunks[0]?.startIndex ?? 0)) return 0;
 
-  let low = 0;
-  let high = chunks.length - 1;
-  let best = 0;
+	let low = 0;
+	let high = chunks.length - 1;
+	let best = 0;
 
-  while (low <= high) {
-    const mid = (low + high) >> 1;
-    const chunk = chunks[mid];
-    if (chunk !== undefined && chunk.startIndex <= tokenIndex) {
-      best = mid;
-      low = mid + 1;
-    } else {
-      high = mid - 1;
-    }
-  }
+	while (low <= high) {
+		const mid = (low + high) >> 1;
+		const chunk = chunks[mid];
+		if (chunk !== undefined && chunk.startIndex <= tokenIndex) {
+			best = mid;
+			low = mid + 1;
+		} else {
+			high = mid - 1;
+		}
+	}
 
-  return best;
+	return best;
 }
 
 /**
  * Return the starting token index of the chunk at `chunkIndex`.
  * Clamps `chunkIndex` into `[0, chunks.length - 1]`.
  */
-export function getTokenIndexForChunk(chunks: readonly Chunk[], chunkIndex: number): number {
-  if (chunks.length === 0) return 0;
-  const clamped = Math.max(0, Math.min(chunks.length - 1, chunkIndex));
-  return chunks[clamped]?.startIndex ?? 0;
+export function getTokenIndexForChunk(
+	chunks: readonly Chunk[],
+	chunkIndex: number,
+): number {
+	if (chunks.length === 0) return 0;
+	const clamped = Math.max(0, Math.min(chunks.length - 1, chunkIndex));
+	return chunks[clamped]?.startIndex ?? 0;
 }

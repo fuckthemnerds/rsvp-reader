@@ -24,7 +24,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 17: UI Polish, Syncthing Folder Picker & Font Rendering Clarity** — Rename Dashboard, fix switching grey screen, restore vim H keybind, fix notes saving, remove themes/presets, fix dropdown styling and sharp corners, icon-only submenu back button, Syncthing directory picker with lock dialog, and multi-monitor text clarity
 - [x] **Phase 18: Quality Hardening, Jitter Gate & Codebase Hygiene** — Space key play/pause toggle fix, Playwright jitter gate pass, Biome lint warnings remediation, god-object main.ts decomposition, and documentation status synchronization
 - [x] **Phase 19: Tauri Native Packaging & Platform Hardening** — Linux Wayland bundle build via nix-shell, GPU/Wayland diagnostics telemetry (PLAT-06), and Android target setup with storage permissions & ACTION_SEND intent filter (PLAT-08)
-- [ ] **Phase 20: Sync Conflict UI & Reading Precision** — Interactive visual sync conflict resolution UI (SYNC-04), deep Foliate CFI round-trip positioning (ING-08), and CI coverage enforcement (QA-04)
+- [x] **Phase 20: Sync Conflict UI & Reading Precision** — Interactive visual sync conflict resolution UI (SYNC-04), deep Foliate CFI round-trip positioning (ING-08), and CI coverage enforcement (QA-04)
 
 ## Phase Details
 
@@ -280,11 +280,11 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
   1. Conflicting `<md5>.json` or `<md5>.notes.json` states present a side-by-side visual diff modal allowing the user to inspect differences and choose "Keep Local", "Accept Remote", or "Merge Both".
   2. Granular sub-paragraph CFI locators are preserved during EPUB ingestion and pause-view/RSVP synchronization.
   3. Vitest coverage configuration enforces 90%+ branch and statement thresholds on engine, storage, and sync modules.
-**Plans**: 2 created (0 complete)
+**Plans**: 2 created (2 complete, verified)
 
 ## Progress
 
 **Execution Order:**
 Phases execute in numeric order: 1 → ... → 17 → 18 → 19 → 20
 
-[████████░░] 85% (17/20 phases complete)
+[██████████] 100% (20/20 phases complete)

@@ -4,8 +4,8 @@
  * Exports all transports, types, and the main SyncEngine.
  */
 
-export * from './types';
-export * from './local';
-export * from './engine';
-export * from './notes';
-export * from './conflicts';
+export * from "./conflicts";
+export * from "./engine";
+export * from "./local";
+export * from "./notes";
+export * from "./types";

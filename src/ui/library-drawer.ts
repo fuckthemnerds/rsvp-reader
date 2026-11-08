@@ -11,272 +11,282 @@
  */
 
 import {
-  deleteBook,
-  exportBackup,
-  importBackup,
-  listBooks,
-  type BookSummary,
-  type StoredBookRecord,
-  getBook,
-} from '../storage/db';
-import { iconClose, iconTrash, iconUpload, iconLink } from './icons';
+	type BookSummary,
+	deleteBook,
+	exportBackup,
+	getBook,
+	importBackup,
+	listBooks,
+	type StoredBookRecord,
+} from "../storage/db";
+import { iconClose, iconLink, iconTrash, iconUpload } from "./icons";
 
 export interface LibraryDrawerHandle {
-  readonly element: HTMLElement;
-  open(): Promise<void>;
-  close(): void;
-  toggle(): Promise<boolean>;
-  refresh(): Promise<void>;
-  destroy(): void;
+	readonly element: HTMLElement;
+	open(): Promise<void>;
+	close(): void;
+	toggle(): Promise<boolean>;
+	refresh(): Promise<void>;
+	destroy(): void;
 }
 
 export interface LibraryDrawerOptions {
-  readonly onSelectBook: (book: StoredBookRecord) => void;
-  readonly onImportFile: (file: File) => Promise<void>;
-  readonly onClipUrl?: (url: string) => Promise<void>;
+	readonly onSelectBook: (book: StoredBookRecord) => void;
+	readonly onImportFile: (file: File) => Promise<void>;
+	readonly onClipUrl?: (url: string) => Promise<void>;
 }
 
 export function createLibraryDrawer(
-  doc: Document,
-  options: LibraryDrawerOptions,
+	doc: Document,
+	options: LibraryDrawerOptions,
 ): LibraryDrawerHandle {
-  let open = false;
+	let open = false;
 
-  const element = doc.createElement('section');
-  element.className = 'rsvp-library-drawer';
-  element.setAttribute('aria-label', 'Library drawer');
+	const element = doc.createElement("section");
+	element.className = "rsvp-library-drawer";
+	element.setAttribute("aria-label", "Library drawer");
 
-  const header = doc.createElement('h2');
-  const headerTitle = doc.createElement('span');
-  headerTitle.textContent = 'Library';
+	const header = doc.createElement("h2");
+	const headerTitle = doc.createElement("span");
+	headerTitle.textContent = "Library";
 
-  const closeButton = doc.createElement('button');
-  closeButton.className = 'rsvp-lib-close';
-  closeButton.type = 'button';
-  closeButton.title = 'Close library';
-  closeButton.setAttribute('aria-label', 'Close library');
-  closeButton.append(iconClose());
-  closeButton.addEventListener('click', () => closeDrawer());
+	const closeButton = doc.createElement("button");
+	closeButton.className = "rsvp-lib-close";
+	closeButton.type = "button";
+	closeButton.title = "Close library";
+	closeButton.setAttribute("aria-label", "Close library");
+	closeButton.append(iconClose());
+	closeButton.addEventListener("click", () => closeDrawer());
 
-  header.append(headerTitle, closeButton);
+	header.append(headerTitle, closeButton);
 
-  // Intake Section (File Import + Web Clip)
-  const intakeSection = doc.createElement('div');
-  intakeSection.className = 'rsvp-lib-intake';
+	// Intake Section (File Import + Web Clip)
+	const intakeSection = doc.createElement("div");
+	intakeSection.className = "rsvp-lib-intake";
 
-  const fileInput = doc.createElement('input');
-  fileInput.type = 'file';
-  fileInput.accept = '.epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain';
-  fileInput.style.display = 'none';
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files?.[0];
-    if (file) {
-      await options.onImportFile(file);
-      fileInput.value = '';
-      await refreshList();
-    }
-  });
+	const fileInput = doc.createElement("input");
+	fileInput.type = "file";
+	fileInput.accept =
+		".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain";
+	fileInput.style.display = "none";
+	fileInput.addEventListener("change", async () => {
+		const file = fileInput.files?.[0];
+		if (file) {
+			await options.onImportFile(file);
+			fileInput.value = "";
+			await refreshList();
+		}
+	});
 
-  const uploadBtn = doc.createElement('button');
-  uploadBtn.className = 'rsvp-lib-btn';
-  uploadBtn.type = 'button';
-  uploadBtn.append(iconUpload(), doc.createTextNode(' Import File'));
-  uploadBtn.addEventListener('click', () => fileInput.click());
+	const uploadBtn = doc.createElement("button");
+	uploadBtn.className = "rsvp-lib-btn";
+	uploadBtn.type = "button";
+	uploadBtn.append(iconUpload(), doc.createTextNode(" Import File"));
+	uploadBtn.addEventListener("click", () => fileInput.click());
 
-  // Web clip input row
-  const clipRow = doc.createElement('div');
-  clipRow.className = 'rsvp-lib-clip-row';
+	// Web clip input row
+	const clipRow = doc.createElement("div");
+	clipRow.className = "rsvp-lib-clip-row";
 
-  const urlInput = doc.createElement('input');
-  urlInput.type = 'url';
-  urlInput.className = 'rsvp-lib-url-input';
-  urlInput.placeholder = 'Paste URL to scrape & read…';
+	const urlInput = doc.createElement("input");
+	urlInput.type = "url";
+	urlInput.className = "rsvp-lib-url-input";
+	urlInput.placeholder = "Paste URL to scrape & read…";
 
-  const clipBtn = doc.createElement('button');
-  clipBtn.className = 'rsvp-lib-clip-btn';
-  clipBtn.type = 'button';
-  clipBtn.append(iconLink(), doc.createTextNode(' Clip'));
+	const clipBtn = doc.createElement("button");
+	clipBtn.className = "rsvp-lib-clip-btn";
+	clipBtn.type = "button";
+	clipBtn.append(iconLink(), doc.createTextNode(" Clip"));
 
-  const handleClip = async () => {
-    const url = urlInput.value.trim();
-    if (!url || !options.onClipUrl) return;
-    clipBtn.disabled = true;
-    const _prevText = clipBtn.textContent;
-    clipBtn.textContent = 'Fetching…';
-    try {
-      await options.onClipUrl(url);
-      urlInput.value = '';
-      await refreshList();
-    } finally {
-      clipBtn.disabled = false;
-      clipBtn.textContent = '';
-      clipBtn.append(iconLink(), doc.createTextNode(' Clip'));
-    }
-  };
+	const handleClip = async () => {
+		const url = urlInput.value.trim();
+		if (!url || !options.onClipUrl) return;
+		clipBtn.disabled = true;
+		const _prevText = clipBtn.textContent;
+		clipBtn.textContent = "Fetching…";
+		try {
+			await options.onClipUrl(url);
+			urlInput.value = "";
+			await refreshList();
+		} finally {
+			clipBtn.disabled = false;
+			clipBtn.textContent = "";
+			clipBtn.append(iconLink(), doc.createTextNode(" Clip"));
+		}
+	};
 
-  clipBtn.addEventListener('click', () => void handleClip());
-  urlInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') void handleClip();
-  });
+	clipBtn.addEventListener("click", () => void handleClip());
+	urlInput.addEventListener("keydown", (e) => {
+		if (e.key === "Enter") void handleClip();
+	});
 
-  clipRow.append(urlInput, clipBtn);
-  intakeSection.append(uploadBtn, clipRow);
+	clipRow.append(urlInput, clipBtn);
+	intakeSection.append(uploadBtn, clipRow);
 
-  // Backup & Restore Actions
-  const backupActions = doc.createElement('div');
-  backupActions.className = 'rsvp-lib-backup-row';
+	// Backup & Restore Actions
+	const backupActions = doc.createElement("div");
+	backupActions.className = "rsvp-lib-backup-row";
 
-  const backupBtn = doc.createElement('button');
-  backupBtn.className = 'rsvp-lib-secondary-btn';
-  backupBtn.type = 'button';
-  backupBtn.textContent = 'Export JSON';
-  backupBtn.title = 'Export entire library backup as JSON';
-  backupBtn.addEventListener('click', async () => {
-    try {
-      const json = await exportBackup();
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = doc.createElement('a');
-      a.href = url;
-      a.download = `rsvp-library-backup-${Date.now()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      alert(`Export failed: ${String(err)}`);
-    }
-  });
+	const backupBtn = doc.createElement("button");
+	backupBtn.className = "rsvp-lib-secondary-btn";
+	backupBtn.type = "button";
+	backupBtn.textContent = "Export JSON";
+	backupBtn.title = "Export entire library backup as JSON";
+	backupBtn.addEventListener("click", async () => {
+		try {
+			const json = await exportBackup();
+			const blob = new Blob([json], { type: "application/json" });
+			const url = URL.createObjectURL(blob);
+			const a = doc.createElement("a");
+			a.href = url;
+			a.download = `rsvp-library-backup-${Date.now()}.json`;
+			a.click();
+			URL.revokeObjectURL(url);
+		} catch (err) {
+			alert(`Export failed: ${String(err)}`);
+		}
+	});
 
-  const restoreInput = doc.createElement('input');
-  restoreInput.type = 'file';
-  restoreInput.accept = '.json,application/json';
-  restoreInput.style.display = 'none';
-  restoreInput.addEventListener('change', async () => {
-    const file = restoreInput.files?.[0];
-    if (file) {
-      try {
-        const text = await file.text();
-        const res = await importBackup(text);
-        alert(`Restored ${res.importedBooks} books and ${res.importedProgress} progress entries.`);
-        restoreInput.value = '';
-        await refreshList();
-      } catch (err) {
-        alert(`Restore failed: ${String(err)}`);
-      }
-    }
-  });
+	const restoreInput = doc.createElement("input");
+	restoreInput.type = "file";
+	restoreInput.accept = ".json,application/json";
+	restoreInput.style.display = "none";
+	restoreInput.addEventListener("change", async () => {
+		const file = restoreInput.files?.[0];
+		if (file) {
+			try {
+				const text = await file.text();
+				const res = await importBackup(text);
+				alert(
+					`Restored ${res.importedBooks} books and ${res.importedProgress} progress entries.`,
+				);
+				restoreInput.value = "";
+				await refreshList();
+			} catch (err) {
+				alert(`Restore failed: ${String(err)}`);
+			}
+		}
+	});
 
-  const restoreBtn = doc.createElement('button');
-  restoreBtn.className = 'rsvp-lib-secondary-btn';
-  restoreBtn.type = 'button';
-  restoreBtn.textContent = 'Import JSON';
-  restoreBtn.title = 'Restore library from JSON backup';
-  restoreBtn.addEventListener('click', () => restoreInput.click());
+	const restoreBtn = doc.createElement("button");
+	restoreBtn.className = "rsvp-lib-secondary-btn";
+	restoreBtn.type = "button";
+	restoreBtn.textContent = "Import JSON";
+	restoreBtn.title = "Restore library from JSON backup";
+	restoreBtn.addEventListener("click", () => restoreInput.click());
 
-  backupActions.append(backupBtn, restoreBtn, fileInput, restoreInput);
+	backupActions.append(backupBtn, restoreBtn, fileInput, restoreInput);
 
-  // Books List Container
-  const listHeading = doc.createElement('div');
-  listHeading.className = 'rsvp-lib-section-title';
-  listHeading.textContent = 'STORED BOOKS';
+	// Books List Container
+	const listHeading = doc.createElement("div");
+	listHeading.className = "rsvp-lib-section-title";
+	listHeading.textContent = "STORED BOOKS";
 
-  const listContainer = doc.createElement('ul');
-  listContainer.className = 'rsvp-lib-list';
+	const listContainer = doc.createElement("ul");
+	listContainer.className = "rsvp-lib-list";
 
-  element.append(header, intakeSection, backupActions, listHeading, listContainer);
+	element.append(
+		header,
+		intakeSection,
+		backupActions,
+		listHeading,
+		listContainer,
+	);
 
-  async function refreshList(): Promise<void> {
-    listContainer.innerHTML = '';
-    try {
-      const books: BookSummary[] = await listBooks();
-      if (books.length === 0) {
-        const empty = doc.createElement('div');
-        empty.className = 'rsvp-lib-empty';
-        empty.textContent = 'No books in library. Import an EPUB/PDF or paste a URL above.';
-        listContainer.append(empty);
-        return;
-      }
+	async function refreshList(): Promise<void> {
+		listContainer.innerHTML = "";
+		try {
+			const books: BookSummary[] = await listBooks();
+			if (books.length === 0) {
+				const empty = doc.createElement("div");
+				empty.className = "rsvp-lib-empty";
+				empty.textContent =
+					"No books in library. Import an EPUB/PDF or paste a URL above.";
+				listContainer.append(empty);
+				return;
+			}
 
-      for (const book of books) {
-        const item = doc.createElement('li');
-        item.className = 'rsvp-lib-item';
+			for (const book of books) {
+				const item = doc.createElement("li");
+				item.className = "rsvp-lib-item";
 
-        const info = doc.createElement('div');
-        info.className = 'rsvp-lib-info';
+				const info = doc.createElement("div");
+				info.className = "rsvp-lib-info";
 
-        const titleRow = doc.createElement('div');
-        titleRow.className = 'rsvp-lib-title';
+				const titleRow = doc.createElement("div");
+				titleRow.className = "rsvp-lib-title";
 
-        const badge = doc.createElement('span');
-        badge.className = 'rsvp-lib-badge';
-        badge.textContent = book.format;
-        titleRow.append(badge, doc.createTextNode(book.title));
+				const badge = doc.createElement("span");
+				badge.className = "rsvp-lib-badge";
+				badge.textContent = book.format;
+				titleRow.append(badge, doc.createTextNode(book.title));
 
-        const metaRow = doc.createElement('div');
-        metaRow.className = 'rsvp-lib-meta';
-        const dateStr = new Date(book.lastReadAt).toLocaleDateString();
-        metaRow.textContent = `${book.author || 'Unknown author'} • ${book.virtualLocations} locs • ${dateStr}`;
+				const metaRow = doc.createElement("div");
+				metaRow.className = "rsvp-lib-meta";
+				const dateStr = new Date(book.lastReadAt).toLocaleDateString();
+				metaRow.textContent = `${book.author || "Unknown author"} • ${book.virtualLocations} locs • ${dateStr}`;
 
-        info.append(titleRow, metaRow);
+				info.append(titleRow, metaRow);
 
-        info.addEventListener('click', async () => {
-          const fullBook = await getBook(book.id);
-          if (fullBook) {
-            options.onSelectBook(fullBook);
-            closeDrawer();
-          }
-        });
+				info.addEventListener("click", async () => {
+					const fullBook = await getBook(book.id);
+					if (fullBook) {
+						options.onSelectBook(fullBook);
+						closeDrawer();
+					}
+				});
 
-        const delBtn = doc.createElement('button');
-        delBtn.className = 'rsvp-lib-delete';
-        delBtn.type = 'button';
-        delBtn.title = `Delete "${book.title}"`;
-        delBtn.setAttribute('aria-label', `Delete ${book.title}`);
-        delBtn.append(iconTrash());
-        delBtn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          if (confirm(`Delete "${book.title}" from library?`)) {
-            await deleteBook(book.id);
-            await refreshList();
-          }
-        });
+				const delBtn = doc.createElement("button");
+				delBtn.className = "rsvp-lib-delete";
+				delBtn.type = "button";
+				delBtn.title = `Delete "${book.title}"`;
+				delBtn.setAttribute("aria-label", `Delete ${book.title}`);
+				delBtn.append(iconTrash());
+				delBtn.addEventListener("click", async (e) => {
+					e.stopPropagation();
+					if (confirm(`Delete "${book.title}" from library?`)) {
+						await deleteBook(book.id);
+						await refreshList();
+					}
+				});
 
-        item.append(info, delBtn);
-        listContainer.append(item);
-      }
-    } catch {
-      const empty = doc.createElement('div');
-      empty.className = 'rsvp-lib-empty';
-      empty.textContent = 'Library storage initializing…';
-      listContainer.append(empty);
-    }
-  }
+				item.append(info, delBtn);
+				listContainer.append(item);
+			}
+		} catch {
+			const empty = doc.createElement("div");
+			empty.className = "rsvp-lib-empty";
+			empty.textContent = "Library storage initializing…";
+			listContainer.append(empty);
+		}
+	}
 
-  function openDrawer(): Promise<void> {
-    open = true;
-    element.classList.add('is-open');
-    return refreshList();
-  }
+	function openDrawer(): Promise<void> {
+		open = true;
+		element.classList.add("is-open");
+		return refreshList();
+	}
 
-  function closeDrawer(): void {
-    open = false;
-    element.classList.remove('is-open');
-  }
+	function closeDrawer(): void {
+		open = false;
+		element.classList.remove("is-open");
+	}
 
-  async function toggleDrawer(): Promise<boolean> {
-    if (open) {
-      closeDrawer();
-      return false;
-    }
-    await openDrawer();
-    return true;
-  }
+	async function toggleDrawer(): Promise<boolean> {
+		if (open) {
+			closeDrawer();
+			return false;
+		}
+		await openDrawer();
+		return true;
+	}
 
-  return {
-    element,
-    open: openDrawer,
-    close: closeDrawer,
-    toggle: toggleDrawer,
-    refresh: refreshList,
-    destroy: () => element.remove(),
-  };
+	return {
+		element,
+		open: openDrawer,
+		close: closeDrawer,
+		toggle: toggleDrawer,
+		refresh: refreshList,
+		destroy: () => element.remove(),
+	};
 }

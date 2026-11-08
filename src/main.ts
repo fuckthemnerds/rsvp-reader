@@ -1,54 +1,56 @@
-import './styles/app.css';
+import "./styles/app.css";
 import {
-  type BookLoader,
-  attachControls,
-  createAndSyncAnnotation,
-  createAppHubView,
-  createAppNotesPanel,
-  createAppSidebar,
-  createBookLoader,
-  createSessionTracker,
-  getAnnotationsForBook,
-  initializeSyncFromStorage as initSync,
-  persistReadingProgress,
-  startupApp,
-} from './app/book-loader';
-import { SAMPLE_BOOK } from './data/sample-book';
-import { buildChunks, findChunkIndexForToken } from './engine/chunk';
-import { createPlayer, createRealClock } from './engine/player';
-import type { Player, PlayerState } from './engine/player';
-import { tokenizeParagraphs } from './engine/tokenize';
-import type { Chunk, HighlightMode, SourceLocator } from './engine/types';
-import { DEFAULT_WPM, stepWpm } from './engine/wpm';
-import type { DocumentBook, Paragraph } from './ingest/types';
-import type { Annotation, StoredBookRecord } from './storage/db';
+	attachControls,
+	type BookLoader,
+	createAndSyncAnnotation,
+	createAppHubView,
+	createAppNotesPanel,
+	createAppSidebar,
+	createBookLoader,
+	createSessionTracker,
+	getAnnotationsForBook,
+	initializeSyncFromStorage as initSync,
+	persistReadingProgress,
+	startupApp,
+} from "./app/book-loader";
+import { SAMPLE_BOOK } from "./data/sample-book";
+import { buildChunks, findChunkIndexForToken } from "./engine/chunk";
+import type { Player, PlayerState } from "./engine/player";
+import { createPlayer, createRealClock } from "./engine/player";
+import { tokenizeParagraphs } from "./engine/tokenize";
+import type { Chunk, HighlightMode, SourceLocator } from "./engine/types";
+import { DEFAULT_WPM, stepWpm } from "./engine/wpm";
+import type { DocumentBook, Paragraph } from "./ingest/types";
+import type { Annotation, StoredBookRecord } from "./storage/db";
 import {
-  createSyncEngine,
-  checkAndPromptConflicts,
-  type PendingConflict,
-  type ConflictResolutionChoice,
-  type SyncState,
-} from './sync/index';
-import { createControlsBar } from './ui/controls-bar';
-import { showConflictDialog } from './ui/conflict-dialog';
-import { createTopBar } from './ui/header';
-import type { createHubView } from './ui/hub-view';
-import { createLibraryDrawer } from './ui/library-drawer';
-import { createPauseView } from './ui/pause-view';
-import type { createSidebar } from './ui/sidebar';
-import { createTypographyStudio } from './ui/typography';
-import { createViewport } from './ui/viewport';
+	type ConflictResolutionChoice,
+	checkAndPromptConflicts,
+	createSyncEngine,
+	type PendingConflict,
+	type SyncState,
+} from "./sync/index";
+import { showConflictDialog } from "./ui/conflict-dialog";
+import { createControlsBar } from "./ui/controls-bar";
+import { createTopBar } from "./ui/header";
+import type { createHubView } from "./ui/hub-view";
+import { createLibraryDrawer } from "./ui/library-drawer";
+import { createPauseView } from "./ui/pause-view";
+import type { createSidebar } from "./ui/sidebar";
+import { createTypographyStudio } from "./ui/typography";
+import { createViewport } from "./ui/viewport";
 
 const root =
-  document.querySelector<HTMLDivElement>('#app') ??
-  document.body.appendChild(Object.assign(document.createElement('div'), { id: 'app' }));
+	document.querySelector<HTMLDivElement>("#app") ??
+	document.body.appendChild(
+		Object.assign(document.createElement("div"), { id: "app" }),
+	);
 
 const doc = document;
 let currentBookId = SAMPLE_BOOK.id;
 let currentBookTitle = SAMPLE_BOOK.title;
 let paragraphs: readonly Paragraph[] = SAMPLE_BOOK.paragraphs;
 let wordsPerChunk = 3;
-let highlightMode: HighlightMode = 'orp';
+let highlightMode: HighlightMode = "orp";
 let currentWpm = DEFAULT_WPM;
 let chunks: readonly Chunk[] = [];
 let bookAnnotations: Annotation[] = [];
@@ -56,7 +58,7 @@ let player: Player | undefined;
 let pauseView: ReturnType<typeof createPauseView> | undefined;
 let notesPanel: ReturnType<typeof createAppNotesPanel> | undefined;
 let sidebar: ReturnType<typeof createSidebar> | undefined;
-let activeView: 'hub' | 'reader' = 'reader';
+let activeView: "hub" | "reader" = "reader";
 let hubView: ReturnType<typeof createHubView> | undefined;
 let isRebuilding = false;
 
@@ -65,257 +67,301 @@ const sessionTracker = createSessionTracker();
 const viewport = createViewport(doc);
 const typography = createTypographyStudio(viewport);
 
-function setView(view: 'hub' | 'reader'): void {
-  activeView = view;
-  root.classList.toggle('view-hub', activeView === 'hub');
-  root.classList.toggle('view-reader', activeView === 'reader');
-  const isHub = activeView === 'hub';
-  if (isHub && player?.getState().playing) player.pause();
-  topBar.element.style.display = isHub ? 'none' : '';
-  stage.style.display = isHub ? 'none' : '';
-  controlsBar.element.style.display = isHub ? 'none' : '';
-  if (isHub) void hubView?.show();
-  else {
-    hubView?.hide();
-    if (player) render(player.getState());
-  }
+function setView(view: "hub" | "reader"): void {
+	activeView = view;
+	root.classList.toggle("view-hub", activeView === "hub");
+	root.classList.toggle("view-reader", activeView === "reader");
+	const isHub = activeView === "hub";
+	if (isHub && player?.getState().playing) player.pause();
+	topBar.element.style.display = isHub ? "none" : "";
+	stage.style.display = isHub ? "none" : "";
+	controlsBar.element.style.display = isHub ? "none" : "";
+	if (isHub) void hubView?.show();
+	else {
+		hubView?.hide();
+		if (player) render(player.getState());
+	}
 }
 
-const stage = doc.createElement('main');
-stage.className = 'stage';
-viewport.element.classList.add('viewport-host');
+const stage = doc.createElement("main");
+stage.className = "stage";
+viewport.element.classList.add("viewport-host");
 stage.append(viewport.element);
 
 const topBar = createTopBar(doc, {
-  initialTitle: currentBookTitle,
-  onToggleMenu: () => sidebar?.toggle(),
+	initialTitle: currentBookTitle,
+	onToggleMenu: () => sidebar?.toggle(),
 });
 
 function handleStepWpm(delta: -1 | 1): void {
-  if (player !== undefined) {
-    currentWpm = stepWpm(player.getState().wpm, delta);
-    player.setWpm(currentWpm);
-    controlsBar.setWpm(currentWpm);
-  }
+	if (player !== undefined) {
+		currentWpm = stepWpm(player.getState().wpm, delta);
+		player.setWpm(currentWpm);
+		controlsBar.setWpm(currentWpm);
+	}
 }
 
 function updateChunkSize(size: number): void {
-  wordsPerChunk = Math.max(1, Math.min(4, size));
-  controlsBar.setWordsPerChunk(wordsPerChunk);
-  const currentToken = chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;
-  rebuild(currentToken);
+	wordsPerChunk = Math.max(1, Math.min(4, size));
+	controlsBar.setWordsPerChunk(wordsPerChunk);
+	const currentToken =
+		chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;
+	rebuild(currentToken);
 }
 
 const controlsBar = createControlsBar(doc, {
-  initialWpm: currentWpm,
-  initialChunkSize: wordsPerChunk,
-  initialHighlightMode: highlightMode,
-  onStepWpm: handleStepWpm,
-  onSetWpm: (wpm) => {
-    currentWpm = wpm;
-    player?.setWpm(wpm);
-  },
-  onChunkSizeChange: updateChunkSize,
-  onHighlightModeChange: (nextMode) => {
-    highlightMode = nextMode;
-    player?.setHighlightMode(nextMode);
-  },
-  getCurrentWpm: () => player?.getState().wpm ?? currentWpm ?? DEFAULT_WPM,
+	initialWpm: currentWpm,
+	initialChunkSize: wordsPerChunk,
+	initialHighlightMode: highlightMode,
+	onStepWpm: handleStepWpm,
+	onSetWpm: (wpm) => {
+		currentWpm = wpm;
+		player?.setWpm(wpm);
+	},
+	onChunkSizeChange: updateChunkSize,
+	onHighlightModeChange: (nextMode) => {
+		highlightMode = nextMode;
+		player?.setHighlightMode(nextMode);
+	},
+	getCurrentWpm: () => player?.getState().wpm ?? currentWpm ?? DEFAULT_WPM,
 });
 
 function render(state: PlayerState): void {
-  doc.body.classList.toggle('is-reading', state.playing);
-  if (state.chunk !== undefined) {
-    const s = state.chunk.startIndex;
-    const e = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? s;
-    const anno = bookAnnotations.find((a) => a.deletedAt === undefined && a.startToken <= e && a.endToken >= s);
-    viewport.render(state.chunk, state.highlightMode, anno?.color);
-  }
+	doc.body.classList.toggle("is-reading", state.playing);
+	if (state.chunk !== undefined) {
+		const s = state.chunk.startIndex;
+		const e = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? s;
+		const anno = bookAnnotations.find(
+			(a) => a.deletedAt === undefined && a.startToken <= e && a.endToken >= s,
+		);
+		viewport.render(state.chunk, state.highlightMode, anno?.color);
+	}
 
-  const count = typography.getContextLineCount();
-  const idx = state.chunkIndex;
-  typography.setContextChunks(
-    idx > 0 ? chunks.slice(Math.max(0, idx - count), idx) : [],
-    idx >= 0 ? chunks.slice(idx + 1, idx + 1 + count) : [],
-  );
+	const count = typography.getContextLineCount();
+	const idx = state.chunkIndex;
+	typography.setContextChunks(
+		idx > 0 ? chunks.slice(Math.max(0, idx - count), idx) : [],
+		idx >= 0 ? chunks.slice(idx + 1, idx + 1 + count) : [],
+	);
 
-  controlsBar.setWpm(state.wpm);
-  controlsBar.updateProgress(idx, chunks.length, wordsPerChunk, state.wpm);
-  controlsBar.setWordsPerChunk(wordsPerChunk);
-  controlsBar.setHighlightMode(state.highlightMode);
+	controlsBar.setWpm(state.wpm);
+	controlsBar.updateProgress(idx, chunks.length, wordsPerChunk, state.wpm);
+	controlsBar.setWordsPerChunk(wordsPerChunk);
+	controlsBar.setHighlightMode(state.highlightMode);
 
-  if (idx >= 0 && state.chunk) {
-    const tok = state.chunk.tokens[0];
-    const loc: SourceLocator = tok ? tok.locator : { kind: 'cfi' as const, cfi: '' };
-    if (!state.playing && !isRebuilding) {
-      sessionTracker.end(currentBookId, state, state.chunk);
-      persistReadingProgress(currentBookId, idx, tok?.index ?? 0, loc, state.wpm, bookAnnotations, syncEngine);
-    } else if (!sessionTracker.isTracking()) {
-      sessionTracker.start(state, state.chunk);
-    }
-  }
+	if (idx >= 0 && state.chunk) {
+		const tok = state.chunk.tokens[0];
+		const loc: SourceLocator = tok
+			? tok.locator
+			: { kind: "cfi" as const, cfi: "" };
+		if (!state.playing && !isRebuilding) {
+			sessionTracker.end(currentBookId, state, state.chunk);
+			persistReadingProgress(
+				currentBookId,
+				idx,
+				tok?.index ?? 0,
+				loc,
+				state.wpm,
+				bookAnnotations,
+				syncEngine,
+			);
+		} else if (!sessionTracker.isTracking()) {
+			sessionTracker.start(state, state.chunk);
+		}
+	}
 }
 
 function rebuild(initialTokenIndex = 0): void {
-  isRebuilding = true;
-  try {
-    player?.destroy();
-    chunks = buildChunks(tokenizeParagraphs(paragraphs), wordsPerChunk);
-    player = createPlayer({
-      chunks,
-      clock: createRealClock(),
-      wpm: currentWpm,
-      highlightMode,
-      onFrame: render,
-    });
-    if (initialTokenIndex > 0) player.seek(findChunkIndexForToken(chunks, initialTokenIndex));
-    pauseView?.setPlayer(player);
-    pauseView?.setParagraphs(paragraphs);
-    pauseView?.setChunks(chunks);
-    render(player.getState());
-  } finally {
-    isRebuilding = false;
-  }
+	isRebuilding = true;
+	try {
+		player?.destroy();
+		chunks = buildChunks(tokenizeParagraphs(paragraphs), wordsPerChunk);
+		player = createPlayer({
+			chunks,
+			clock: createRealClock(),
+			wpm: currentWpm,
+			highlightMode,
+			onFrame: render,
+		});
+		if (initialTokenIndex > 0)
+			player.seek(findChunkIndexForToken(chunks, initialTokenIndex));
+		pauseView?.setPlayer(player);
+		pauseView?.setParagraphs(paragraphs);
+		pauseView?.setChunks(chunks);
+		render(player.getState());
+	} finally {
+		isRebuilding = false;
+	}
 }
 
 async function refreshAnnotations(): Promise<void> {
-  bookAnnotations = await getAnnotationsForBook(currentBookId);
-  pauseView?.setAnnotations(bookAnnotations);
-  notesPanel?.update(bookAnnotations);
-  if (player) render(player.getState());
+	bookAnnotations = await getAnnotationsForBook(currentBookId);
+	pauseView?.setAnnotations(bookAnnotations);
+	notesPanel?.update(bookAnnotations);
+	if (player) render(player.getState());
 }
 
-const addAnnotation = (draft: Omit<Annotation, 'id' | 'bookId' | 'createdAt' | 'updatedAt'>) =>
-  createAndSyncAnnotation(currentBookId, draft, syncEngine, refreshAnnotations);
+const addAnnotation = (
+	draft: Omit<Annotation, "id" | "bookId" | "createdAt" | "updatedAt">,
+) =>
+	createAndSyncAnnotation(currentBookId, draft, syncEngine, refreshAnnotations);
 
 function getActiveDraft() {
-  const state = player?.getState();
-  if (!state?.chunk) return null;
-  const startToken = state.chunk.startIndex;
-  const endToken = state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
-  const locator = state.chunk.tokens[0]?.locator ?? { kind: 'cfi' as const, cfi: '' };
-  return { startToken, endToken, locator, selectedText: state.chunk.text, color: 'yellow' as const };
+	const state = player?.getState();
+	if (!state?.chunk) return null;
+	const startToken = state.chunk.startIndex;
+	const endToken =
+		state.chunk.tokens[state.chunk.tokens.length - 1]?.index ?? startToken;
+	const locator = state.chunk.tokens[0]?.locator ?? {
+		kind: "cfi" as const,
+		cfi: "",
+	};
+	return {
+		startToken,
+		endToken,
+		locator,
+		selectedText: state.chunk.text,
+		color: "yellow" as const,
+	};
 }
 
-let activeConflictPrompter: ((conflict: PendingConflict) => Promise<ConflictResolutionChoice>) | null = null;
+let activeConflictPrompter:
+	| ((conflict: PendingConflict) => Promise<ConflictResolutionChoice>)
+	| null = null;
 export const setConflictPrompter = (
-  prompter: ((conflict: PendingConflict) => Promise<ConflictResolutionChoice>) | null,
+	prompter:
+		| ((conflict: PendingConflict) => Promise<ConflictResolutionChoice>)
+		| null,
 ): void => {
-  activeConflictPrompter = prompter;
+	activeConflictPrompter = prompter;
 };
 
 const bookLoader: BookLoader = createBookLoader({
-  syncEngine,
-  getWordsPerChunk: () => wordsPerChunk,
-  getCurrentWpm: () => currentWpm,
-  onConflictPrompt: async (conflict: PendingConflict) => {
-    if (activeConflictPrompter) {
-      return activeConflictPrompter(conflict);
-    }
-    // In headless test environments where UI is not interacted with,
-    // automatically fall back to 'merge-both'
-    if (typeof process !== 'undefined' && process.env?.VITEST && !(window as any).__RSVP_TEST_PROMPT__) {
-      return 'merge-both';
-    }
+	syncEngine,
+	getWordsPerChunk: () => wordsPerChunk,
+	getCurrentWpm: () => currentWpm,
+	onConflictPrompt: async (conflict: PendingConflict) => {
+		if (activeConflictPrompter) {
+			return activeConflictPrompter(conflict);
+		}
+		// In headless test environments where UI is not interacted with,
+		// automatically fall back to 'merge-both'
+		if (
+			typeof process !== "undefined" &&
+			process.env?.VITEST &&
+			!(window as any).__RSVP_TEST_PROMPT__
+		) {
+			return "merge-both";
+		}
 
-    return showConflictDialog(doc, {
-      bookTitle: currentBookTitle || 'Current Book',
-      bookMd5: conflict.bookMd5,
-      conflictFilename: conflict.stateConflicts[0] ?? conflict.notesConflicts[0],
-      local: {
-        tokenIndex: conflict.localState.tokenIndex,
-        totalTokens: paragraphs.reduce((sum, p) => sum + p.text.split(/\s+/).length, 0),
-        lastModified: conflict.localState.lastModified,
-        annotationCount: conflict.localAnnotations.length,
-        wpm: conflict.localState.wpm,
-      },
-      remote: {
-        tokenIndex: conflict.remoteConflictState?.tokenIndex ?? conflict.localState.tokenIndex,
-        totalTokens: paragraphs.reduce((sum, p) => sum + p.text.split(/\s+/).length, 0),
-        lastModified: conflict.remoteConflictState?.lastModified ?? Date.now(),
-        annotationCount: conflict.remoteConflictAnnotations?.length ?? 0,
-        wpm: conflict.remoteConflictState?.wpm ?? conflict.localState.wpm,
-      },
-    });
-  },
-  onBookLoaded: (loaded) => {
-    currentBookId = loaded.bookId;
-    currentBookTitle = loaded.title;
-    topBar.setTitle(loaded.title);
-    doc.title = `${loaded.title} — RSVP Reader`;
-    paragraphs = loaded.paragraphs;
-    bookAnnotations = loaded.annotations;
-    currentWpm = loaded.wpm;
-    controlsBar.setWpm(loaded.wpm);
-    pauseView?.setAnnotations(bookAnnotations);
-    notesPanel?.update(bookAnnotations);
-    rebuild(loaded.targetTokenIndex);
-  },
+		return showConflictDialog(doc, {
+			bookTitle: currentBookTitle || "Current Book",
+			bookMd5: conflict.bookMd5,
+			conflictFilename:
+				conflict.stateConflicts[0] ?? conflict.notesConflicts[0],
+			local: {
+				tokenIndex: conflict.localState.tokenIndex,
+				totalTokens: paragraphs.reduce(
+					(sum, p) => sum + p.text.split(/\s+/).length,
+					0,
+				),
+				lastModified: conflict.localState.lastModified,
+				annotationCount: conflict.localAnnotations.length,
+				wpm: conflict.localState.wpm,
+			},
+			remote: {
+				tokenIndex:
+					conflict.remoteConflictState?.tokenIndex ??
+					conflict.localState.tokenIndex,
+				totalTokens: paragraphs.reduce(
+					(sum, p) => sum + p.text.split(/\s+/).length,
+					0,
+				),
+				lastModified: conflict.remoteConflictState?.lastModified ?? Date.now(),
+				annotationCount: conflict.remoteConflictAnnotations?.length ?? 0,
+				wpm: conflict.remoteConflictState?.wpm ?? conflict.localState.wpm,
+			},
+		});
+	},
+	onBookLoaded: (loaded) => {
+		currentBookId = loaded.bookId;
+		currentBookTitle = loaded.title;
+		topBar.setTitle(loaded.title);
+		doc.title = `${loaded.title} — RSVP Reader`;
+		paragraphs = loaded.paragraphs;
+		bookAnnotations = loaded.annotations;
+		currentWpm = loaded.wpm;
+		controlsBar.setWpm(loaded.wpm);
+		pauseView?.setAnnotations(bookAnnotations);
+		notesPanel?.update(bookAnnotations);
+		rebuild(loaded.targetTokenIndex);
+	},
 });
 
 export const loadDocumentBook = (
-  book: StoredBookRecord | DocumentBook,
-  resumeTokenIndex?: number,
+	book: StoredBookRecord | DocumentBook,
+	resumeTokenIndex?: number,
 ): Promise<void> => bookLoader.loadDocumentBook(book, resumeTokenIndex);
 
 const libraryDrawer = createLibraryDrawer(doc, {
-  onSelectBook: (book) => {
-    void loadDocumentBook(book);
-    setView('reader');
-  },
-  onImportFile: bookLoader.handleFileImport,
-  onClipUrl: async (url) => {
-    if (await bookLoader.handleClipUrl(url)) {
-      libraryDrawer.close();
-      setView('reader');
-    }
-  },
+	onSelectBook: (book) => {
+		void loadDocumentBook(book);
+		setView("reader");
+	},
+	onImportFile: bookLoader.handleFileImport,
+	onClipUrl: async (url) => {
+		if (await bookLoader.handleClipUrl(url)) {
+			libraryDrawer.close();
+			setView("reader");
+		}
+	},
 });
 
 attachControls(stage, {
-  togglePlay: () => (player?.getState().playing ? player.pause() : player?.play()),
-  stepWpm: (d) => handleStepWpm(d > 0 ? 1 : -1),
-  next: () => player?.next(),
-  prev: () => player?.prev(),
-  restartParagraph: () => player?.restartParagraph(),
-  stepChunk: (d) => updateChunkSize(wordsPerChunk + d),
-  togglePauseView: () => pauseView?.toggle(),
-  toggleSidebar: () => sidebar?.toggle(),
-  onQuickHighlight: () => {
-    const d = getActiveDraft();
-    if (d) void addAnnotation(d);
-  },
-  onQuickNote: () => {
-    player?.pause();
-    const d = getActiveDraft();
-    if (d) {
-      sidebar?.open();
-      sidebar?.showSubpanel('Notes & Highlights', notesPanel?.element);
-      notesPanel?.openComposer(d);
-    }
-  },
-  onEscape: () => {
-    if (controlsBar.isHighlightMenuOpen()) controlsBar.closeHighlightMenu();
-    else if (pauseView?.isOpen()) pauseView.close();
-    else if (sidebar?.isOpen()) {
-      if (sidebar.getSubview() !== 'main') sidebar.showMain();
-      else sidebar.close();
-    } else if (activeView === 'reader') setView('hub');
-    else if (activeView === 'hub') setView('reader');
-  },
+	togglePlay: () =>
+		player?.getState().playing ? player.pause() : player?.play(),
+	stepWpm: (d) => handleStepWpm(d > 0 ? 1 : -1),
+	next: () => player?.next(),
+	prev: () => player?.prev(),
+	restartParagraph: () => player?.restartParagraph(),
+	stepChunk: (d) => updateChunkSize(wordsPerChunk + d),
+	togglePauseView: () => pauseView?.toggle(),
+	toggleSidebar: () => sidebar?.toggle(),
+	onQuickHighlight: () => {
+		const d = getActiveDraft();
+		if (d) void addAnnotation(d);
+	},
+	onQuickNote: () => {
+		player?.pause();
+		const d = getActiveDraft();
+		if (d) {
+			sidebar?.open();
+			sidebar?.showSubpanel("Notes & Highlights", notesPanel?.element);
+			notesPanel?.openComposer(d);
+		}
+	},
+	onEscape: () => {
+		if (controlsBar.isHighlightMenuOpen()) controlsBar.closeHighlightMenu();
+		else if (pauseView?.isOpen()) pauseView.close();
+		else if (sidebar?.isOpen()) {
+			if (sidebar.getSubview() !== "main") sidebar.showMain();
+			else sidebar.close();
+		} else if (activeView === "reader") setView("hub");
+		else if (activeView === "hub") setView("reader");
+	},
 });
 
 const onBlur = () => {
-  if (player?.getState().playing) player.pause();
+	if (player?.getState().playing) player.pause();
 };
-window.addEventListener('blur', onBlur);
-doc.addEventListener('visibilitychange', () => {
-  if (doc.visibilityState !== 'visible') onBlur();
+window.addEventListener("blur", onBlur);
+doc.addEventListener("visibilitychange", () => {
+	if (doc.visibilityState !== "visible") onBlur();
 });
-window.addEventListener('beforeunload', () => void syncEngine.flush());
+window.addEventListener("beforeunload", () => void syncEngine.flush());
 
 rebuild();
-if (player === undefined) throw new Error('player failed to initialize');
+if (player === undefined) throw new Error("player failed to initialize");
 
 pauseView = createPauseView(player, viewport);
 pauseView.setParagraphs(paragraphs);
@@ -323,102 +369,114 @@ pauseView.setChunks(chunks);
 pauseView.setAnnotations(bookAnnotations);
 pauseView.setOnAddAnnotation(addAnnotation);
 pauseView.setOnOpenNoteInSidebar?.((d) => {
-  sidebar?.open();
-  sidebar?.showSubpanel('Notes & Highlights', notesPanel?.element);
-  notesPanel?.openComposer({ ...d, color: 'yellow' });
+	sidebar?.open();
+	sidebar?.showSubpanel("Notes & Highlights", notesPanel?.element);
+	notesPanel?.openComposer({ ...d, color: "yellow" });
 });
 
 notesPanel = createAppNotesPanel(doc, {
-  getAnnotations: () => bookAnnotations,
-  getTitle: () => currentBookTitle,
-  getBookId: () => currentBookId,
-  syncEngine,
-  onRefresh: refreshAnnotations,
-  onJump: (a) => {
-    setView('reader');
-    player?.seek(findChunkIndexForToken(chunks, a.startToken));
-    sidebar?.close();
-  },
-  getActiveDraft,
+	getAnnotations: () => bookAnnotations,
+	getTitle: () => currentBookTitle,
+	getBookId: () => currentBookId,
+	syncEngine,
+	onRefresh: refreshAnnotations,
+	onJump: (a) => {
+		setView("reader");
+		player?.seek(findChunkIndexForToken(chunks, a.startToken));
+		sidebar?.close();
+	},
+	getActiveDraft,
 });
 
 sidebar = createAppSidebar(doc, {
-  onOpenLibrary: () => void libraryDrawer.open(),
-  onOpenContext: () => {
-    setView('reader');
-    if (player?.getState().playing) player.pause();
-    pauseView?.open();
-  },
-  onOpenDashboard: () => setView('hub'),
-  onSaveSyncFolder: (path) => syncEngine.setTransport({ kind: 'local', path }),
-  getCurrentBookTitle: () => currentBookTitle,
-  typographyElement: typography.element,
-  notesElement: notesPanel.element,
+	onOpenLibrary: () => void libraryDrawer.open(),
+	onOpenContext: () => {
+		setView("reader");
+		if (player?.getState().playing) player.pause();
+		pauseView?.open();
+	},
+	onOpenDashboard: () => setView("hub"),
+	onSaveSyncFolder: (path) => syncEngine.setTransport({ kind: "local", path }),
+	getCurrentBookTitle: () => currentBookTitle,
+	typographyElement: typography.element,
+	notesElement: notesPanel.element,
 });
 
 hubView = createAppHubView(doc, {
-  syncEngine,
-  bookLoader,
-  onOpenReader: () => setView('reader'),
-  getActiveBookTitle: () => currentBookTitle,
+	syncEngine,
+	bookLoader,
+	onOpenReader: () => setView("reader"),
+	getActiveBookTitle: () => currentBookTitle,
 });
 
-root.append(topBar.element, stage, controlsBar.element, typography.element, libraryDrawer.element, sidebar.element, hubView.element);
+root.append(
+	topBar.element,
+	stage,
+	controlsBar.element,
+	typography.element,
+	libraryDrawer.element,
+	sidebar.element,
+	hubView.element,
+);
 stage.append(pauseView.element);
-root.classList.add('view-reader');
+root.classList.add("view-reader");
 void hubView.render().catch(console.error);
 
-export const initializeSyncFromStorage = (): Promise<void> => initSync(syncEngine);
+export const initializeSyncFromStorage = (): Promise<void> =>
+	initSync(syncEngine);
 export const getCurrentWpm = (): number => currentWpm;
 export const getPlayer = (): Player | undefined => player;
-export const getCurrentTokenIndex = (): number => player?.getState()?.chunk?.tokens[0]?.index ?? 0;
+export const getCurrentTokenIndex = (): number =>
+	player?.getState()?.chunk?.tokens[0]?.index ?? 0;
 
 export const checkAndPromptActiveConflicts = async (): Promise<boolean> => {
-  if (!currentBookId || !syncEngine.isConfigured()) return false;
-  const currentState: SyncState = {
-    bookId: currentBookId,
-    tokenIndex: getCurrentTokenIndex(),
-    locator: { kind: 'cfi', cfi: '' },
-    wpm: currentWpm,
-    bookmarks: [],
-    lastModified: Date.now(),
-    version: 1,
-  };
-  const res = await checkAndPromptConflicts(
-    currentBookId,
-    currentState,
-    bookAnnotations,
-    syncEngine.getTransport(),
-    async (conflict) => {
-      return showConflictDialog(doc, {
-        bookTitle: currentBookTitle || 'Current Book',
-        bookMd5: conflict.bookMd5,
-        conflictFilename: conflict.stateConflicts[0] ?? conflict.notesConflicts[0],
-        local: {
-          tokenIndex: conflict.localState.tokenIndex,
-          lastModified: conflict.localState.lastModified,
-          annotationCount: conflict.localAnnotations.length,
-          wpm: conflict.localState.wpm,
-        },
-        remote: {
-          tokenIndex: conflict.remoteConflictState?.tokenIndex ?? 0,
-          lastModified: conflict.remoteConflictState?.lastModified ?? Date.now(),
-          annotationCount: conflict.remoteConflictAnnotations?.length ?? 0,
-          wpm: conflict.remoteConflictState?.wpm,
-        },
-      });
-    },
-  );
-  if (res.hasConflict) {
-    bookAnnotations = res.annotations;
-    pauseView?.setAnnotations(bookAnnotations);
-    notesPanel?.update(bookAnnotations);
-    if (player) {
-      player.seek(findChunkIndexForToken(chunks, res.state.tokenIndex));
-      render(player.getState());
-    }
-  }
-  return res.hasConflict;
+	if (!currentBookId || !syncEngine.isConfigured()) return false;
+	const currentState: SyncState = {
+		bookId: currentBookId,
+		tokenIndex: getCurrentTokenIndex(),
+		locator: { kind: "cfi", cfi: "" },
+		wpm: currentWpm,
+		bookmarks: [],
+		lastModified: Date.now(),
+		version: 1,
+	};
+	const res = await checkAndPromptConflicts(
+		currentBookId,
+		currentState,
+		bookAnnotations,
+		syncEngine.getTransport(),
+		async (conflict) => {
+			return showConflictDialog(doc, {
+				bookTitle: currentBookTitle || "Current Book",
+				bookMd5: conflict.bookMd5,
+				conflictFilename:
+					conflict.stateConflicts[0] ?? conflict.notesConflicts[0],
+				local: {
+					tokenIndex: conflict.localState.tokenIndex,
+					lastModified: conflict.localState.lastModified,
+					annotationCount: conflict.localAnnotations.length,
+					wpm: conflict.localState.wpm,
+				},
+				remote: {
+					tokenIndex: conflict.remoteConflictState?.tokenIndex ?? 0,
+					lastModified:
+						conflict.remoteConflictState?.lastModified ?? Date.now(),
+					annotationCount: conflict.remoteConflictAnnotations?.length ?? 0,
+					wpm: conflict.remoteConflictState?.wpm,
+				},
+			});
+		},
+	);
+	if (res.hasConflict) {
+		bookAnnotations = res.annotations;
+		pauseView?.setAnnotations(bookAnnotations);
+		notesPanel?.update(bookAnnotations);
+		if (player) {
+			player.seek(findChunkIndexForToken(chunks, res.state.tokenIndex));
+			render(player.getState());
+		}
+	}
+	return res.hasConflict;
 };
 
 void startupApp(syncEngine, loadDocumentBook);

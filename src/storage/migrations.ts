@@ -2,20 +2,20 @@
  * Schema migrations for RSVP Reader SQLite database.
  */
 
-import type { SqlDriver } from './driver';
+import type { SqlDriver } from "./driver";
 
 export interface Migration {
-  readonly version: number;
-  readonly name: string;
-  readonly statements: readonly string[];
+	readonly version: number;
+	readonly name: string;
+	readonly statements: readonly string[];
 }
 
 export const MIGRATIONS: readonly Migration[] = [
-  {
-    version: 1,
-    name: 'initial_schema',
-    statements: [
-      `CREATE TABLE IF NOT EXISTS books (
+	{
+		version: 1,
+		name: "initial_schema",
+		statements: [
+			`CREATE TABLE IF NOT EXISTS books (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
         author TEXT NOT NULL,
@@ -26,8 +26,8 @@ export const MIGRATIONS: readonly Migration[] = [
         added_at INTEGER NOT NULL,
         last_read_at INTEGER NOT NULL
       );`,
-      `CREATE INDEX IF NOT EXISTS idx_books_last_read ON books(last_read_at DESC);`,
-      `CREATE TABLE IF NOT EXISTS progress (
+			`CREATE INDEX IF NOT EXISTS idx_books_last_read ON books(last_read_at DESC);`,
+			`CREATE TABLE IF NOT EXISTS progress (
         book_id TEXT PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
         chunk_index INTEGER NOT NULL,
         token_index INTEGER NOT NULL,
@@ -35,7 +35,7 @@ export const MIGRATIONS: readonly Migration[] = [
         wpm INTEGER NOT NULL,
         last_read_at INTEGER NOT NULL
       );`,
-      `CREATE TABLE IF NOT EXISTS annotations (
+			`CREATE TABLE IF NOT EXISTS annotations (
         id TEXT PRIMARY KEY,
         book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
         start_token INTEGER NOT NULL,
@@ -48,8 +48,8 @@ export const MIGRATIONS: readonly Migration[] = [
         updated_at INTEGER NOT NULL,
         deleted_at INTEGER
       );`,
-      `CREATE INDEX IF NOT EXISTS idx_annotations_book_id ON annotations(book_id);`,
-      `CREATE TABLE IF NOT EXISTS analytics_sessions (
+			`CREATE INDEX IF NOT EXISTS idx_annotations_book_id ON annotations(book_id);`,
+			`CREATE TABLE IF NOT EXISTS analytics_sessions (
         id TEXT PRIMARY KEY,
         book_id TEXT NOT NULL,
         started_at INTEGER NOT NULL,
@@ -57,21 +57,21 @@ export const MIGRATIONS: readonly Migration[] = [
         words_read INTEGER NOT NULL,
         wpm INTEGER NOT NULL
       );`,
-      `CREATE TABLE IF NOT EXISTS app_settings (
+			`CREATE TABLE IF NOT EXISTS app_settings (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       );`,
-    ],
-  },
+		],
+	},
 ];
 
 /**
  * Runs pending schema migrations against the given driver.
  */
 export async function runMigrations(driver: SqlDriver): Promise<void> {
-  await driver.execute('PRAGMA foreign_keys = ON;');
+	await driver.execute("PRAGMA foreign_keys = ON;");
 
-  await driver.execute(`
+	await driver.execute(`
     CREATE TABLE IF NOT EXISTS _migrations (
       version INTEGER PRIMARY KEY,
       name TEXT NOT NULL,
@@ -79,20 +79,20 @@ export async function runMigrations(driver: SqlDriver): Promise<void> {
     );
   `);
 
-  const appliedRows = await driver.select<Array<{ version: number }>>(
-    'SELECT version FROM _migrations ORDER BY version ASC;',
-  );
-  const appliedVersions = new Set(appliedRows.map((r) => r.version));
+	const appliedRows = await driver.select<Array<{ version: number }>>(
+		"SELECT version FROM _migrations ORDER BY version ASC;",
+	);
+	const appliedVersions = new Set(appliedRows.map((r) => r.version));
 
-  for (const migration of MIGRATIONS) {
-    if (!appliedVersions.has(migration.version)) {
-      for (const statement of migration.statements) {
-        await driver.execute(statement);
-      }
-      await driver.execute(
-        'INSERT OR IGNORE INTO _migrations (version, name, applied_at) VALUES (?, ?, ?);',
-        [migration.version, migration.name, Date.now()],
-      );
-    }
-  }
+	for (const migration of MIGRATIONS) {
+		if (!appliedVersions.has(migration.version)) {
+			for (const statement of migration.statements) {
+				await driver.execute(statement);
+			}
+			await driver.execute(
+				"INSERT OR IGNORE INTO _migrations (version, name, applied_at) VALUES (?, ?, ?);",
+				[migration.version, migration.name, Date.now()],
+			);
+		}
+	}
 }

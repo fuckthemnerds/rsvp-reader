@@ -32,7 +32,7 @@
  *   {@link estimateSyllables}).
  */
 
-import type { PunctuationKind, SourceLocator, Token } from './types';
+import type { PunctuationKind, SourceLocator, Token } from "./types";
 
 /**
  * One paragraph of already-extracted source text plus where it came from.
@@ -41,8 +41,8 @@ import type { PunctuationKind, SourceLocator, Token } from './types';
  * text and the locator; this module never re-reads the original document.
  */
 export interface ParagraphInput {
-  readonly text: string;
-  readonly locator: SourceLocator;
+	readonly text: string;
+	readonly locator: SourceLocator;
 }
 
 /**
@@ -52,29 +52,38 @@ export interface ParagraphInput {
  * uses), not a code-point index.
  */
 interface WordUnit {
-  readonly text: string;
-  readonly start: number;
-  readonly end: number;
+	readonly text: string;
+	readonly start: number;
+	readonly end: number;
 }
 
 /** Trailing marks that close a sentence. */
-const SENTENCE_MARKS = new Set(['.', '!', '?', ':']);
+const SENTENCE_MARKS = new Set([".", "!", "?", ":"]);
 
 /** Trailing marks that close a clause. */
-const CLAUSE_MARKS = new Set([',', ';', '\u2014']);
+const CLAUSE_MARKS = new Set([",", ";", "\u2014"]);
 
 /**
  * Closing quotes and brackets. They are removed from a token's tail but never
  * decide the classification: `end."` and `"end.` are both `sentence` with text
  * `end`.
  */
-const CLOSING_CHARS = new Set(['"', "'", ')', ']', '}', '\u00bb', '\u201d', '\u2019']);
+const CLOSING_CHARS = new Set([
+	'"',
+	"'",
+	")",
+	"]",
+	"}",
+	"\u00bb",
+	"\u201d",
+	"\u2019",
+]);
 
 /**
  * One `Intl.Segmenter` for the whole process: constructing one is the
  * expensive part, segmenting is cheap. Module scope, never per call.
  */
-const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
+const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
 
 /**
  * CJK / Kana / Fullwidth code point ranges.
@@ -85,19 +94,20 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
  * Halfwidth forms.
  */
 const isCjkCodePoint = (codePoint: number): boolean =>
-  (codePoint >= 0x3000 && codePoint <= 0x9fff) ||
-  (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
-  (codePoint >= 0xff00 && codePoint <= 0xffef);
+	(codePoint >= 0x3000 && codePoint <= 0x9fff) ||
+	(codePoint >= 0xf900 && codePoint <= 0xfaff) ||
+	(codePoint >= 0xff00 && codePoint <= 0xffef);
 
 const isCjk = (char: string): boolean => {
-  const codePoint = char.codePointAt(0);
-  return codePoint !== undefined && isCjkCodePoint(codePoint);
+	const codePoint = char.codePointAt(0);
+	return codePoint !== undefined && isCjkCodePoint(codePoint);
 };
 
 const isClassifiedMark = (char: string): boolean =>
-  SENTENCE_MARKS.has(char) || CLAUSE_MARKS.has(char);
+	SENTENCE_MARKS.has(char) || CLAUSE_MARKS.has(char);
 
-const containsLineBreak = (text: string): boolean => text.includes('\n') || text.includes('\r');
+const containsLineBreak = (text: string): boolean =>
+	text.includes("\n") || text.includes("\r");
 
 const isClosingChar = (char: string): boolean => CLOSING_CHARS.has(char);
 
@@ -110,22 +120,23 @@ const isClosingChar = (char: string): boolean => CLOSING_CHARS.has(char);
  * token text stays a word and does not leak `...` into the viewport.
  */
 const stripTrailingMarks = (
-  surface: string,
+	surface: string,
 ): { readonly body: string; readonly mark: string | undefined } => {
-  let markEnd = surface.length;
-  while (markEnd > 0 && isClosingChar(surface.charAt(markEnd - 1))) markEnd -= 1;
-  let mark: string | undefined;
-  while (markEnd > 0 && isClassifiedMark(surface.charAt(markEnd - 1))) {
-    mark = surface.charAt(markEnd - 1);
-    markEnd -= 1;
-  }
-  return { body: surface.slice(0, markEnd), mark };
+	let markEnd = surface.length;
+	while (markEnd > 0 && isClosingChar(surface.charAt(markEnd - 1)))
+		markEnd -= 1;
+	let mark: string | undefined;
+	while (markEnd > 0 && isClassifiedMark(surface.charAt(markEnd - 1))) {
+		mark = surface.charAt(markEnd - 1);
+		markEnd -= 1;
+	}
+	return { body: surface.slice(0, markEnd), mark };
 };
 
 const punctuationFromMark = (mark: string): PunctuationKind | undefined => {
-  if (SENTENCE_MARKS.has(mark)) return 'sentence';
-  if (CLAUSE_MARKS.has(mark)) return 'clause';
-  return undefined;
+	if (SENTENCE_MARKS.has(mark)) return "sentence";
+	if (CLAUSE_MARKS.has(mark)) return "clause";
+	return undefined;
 };
 
 /**
@@ -135,12 +146,15 @@ const punctuationFromMark = (mark: string): PunctuationKind | undefined => {
  * a space or a newline is not trailing punctuation, and the line break is
  * reported through `endsLine` instead.
  */
-const classifyFromSource = (source: string, from: number): PunctuationKind | undefined => {
-  let i = from;
-  while (i < source.length && isClosingChar(source.charAt(i))) i += 1;
-  const char = source.charAt(i);
-  if (char === '') return undefined;
-  return punctuationFromMark(char);
+const classifyFromSource = (
+	source: string,
+	from: number,
+): PunctuationKind | undefined => {
+	let i = from;
+	while (i < source.length && isClosingChar(source.charAt(i))) i += 1;
+	const char = source.charAt(i);
+	if (char === "") return undefined;
+	return punctuationFromMark(char);
 };
 
 /**
@@ -148,46 +162,46 @@ const classifyFromSource = (source: string, from: number): PunctuationKind | und
  * character. Empty and whitespace-only paragraphs yield zero units.
  */
 const buildWordUnits = (text: string): WordUnit[] => {
-  const units: WordUnit[] = [];
-  for (const segment of segmenter.segment(text)) {
-    if (!segment.isWordLike) continue;
-    const chars = [...segment.segment];
-    const hasCjk = chars.some(isCjk);
-    if (!hasCjk) {
-      units.push({
-        text: segment.segment,
-        start: segment.index,
-        end: segment.index + segment.segment.length,
-      });
-      continue;
-    }
-    let offset = segment.index;
-    for (const char of chars) {
-      units.push({ text: char, start: offset, end: offset + char.length });
-      offset += char.length;
-    }
-  }
-  return units;
+	const units: WordUnit[] = [];
+	for (const segment of segmenter.segment(text)) {
+		if (!segment.isWordLike) continue;
+		const chars = [...segment.segment];
+		const hasCjk = chars.some(isCjk);
+		if (!hasCjk) {
+			units.push({
+				text: segment.segment,
+				start: segment.index,
+				end: segment.index + segment.segment.length,
+			});
+			continue;
+		}
+		let offset = segment.index;
+		for (const char of chars) {
+			units.push({ text: char, start: offset, end: offset + char.length });
+			offset += char.length;
+		}
+	}
+	return units;
 };
 
 /** Vowel letters for the syllable heuristic: Latin plus Cyrillic. */
 const VOWEL_LETTERS = new Set([
-  'a',
-  'e',
-  'i',
-  'o',
-  'u',
-  'y',
-  '\u0430',
-  '\u0435',
-  '\u0451',
-  '\u0438',
-  '\u043e',
-  '\u0443',
-  '\u044b',
-  '\u044d',
-  '\u044e',
-  '\u044f',
+	"a",
+	"e",
+	"i",
+	"o",
+	"u",
+	"y",
+	"\u0430",
+	"\u0435",
+	"\u0451",
+	"\u0438",
+	"\u043e",
+	"\u0443",
+	"\u044b",
+	"\u044d",
+	"\u044e",
+	"\u044f",
 ]);
 
 /**
@@ -216,41 +230,42 @@ const VOWEL_LETTERS = new Set([
  * because claiming a syllable for nothing would corrupt the cadence average.
  */
 export function estimateSyllables(word: string): number {
-  const chars = [...word];
-  if (chars.length === 0) return 0;
+	const chars = [...word];
+	if (chars.length === 0) return 0;
 
-  let syllables = 0;
-  let vowelGroups = 0;
-  let inVowelRun = false;
-  let cjkCount = 0;
-  let lastLower = '';
-  let lastCodePoint = -1;
+	let syllables = 0;
+	let vowelGroups = 0;
+	let inVowelRun = false;
+	let cjkCount = 0;
+	let lastLower = "";
+	let lastCodePoint = -1;
 
-  for (const char of chars) {
-    if (isCjk(char)) {
-      cjkCount += 1;
-      syllables += 1;
-      inVowelRun = false;
-      lastLower = '';
-      lastCodePoint = -1;
-      continue;
-    }
-    const lower = char.toLowerCase();
-    const isVowel = VOWEL_LETTERS.has(lower);
-    if (isVowel && !inVowelRun) vowelGroups += 1;
-    inVowelRun = isVowel;
-    lastLower = lower;
-    lastCodePoint = lower.codePointAt(0) ?? -1;
-  }
+	for (const char of chars) {
+		if (isCjk(char)) {
+			cjkCount += 1;
+			syllables += 1;
+			inVowelRun = false;
+			lastLower = "";
+			lastCodePoint = -1;
+			continue;
+		}
+		const lower = char.toLowerCase();
+		const isVowel = VOWEL_LETTERS.has(lower);
+		if (isVowel && !inVowelRun) vowelGroups += 1;
+		inVowelRun = isVowel;
+		lastLower = lower;
+		lastCodePoint = lower.codePointAt(0) ?? -1;
+	}
 
-  syllables += vowelGroups;
+	syllables += vowelGroups;
 
-  // Silent `e` is a Latin phenomenon: Cyrillic `е` is pronounced, so it must
-  // not trigger the bonus.
-  const endsWithLatinE = lastLower === 'e' && lastCodePoint >= 0 && lastCodePoint < 0x0400;
-  if (cjkCount === 0 && vowelGroups > 1 && endsWithLatinE) syllables += 1;
+	// Silent `e` is a Latin phenomenon: Cyrillic `е` is pronounced, so it must
+	// not trigger the bonus.
+	const endsWithLatinE =
+		lastLower === "e" && lastCodePoint >= 0 && lastCodePoint < 0x0400;
+	if (cjkCount === 0 && vowelGroups > 1 && endsWithLatinE) syllables += 1;
 
-  return Math.max(1, syllables);
+	return Math.max(1, syllables);
 }
 
 /**
@@ -266,48 +281,51 @@ export function estimateSyllables(word: string): number {
  * @returns Tokens in reading order. Empty, whitespace-only and
  * punctuation-only paragraphs contribute nothing.
  */
-export function tokenizeParagraphs(paragraphs: readonly ParagraphInput[]): Token[] {
-  const tokens: Token[] = [];
+export function tokenizeParagraphs(
+	paragraphs: readonly ParagraphInput[],
+): Token[] {
+	const tokens: Token[] = [];
 
-  for (const paragraph of paragraphs) {
-    const units = buildWordUnits(paragraph.text);
-    const local: Token[] = [];
+	for (const paragraph of paragraphs) {
+		const units = buildWordUnits(paragraph.text);
+		const local: Token[] = [];
 
-    for (let i = 0; i < units.length; i += 1) {
-      const unit = units[i];
-      if (unit === undefined) continue;
-      const next = units[i + 1];
+		for (let i = 0; i < units.length; i += 1) {
+			const unit = units[i];
+			if (unit === undefined) continue;
+			const next = units[i + 1];
 
-      const stripped = stripTrailingMarks(unit.text);
-      // A segment that is nothing but punctuation and closing chars is not a
-      // word, so it must not produce an empty token.
-      if (stripped.body === '') continue;
+			const stripped = stripTrailingMarks(unit.text);
+			// A segment that is nothing but punctuation and closing chars is not a
+			// word, so it must not produce an empty token.
+			if (stripped.body === "") continue;
 
-      const punctuation: PunctuationKind =
-        punctuationFromMark(stripped.mark ?? '') ??
-        classifyFromSource(paragraph.text, unit.end) ??
-        'none';
+			const punctuation: PunctuationKind =
+				punctuationFromMark(stripped.mark ?? "") ??
+				classifyFromSource(paragraph.text, unit.end) ??
+				"none";
 
-      local.push({
-        text: stripped.body,
-        charLength: [...stripped.body].length,
-        syllableCount: estimateSyllables(stripped.body),
-        punctuation,
-        endsLine:
-          next !== undefined && containsLineBreak(paragraph.text.slice(unit.end, next.start)),
-        paragraphEnd: false,
-        index: tokens.length + local.length,
-        locator: paragraph.locator,
-      });
-    }
+			local.push({
+				text: stripped.body,
+				charLength: [...stripped.body].length,
+				syllableCount: estimateSyllables(stripped.body),
+				punctuation,
+				endsLine:
+					next !== undefined &&
+					containsLineBreak(paragraph.text.slice(unit.end, next.start)),
+				paragraphEnd: false,
+				index: tokens.length + local.length,
+				locator: paragraph.locator,
+			});
+		}
 
-    const lastIndex = local.length - 1;
-    const lastToken = local[lastIndex];
-    if (lastToken !== undefined) {
-      local[lastIndex] = { ...lastToken, paragraphEnd: true };
-      tokens.push(...local);
-    }
-  }
+		const lastIndex = local.length - 1;
+		const lastToken = local[lastIndex];
+		if (lastToken !== undefined) {
+			local[lastIndex] = { ...lastToken, paragraphEnd: true };
+			tokens.push(...local);
+		}
+	}
 
-  return tokens;
+	return tokens;
 }

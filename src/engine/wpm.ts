@@ -48,10 +48,12 @@ export const DEFAULT_WPM = 300;
  * @throws {RangeError} If `value` is `NaN`, `Infinity`, or `-Infinity`.
  */
 export function clampWpm(value: number): number {
-  if (!Number.isFinite(value)) {
-    throw new RangeError(`clampWpm: expected a finite WPM, received ${String(value)}`);
-  }
-  return Math.min(WPM_MAX, Math.max(WPM_MIN, Math.round(value)));
+	if (!Number.isFinite(value)) {
+		throw new RangeError(
+			`clampWpm: expected a finite WPM, received ${String(value)}`,
+		);
+	}
+	return Math.min(WPM_MAX, Math.max(WPM_MIN, Math.round(value)));
 }
 
 /**
@@ -67,10 +69,12 @@ export function clampWpm(value: number): number {
  * `current` is not finite.
  */
 export function stepWpm(current: number, direction: 1 | -1): number {
-  if (direction !== 1 && direction !== -1) {
-    throw new RangeError(`stepWpm: direction must be 1 or -1, received ${String(direction)}`);
-  }
-  return clampWpm(current + direction * WPM_STEP);
+	if (direction !== 1 && direction !== -1) {
+		throw new RangeError(
+			`stepWpm: direction must be 1 or -1, received ${String(direction)}`,
+		);
+	}
+	return clampWpm(current + direction * WPM_STEP);
 }
 
 /**
@@ -85,7 +89,7 @@ export function stepWpm(current: number, direction: 1 | -1): number {
  * @throws {RangeError} If `value` is not finite.
  */
 export function setWpm(value: number): number {
-  return clampWpm(value);
+	return clampWpm(value);
 }
 
 /**
@@ -99,5 +103,5 @@ export function setWpm(value: number): number {
  * @returns True when the value is acceptable without modification.
  */
 export function isValidWpm(value: number): boolean {
-  return Number.isInteger(value) && value >= WPM_MIN && value <= WPM_MAX;
+	return Number.isInteger(value) && value >= WPM_MIN && value <= WPM_MAX;
 }

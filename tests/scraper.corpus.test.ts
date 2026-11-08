@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { ingestWebClip } from '../src/scraper/index';
+import { describe, expect, it } from "vitest";
+import { ingestWebClip } from "../src/scraper/index";
 
 const SAMPLE_PAGES: { title: string; type: string; html: string }[] = [
-  {
-    title: 'Modern Single Page Application Article',
-    type: 'spa',
-    html: `<!DOCTYPE html><html><body>
+	{
+		title: "Modern Single Page Application Article",
+		type: "spa",
+		html: `<!DOCTYPE html><html><body>
       <div id="root">
         <header role="banner"><nav><a href="#home">Home</a><a href="#about">About</a></nav></header>
         <div class="ad-banner" style="display:block;">Buy things now! 50% discount on watches!</div>
@@ -23,11 +23,11 @@ const SAMPLE_PAGES: { title: string; type: string; html: string }[] = [
         <footer><p>Terms of service &bull; Privacy policy &bull; &copy; 2026</p></footer>
       </div>
     </body></html>`,
-  },
-  {
-    title: 'Academic Research on RSVP Processing',
-    type: 'academic',
-    html: `<!DOCTYPE html><html><body>
+	},
+	{
+		title: "Academic Research on RSVP Processing",
+		type: "academic",
+		html: `<!DOCTYPE html><html><body>
       <div class="journal-header"><span>Journal of Cognitive Science</span><span class="doi">doi:10.1000/182</span></div>
       <article>
         <h1>Academic Research on RSVP Processing</h1>
@@ -43,11 +43,11 @@ const SAMPLE_PAGES: { title: string; type: string; html: string }[] = [
       </article>
       <div class="cookie-banner"><button>Accept all cookies</button></div>
     </body></html>`,
-  },
-  {
-    title: 'Engineering Blog: Anti-Jitter Viewports',
-    type: 'tech-blog',
-    html: `<!DOCTYPE html><html><body>
+	},
+	{
+		title: "Engineering Blog: Anti-Jitter Viewports",
+		type: "tech-blog",
+		html: `<!DOCTYPE html><html><body>
       <nav class="site-nav"><a href="/blog">Blog</a><a href="/careers">Careers</a></nav>
       <div class="promo-bar">Subscribe to our newsletter for weekly updates!</div>
       <main class="content">
@@ -61,15 +61,15 @@ const SAMPLE_PAGES: { title: string; type: string; html: string }[] = [
       </main>
       <footer class="footer"><div class="newsletter-form"><input type="email"/><button>Submit</button></div></footer>
     </body></html>`,
-  },
+	},
 ];
 
 // Generate 17 additional realistic mock pages covering diverse web domains
 for (let i = 4; i <= 20; i += 1) {
-  SAMPLE_PAGES.push({
-    title: `Web Publication Volume ${i}: Topic Analysis`,
-    type: i % 2 === 0 ? 'news' : 'documentation',
-    html: `<!DOCTYPE html><html><body>
+	SAMPLE_PAGES.push({
+		title: `Web Publication Volume ${i}: Topic Analysis`,
+		type: i % 2 === 0 ? "news" : "documentation",
+		html: `<!DOCTYPE html><html><body>
       <div class="top-nav"><ul class="nav-links"><li>Section 1</li><li>Section 2</li></ul></div>
       <div class="sticky-ad">Advertisement: Cloud Hosting from $5/mo</div>
       <main id="main-content">
@@ -85,38 +85,38 @@ for (let i = 4; i <= 20; i += 1) {
       <aside class="recommended-stories"><ol><li>Related Article 1</li><li>Related Article 2</li></ol></aside>
       <div class="footer-widgets"><p>All rights reserved. Contact editor@example.org</p></div>
     </body></html>`,
-  });
+	});
 }
 
-describe('Phase 4 Scraper Gate: 20 web pages ingested cleanly without clutter', () => {
-  it('extracts all 20 web pages into clean books without ads or navigation', async () => {
-    expect(SAMPLE_PAGES.length).toBe(20);
+describe("Phase 4 Scraper Gate: 20 web pages ingested cleanly without clutter", () => {
+	it("extracts all 20 web pages into clean books without ads or navigation", async () => {
+		expect(SAMPLE_PAGES.length).toBe(20);
 
-    for (const page of SAMPLE_PAGES) {
-      const result = await ingestWebClip({
-        html: page.html,
-        url: `https://example.com/articles/${encodeURIComponent(page.title)}`,
-        timestamp: Date.now(),
-        route: 'webview',
-      });
+		for (const page of SAMPLE_PAGES) {
+			const result = await ingestWebClip({
+				html: page.html,
+				url: `https://example.com/articles/${encodeURIComponent(page.title)}`,
+				timestamp: Date.now(),
+				route: "webview",
+			});
 
-      expect(result.ok).toBe(true);
-      if (!result.ok) continue;
+			expect(result.ok).toBe(true);
+			if (!result.ok) continue;
 
-      const book = result.book;
-      expect(book.title).toContain(page.title);
-      expect(book.format).toBe('web');
-      expect(book.paragraphs.length).toBeGreaterThanOrEqual(3);
+			const book = result.book;
+			expect(book.title).toContain(page.title);
+			expect(book.format).toBe("web");
+			expect(book.paragraphs.length).toBeGreaterThanOrEqual(3);
 
-      // Verify ad and navigation text are stripped
-      for (const p of book.paragraphs) {
-        expect(p.text).not.toContain('Terms of service');
-        expect(p.text).not.toContain('Privacy policy');
-        expect(p.text).not.toContain('Accept all cookies');
-        expect(p.text).not.toContain('Subscribe to our newsletter');
-        expect(p.text).not.toContain('Cloud Hosting from $5/mo');
-        expect(p.text).not.toContain('Sponsored Content');
-      }
-    }
-  });
+			// Verify ad and navigation text are stripped
+			for (const p of book.paragraphs) {
+				expect(p.text).not.toContain("Terms of service");
+				expect(p.text).not.toContain("Privacy policy");
+				expect(p.text).not.toContain("Accept all cookies");
+				expect(p.text).not.toContain("Subscribe to our newsletter");
+				expect(p.text).not.toContain("Cloud Hosting from $5/mo");
+				expect(p.text).not.toContain("Sponsored Content");
+			}
+		}
+	});
 });

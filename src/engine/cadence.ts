@@ -40,46 +40,46 @@
  * multiplicative.
  */
 
-import type { Chunk, PunctuationKind, Token } from './types';
+import type { Chunk, PunctuationKind, Token } from "./types";
 
 /**
  * Tunable weights of the cadence model. All values are dimensionless except
  * none — they all multiply a millisecond duration.
  */
 export interface CadenceParams {
-  /**
-   * Extra decode time per character beyond `LONG_WORD_THRESHOLD` average
-   * chunk characters. Default `0.08`.
-   */
-  readonly alpha: number;
-  /**
-   * Clause pause for chunks whose last token ends with `,` `;` or `—`.
-   * Default `0.5` (1.5x).
-   */
-  readonly betaClause: number;
-  /**
-   * Sentence pause for chunks whose last token ends with `.` `!` or `?`.
-   * Default `1.1` (2.1x).
-   */
-  readonly betaSentence: number;
-  /**
-   * Paragraph breath for chunks whose last token is a paragraph end.
-   * Default `1.5` (2.5x).
-   */
-  readonly gammaParagraph: number;
-  /**
-   * Multiplier for the first frame after a pause. Default `1.6`.
-   */
-  readonly rampStart: number;
-  /**
-   * Multiplier the ramp has decayed to by frame `rampFrames`. Default `1`
-   * (i.e. full speed).
-   */
-  readonly rampEnd: number;
-  /**
-   * Number of ramp frames, 1-based. Default `10`.
-   */
-  readonly rampFrames: number;
+	/**
+	 * Extra decode time per character beyond `LONG_WORD_THRESHOLD` average
+	 * chunk characters. Default `0.08`.
+	 */
+	readonly alpha: number;
+	/**
+	 * Clause pause for chunks whose last token ends with `,` `;` or `—`.
+	 * Default `0.5` (1.5x).
+	 */
+	readonly betaClause: number;
+	/**
+	 * Sentence pause for chunks whose last token ends with `.` `!` or `?`.
+	 * Default `1.1` (2.1x).
+	 */
+	readonly betaSentence: number;
+	/**
+	 * Paragraph breath for chunks whose last token is a paragraph end.
+	 * Default `1.5` (2.5x).
+	 */
+	readonly gammaParagraph: number;
+	/**
+	 * Multiplier for the first frame after a pause. Default `1.6`.
+	 */
+	readonly rampStart: number;
+	/**
+	 * Multiplier the ramp has decayed to by frame `rampFrames`. Default `1`
+	 * (i.e. full speed).
+	 */
+	readonly rampEnd: number;
+	/**
+	 * Number of ramp frames, 1-based. Default `10`.
+	 */
+	readonly rampFrames: number;
 }
 
 /**
@@ -87,13 +87,13 @@ export interface CadenceParams {
  * constants at runtime.
  */
 export const DEFAULT_CADENCE_PARAMS: CadenceParams = Object.freeze({
-  alpha: 0.08,
-  betaClause: 0.5,
-  betaSentence: 1.1,
-  gammaParagraph: 1.5,
-  rampStart: 1.6,
-  rampEnd: 1,
-  rampFrames: 10,
+	alpha: 0.08,
+	betaClause: 0.5,
+	betaSentence: 1.1,
+	gammaParagraph: 1.5,
+	rampStart: 1.6,
+	rampEnd: 1,
+	rampFrames: 10,
 });
 
 /** Average chunk length, in characters, at which no long-word penalty applies. */
@@ -109,15 +109,18 @@ const MS_PER_MINUTE = 60_000;
  * @param params - Weight set in use.
  * @returns `betaClause`, `betaSentence`, or `0` for `'none'`.
  */
-function punctuationWeight(kind: PunctuationKind, params: CadenceParams): number {
-  switch (kind) {
-    case 'clause':
-      return params.betaClause;
-    case 'sentence':
-      return params.betaSentence;
-    case 'none':
-      return 0;
-  }
+function punctuationWeight(
+	kind: PunctuationKind,
+	params: CadenceParams,
+): number {
+	switch (kind) {
+		case "clause":
+			return params.betaClause;
+		case "sentence":
+			return params.betaSentence;
+		case "none":
+			return 0;
+	}
 }
 
 /**
@@ -138,26 +141,26 @@ function punctuationWeight(kind: PunctuationKind, params: CadenceParams): number
  *   finite or negative.
  */
 export function baseDurationMs(
-  wpm: number,
-  wordCount: number,
-  params: CadenceParams = DEFAULT_CADENCE_PARAMS,
+	wpm: number,
+	wordCount: number,
+	params: CadenceParams = DEFAULT_CADENCE_PARAMS,
 ): number {
-  void params;
-  if (!Number.isFinite(wpm) || wpm <= 0) {
-    throw new RangeError(
-      `baseDurationMs: wpm must be a finite number > 0, received ${String(wpm)}`,
-    );
-  }
-  if (!Number.isFinite(wordCount) || wordCount < 0) {
-    throw new RangeError(
-      `baseDurationMs: wordCount must be a finite number >= 0, received ${String(wordCount)}`,
-    );
-  }
-  if (wordCount === 0) return 0;
-  // T_base is milliseconds PER FRAME, so WPM must divide: one minute is
-  // 60000 ms and holds `wpm` words. Multiplying here inverts the dimension and
-  // makes the reader slower the faster you set it.
-  return (MS_PER_MINUTE / wpm) * wordCount;
+	void params;
+	if (!Number.isFinite(wpm) || wpm <= 0) {
+		throw new RangeError(
+			`baseDurationMs: wpm must be a finite number > 0, received ${String(wpm)}`,
+		);
+	}
+	if (!Number.isFinite(wordCount) || wordCount < 0) {
+		throw new RangeError(
+			`baseDurationMs: wordCount must be a finite number >= 0, received ${String(wordCount)}`,
+		);
+	}
+	if (wordCount === 0) return 0;
+	// T_base is milliseconds PER FRAME, so WPM must divide: one minute is
+	// 60000 ms and holds `wpm` words. Multiplying here inverts the dimension and
+	// makes the reader slower the faster you set it.
+	return (MS_PER_MINUTE / wpm) * wordCount;
 }
 
 /**
@@ -172,17 +175,22 @@ export function baseDurationMs(
  * @returns The ramp multiplier for that frame.
  * @throws RangeError If `frame` is not a finite integer.
  */
-export function rampFactor(frame: number, params: CadenceParams = DEFAULT_CADENCE_PARAMS): number {
-  const { rampStart, rampEnd, rampFrames } = params;
-  if (!Number.isFinite(frame) || !Number.isInteger(frame)) {
-    throw new RangeError(`rampFactor: frame must be a finite integer, received ${String(frame)}`);
-  }
-  if (frame < 1) return rampStart;
-  if (frame > rampFrames) return rampEnd;
-  // Normalised progress first, so frame 1 gives exactly `rampStart` and frame
-  // `rampFrames` exactly `rampEnd` with no accumulated float drift.
-  const progress = (frame - 1) / (rampFrames - 1);
-  return rampStart + (rampEnd - rampStart) * progress;
+export function rampFactor(
+	frame: number,
+	params: CadenceParams = DEFAULT_CADENCE_PARAMS,
+): number {
+	const { rampStart, rampEnd, rampFrames } = params;
+	if (!Number.isFinite(frame) || !Number.isInteger(frame)) {
+		throw new RangeError(
+			`rampFactor: frame must be a finite integer, received ${String(frame)}`,
+		);
+	}
+	if (frame < 1) return rampStart;
+	if (frame > rampFrames) return rampEnd;
+	// Normalised progress first, so frame 1 gives exactly `rampStart` and frame
+	// `rampFrames` exactly `rampEnd` with no accumulated float drift.
+	const progress = (frame - 1) / (rampFrames - 1);
+	return rampStart + (rampEnd - rampStart) * progress;
 }
 
 /**
@@ -192,10 +200,10 @@ export function rampFactor(frame: number, params: CadenceParams = DEFAULT_CADENC
  * @returns Arithmetic mean of `token.charLength`, or `0` for an empty list.
  */
 export function averageCharLength(tokens: readonly Token[]): number {
-  if (tokens.length === 0) return 0;
-  let total = 0;
-  for (const t of tokens) total += t.charLength;
-  return total / tokens.length;
+	if (tokens.length === 0) return 0;
+	let total = 0;
+	for (const t of tokens) total += t.charLength;
+	return total / tokens.length;
 }
 
 /**
@@ -216,25 +224,28 @@ export function averageCharLength(tokens: readonly Token[]): number {
  *   a zero-length frame), or if `wpm` / `frame` are invalid.
  */
 export function frameDurationMs(
-  chunk: Chunk,
-  wpm: number,
-  frame: number,
-  params: CadenceParams = DEFAULT_CADENCE_PARAMS,
+	chunk: Chunk,
+	wpm: number,
+	frame: number,
+	params: CadenceParams = DEFAULT_CADENCE_PARAMS,
 ): number {
-  const tokens = chunk.tokens;
-  if (tokens.length === 0) {
-    throw new RangeError('frameDurationMs: chunk must contain at least one token');
-  }
-  const last = tokens[tokens.length - 1];
-  if (last === undefined) {
-    throw new RangeError('frameDurationMs: chunk is missing its final token');
-  }
+	const tokens = chunk.tokens;
+	if (tokens.length === 0) {
+		throw new RangeError(
+			"frameDurationMs: chunk must contain at least one token",
+		);
+	}
+	const last = tokens[tokens.length - 1];
+	if (last === undefined) {
+		throw new RangeError("frameDurationMs: chunk is missing its final token");
+	}
 
-  const longWord = params.alpha * Math.max(0, averageCharLength(tokens) - LONG_WORD_THRESHOLD);
-  const betaPunct = punctuationWeight(last.punctuation, params);
-  const gammaPara = last.paragraphEnd ? params.gammaParagraph : 0;
-  const multiplier = 1 + longWord + betaPunct + gammaPara;
+	const longWord =
+		params.alpha * Math.max(0, averageCharLength(tokens) - LONG_WORD_THRESHOLD);
+	const betaPunct = punctuationWeight(last.punctuation, params);
+	const gammaPara = last.paragraphEnd ? params.gammaParagraph : 0;
+	const multiplier = 1 + longWord + betaPunct + gammaPara;
 
-  const tBase = baseDurationMs(wpm, chunk.wordCount, params);
-  return tBase * rampFactor(frame, params) * multiplier;
+	const tBase = baseDurationMs(wpm, chunk.wordCount, params);
+	return tBase * rampFactor(frame, params) * multiplier;
 }

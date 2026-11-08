@@ -1,194 +1,203 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { NodeSqliteDriver } from '../../src/storage/driver';
-import { runMigrations } from '../../src/storage/migrations';
-import { migrateLegacyDataToSqlite } from '../../src/storage/migrate-idb';
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { NodeSqliteDriver } from "../../src/storage/driver";
+import { migrateLegacyDataToSqlite } from "../../src/storage/migrate-idb";
+import { runMigrations } from "../../src/storage/migrations";
 
 function createMockIndexedDB(data: {
-  books?: Array<Record<string, unknown>>;
-  progress?: Array<Record<string, unknown>>;
-  annotations?: Array<Record<string, unknown>>;
+	books?: Array<Record<string, unknown>>;
+	progress?: Array<Record<string, unknown>>;
+	annotations?: Array<Record<string, unknown>>;
 }) {
-  const stores = new Map<string, Array<Record<string, unknown>>>();
-  if (data.books) stores.set('books', data.books);
-  if (data.progress) stores.set('progress', data.progress);
-  if (data.annotations) stores.set('annotations', data.annotations);
+	const stores = new Map<string, Array<Record<string, unknown>>>();
+	if (data.books) stores.set("books", data.books);
+	if (data.progress) stores.set("progress", data.progress);
+	if (data.annotations) stores.set("annotations", data.annotations);
 
-  const mockDb = {
-    objectStoreNames: {
-      contains: (name: string) => stores.has(name),
-    },
-    transaction: (_storeNames: string[]) => ({
-      objectStore: (name: string) => ({
-        getAll: () => {
-          const req: { result?: unknown; onsuccess?: () => void; onerror?: () => void } = {};
-          setTimeout(() => {
-            req.result = stores.get(name) ?? [];
-            req.onsuccess?.();
-          }, 0);
-          return req;
-        },
-      }),
-    }),
-    close: () => {},
-  };
+	const mockDb = {
+		objectStoreNames: {
+			contains: (name: string) => stores.has(name),
+		},
+		transaction: (_storeNames: string[]) => ({
+			objectStore: (name: string) => ({
+				getAll: () => {
+					const req: {
+						result?: unknown;
+						onsuccess?: () => void;
+						onerror?: () => void;
+					} = {};
+					setTimeout(() => {
+						req.result = stores.get(name) ?? [];
+						req.onsuccess?.();
+					}, 0);
+					return req;
+				},
+			}),
+		}),
+		close: () => {},
+	};
 
-  return {
-    open: (_name: string) => {
-      const req: {
-        result?: unknown;
-        onsuccess?: () => void;
-        onerror?: () => void;
-        onblocked?: () => void;
-      } = {};
-      setTimeout(() => {
-        req.result = mockDb;
-        req.onsuccess?.();
-      }, 0);
-      return req;
-    },
-  };
+	return {
+		open: (_name: string) => {
+			const req: {
+				result?: unknown;
+				onsuccess?: () => void;
+				onerror?: () => void;
+				onblocked?: () => void;
+			} = {};
+			setTimeout(() => {
+				req.result = mockDb;
+				req.onsuccess?.();
+			}, 0);
+			return req;
+		},
+	};
 }
 
-describe('Legacy IndexedDB and localStorage to SQLite Migration', () => {
-  let driver: NodeSqliteDriver;
-  const originalIndexedDb = globalThis.indexedDB;
-  const originalLocalStorage = globalThis.localStorage;
+describe("Legacy IndexedDB and localStorage to SQLite Migration", () => {
+	let driver: NodeSqliteDriver;
+	const originalIndexedDb = globalThis.indexedDB;
+	const originalLocalStorage = globalThis.localStorage;
 
-  beforeEach(async () => {
-    driver = new NodeSqliteDriver(':memory:');
-    await runMigrations(driver);
-  });
+	beforeEach(async () => {
+		driver = new NodeSqliteDriver(":memory:");
+		await runMigrations(driver);
+	});
 
-  afterEach(() => {
-    (globalThis as unknown as { indexedDB: unknown }).indexedDB = originalIndexedDb;
-    (globalThis as unknown as { localStorage: unknown }).localStorage = originalLocalStorage;
-  });
+	afterEach(() => {
+		(globalThis as unknown as { indexedDB: unknown }).indexedDB =
+			originalIndexedDb;
+		(globalThis as unknown as { localStorage: unknown }).localStorage =
+			originalLocalStorage;
+	});
 
-  it('migrates books, progress, annotations, and analytics sessions into SQLite', async () => {
-    const mockBooks = [
-      {
-        id: 'foliate:11111111111111111111111111111111',
-        title: 'Legacy Book',
-        author: 'Legacy Author',
-        format: 'epub',
-        byteSize: 12345,
-        virtualLocations: 12,
-        paragraphs: [{ text: 'Para 1', locator: { kind: 'cfi', cfi: '/6/2' } }],
-        addedAt: 1000,
-        lastReadAt: 2000,
-      },
-    ];
+	it("migrates books, progress, annotations, and analytics sessions into SQLite", async () => {
+		const mockBooks = [
+			{
+				id: "foliate:11111111111111111111111111111111",
+				title: "Legacy Book",
+				author: "Legacy Author",
+				format: "epub",
+				byteSize: 12345,
+				virtualLocations: 12,
+				paragraphs: [{ text: "Para 1", locator: { kind: "cfi", cfi: "/6/2" } }],
+				addedAt: 1000,
+				lastReadAt: 2000,
+			},
+		];
 
-    const mockProgress = [
-      {
-        bookId: 'foliate:11111111111111111111111111111111',
-        chunkIndex: 3,
-        tokenIndex: 9,
-        locator: { kind: 'cfi', cfi: '/6/2' },
-        wpm: 350,
-        lastReadAt: 2000,
-      },
-    ];
+		const mockProgress = [
+			{
+				bookId: "foliate:11111111111111111111111111111111",
+				chunkIndex: 3,
+				tokenIndex: 9,
+				locator: { kind: "cfi", cfi: "/6/2" },
+				wpm: 350,
+				lastReadAt: 2000,
+			},
+		];
 
-    const mockAnnotations = [
-      {
-        id: 'anno-legacy-1',
-        bookId: 'foliate:11111111111111111111111111111111',
-        startToken: 1,
-        endToken: 2,
-        locator: { kind: 'cfi', cfi: '/6/2' },
-        color: 'yellow',
-        note: 'Important quote',
-        selectedText: 'Para',
-        createdAt: 1500,
-        updatedAt: 1500,
-      },
-    ];
+		const mockAnnotations = [
+			{
+				id: "anno-legacy-1",
+				bookId: "foliate:11111111111111111111111111111111",
+				startToken: 1,
+				endToken: 2,
+				locator: { kind: "cfi", cfi: "/6/2" },
+				color: "yellow",
+				note: "Important quote",
+				selectedText: "Para",
+				createdAt: 1500,
+				updatedAt: 1500,
+			},
+		];
 
-    (globalThis as unknown as { indexedDB: unknown }).indexedDB = createMockIndexedDB({
-      books: mockBooks,
-      progress: mockProgress,
-      annotations: mockAnnotations,
-    });
+		(globalThis as unknown as { indexedDB: unknown }).indexedDB =
+			createMockIndexedDB({
+				books: mockBooks,
+				progress: mockProgress,
+				annotations: mockAnnotations,
+			});
 
-    const mockSessions = [
-      {
-        id: 'session-legacy-1',
-        bookId: 'foliate:11111111111111111111111111111111',
-        startedAt: 1000,
-        durationSeconds: 60,
-        wordsRead: 300,
-        wpm: 300,
-      },
-    ];
+		const mockSessions = [
+			{
+				id: "session-legacy-1",
+				bookId: "foliate:11111111111111111111111111111111",
+				startedAt: 1000,
+				durationSeconds: 60,
+				wordsRead: 300,
+				wpm: 300,
+			},
+		];
 
-    (globalThis as unknown as { localStorage: unknown }).localStorage = {
-      getItem: (key: string) => (key === 'rsvp-reader-analytics' ? JSON.stringify(mockSessions) : null),
-      setItem: () => {},
-      removeItem: () => {},
-      clear: () => {},
-    };
+		(globalThis as unknown as { localStorage: unknown }).localStorage = {
+			getItem: (key: string) =>
+				key === "rsvp-reader-analytics" ? JSON.stringify(mockSessions) : null,
+			setItem: () => {},
+			removeItem: () => {},
+			clear: () => {},
+		};
 
-    const result = await migrateLegacyDataToSqlite(driver);
-    expect(result).not.toBeNull();
-    expect(result?.books).toBe(1);
-    expect(result?.progress).toBe(1);
-    expect(result?.annotations).toBe(1);
-    expect(result?.sessions).toBe(1);
+		const result = await migrateLegacyDataToSqlite(driver);
+		expect(result).not.toBeNull();
+		expect(result?.books).toBe(1);
+		expect(result?.progress).toBe(1);
+		expect(result?.annotations).toBe(1);
+		expect(result?.sessions).toBe(1);
 
-    // Verify books table
-    const books = await driver.select<Array<{ id: string; title: string }>>(
-      'SELECT id, title FROM books;',
-    );
-    expect(books).toHaveLength(1);
-    expect(books[0]?.id).toBe('foliate:11111111111111111111111111111111');
-    expect(books[0]?.title).toBe('Legacy Book');
+		// Verify books table
+		const books = await driver.select<Array<{ id: string; title: string }>>(
+			"SELECT id, title FROM books;",
+		);
+		expect(books).toHaveLength(1);
+		expect(books[0]?.id).toBe("foliate:11111111111111111111111111111111");
+		expect(books[0]?.title).toBe("Legacy Book");
 
-    // Verify progress table
-    const progress = await driver.select<Array<{ book_id: string; chunk_index: number }>>(
-      'SELECT book_id, chunk_index FROM progress;',
-    );
-    expect(progress).toHaveLength(1);
-    expect(progress[0]?.chunk_index).toBe(3);
+		// Verify progress table
+		const progress = await driver.select<
+			Array<{ book_id: string; chunk_index: number }>
+		>("SELECT book_id, chunk_index FROM progress;");
+		expect(progress).toHaveLength(1);
+		expect(progress[0]?.chunk_index).toBe(3);
 
-    // Verify annotations table
-    const annos = await driver.select<Array<{ id: string; note: string }>>(
-      'SELECT id, note FROM annotations;',
-    );
-    expect(annos).toHaveLength(1);
-    expect(annos[0]?.note).toBe('Important quote');
+		// Verify annotations table
+		const annos = await driver.select<Array<{ id: string; note: string }>>(
+			"SELECT id, note FROM annotations;",
+		);
+		expect(annos).toHaveLength(1);
+		expect(annos[0]?.note).toBe("Important quote");
 
-    // Verify analytics sessions table
-    const sessions = await driver.select<Array<{ id: string; words_read: number }>>(
-      'SELECT id, words_read FROM analytics_sessions;',
-    );
-    expect(sessions).toHaveLength(1);
-    expect(sessions[0]?.words_read).toBe(300);
+		// Verify analytics sessions table
+		const sessions = await driver.select<
+			Array<{ id: string; words_read: number }>
+		>("SELECT id, words_read FROM analytics_sessions;");
+		expect(sessions).toHaveLength(1);
+		expect(sessions[0]?.words_read).toBe(300);
 
-    // Verify app_settings has 'idb_migrated' = '1'
-    const settings = await driver.select<Array<{ value: string }>>(
-      "SELECT value FROM app_settings WHERE key = 'idb_migrated';",
-    );
-    expect(settings).toHaveLength(1);
-    expect(settings[0]?.value).toBe('1');
+		// Verify app_settings has 'idb_migrated' = '1'
+		const settings = await driver.select<Array<{ value: string }>>(
+			"SELECT value FROM app_settings WHERE key = 'idb_migrated';",
+		);
+		expect(settings).toHaveLength(1);
+		expect(settings[0]?.value).toBe("1");
 
-    // Subsequent migration call must be a no-op returning null
-    const secondResult = await migrateLegacyDataToSqlite(driver);
-    expect(secondResult).toBeNull();
-  });
+		// Subsequent migration call must be a no-op returning null
+		const secondResult = await migrateLegacyDataToSqlite(driver);
+		expect(secondResult).toBeNull();
+	});
 
-  it('safely handles missing indexedDB or localStorage without errors', async () => {
-    (globalThis as unknown as { indexedDB: unknown }).indexedDB = undefined;
-    (globalThis as unknown as { localStorage: unknown }).localStorage = undefined;
+	it("safely handles missing indexedDB or localStorage without errors", async () => {
+		(globalThis as unknown as { indexedDB: unknown }).indexedDB = undefined;
+		(globalThis as unknown as { localStorage: unknown }).localStorage =
+			undefined;
 
-    const result = await migrateLegacyDataToSqlite(driver);
-    expect(result).not.toBeNull();
-    expect(result?.books).toBe(0);
-    expect(result?.sessions).toBe(0);
+		const result = await migrateLegacyDataToSqlite(driver);
+		expect(result).not.toBeNull();
+		expect(result?.books).toBe(0);
+		expect(result?.sessions).toBe(0);
 
-    const settings = await driver.select<Array<{ value: string }>>(
-      "SELECT value FROM app_settings WHERE key = 'idb_migrated';",
-    );
-    expect(settings[0]?.value).toBe('1');
-  });
+		const settings = await driver.select<Array<{ value: string }>>(
+			"SELECT value FROM app_settings WHERE key = 'idb_migrated';",
+		);
+		expect(settings[0]?.value).toBe("1");
+	});
 });

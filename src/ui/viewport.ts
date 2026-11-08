@@ -53,9 +53,9 @@
  * pair.
  */
 
-import { resolvePivot } from '../engine/orp';
-import type { Chunk, HighlightMode, PivotGeometry } from '../engine/types';
-import type { HighlightColor } from '../storage/db';
+import { resolvePivot } from "../engine/orp";
+import type { Chunk, HighlightMode, PivotGeometry } from "../engine/types";
+import type { HighlightColor } from "../storage/db";
 
 /**
  * The three-column split of one chunk.
@@ -65,36 +65,36 @@ import type { HighlightColor } from '../storage/db';
  * anti-jitter contract rests on.
  */
 export interface ViewportColumns {
-  /** Pre-pivot substring, right-aligned by CSS. */
-  readonly left: string;
-  /** Exactly one code point: the ORP pivot char. */
-  readonly center: string;
-  /** Post-pivot substring, left-aligned by CSS. */
-  readonly right: string;
-  /** Bionic ranges as `[start, end)` code-point offsets over {@link ViewportColumns.whole}. */
-  readonly bionic: readonly (readonly [number, number])[];
-  /** The full chunk text the columns were cut from. */
-  readonly whole: string;
+	/** Pre-pivot substring, right-aligned by CSS. */
+	readonly left: string;
+	/** Exactly one code point: the ORP pivot char. */
+	readonly center: string;
+	/** Post-pivot substring, left-aligned by CSS. */
+	readonly right: string;
+	/** Bionic ranges as `[start, end)` code-point offsets over {@link ViewportColumns.whole}. */
+	readonly bionic: readonly (readonly [number, number])[];
+	/** The full chunk text the columns were cut from. */
+	readonly whole: string;
 }
 
 /** Construction-time options for {@link createViewport}. */
 export interface ViewportOptions {
-  /** Initial horizontal reticle shift in CSS pixels. Default `0`. */
-  readonly reticleOffsetPx?: number;
-  /** Extra class appended to the root element. */
-  readonly className?: string;
+	/** Initial horizontal reticle shift in CSS pixels. Default `0`. */
+	readonly reticleOffsetPx?: number;
+	/** Extra class appended to the root element. */
+	readonly className?: string;
 }
 
 /** Live viewport returned by {@link createViewport}. */
 export interface ViewportHandle {
-  /** Root element, ready to mount anywhere in the caller's tree. */
-  readonly element: HTMLElement;
-  /** Paint one chunk. Structure is never rebuilt. */
-  render(chunk: Chunk, mode: HighlightMode, activeColor?: HighlightColor): void;
-  /** Shift the grid horizontally by `px` via `--reticle-offset`. */
-  setReticleOffset(px: number): void;
-  /** Detach the injected stylesheet and drop the tree. Idempotent. */
-  destroy(): void;
+	/** Root element, ready to mount anywhere in the caller's tree. */
+	readonly element: HTMLElement;
+	/** Paint one chunk. Structure is never rebuilt. */
+	render(chunk: Chunk, mode: HighlightMode, activeColor?: HighlightColor): void;
+	/** Shift the grid horizontally by `px` via `--reticle-offset`. */
+	setReticleOffset(px: number): void;
+	/** Detach the injected stylesheet and drop the tree. Idempotent. */
+	destroy(): void;
 }
 
 /**
@@ -111,13 +111,13 @@ const INITIAL_SPAN_POOL = 64;
 const PIVOT_SPAN_POOL = 1;
 
 /** Class on the root wrapper. Every selector in the stylesheet hangs off it. */
-const ROOT_CLASS = 'rsvp-viewport';
-const GRID_CLASS = 'rsvp-viewport__grid';
-const CELL_CLASS = 'rsvp-viewport__cell';
+const ROOT_CLASS = "rsvp-viewport";
+const GRID_CLASS = "rsvp-viewport__grid";
+const CELL_CLASS = "rsvp-viewport__cell";
 const PRE_CLASS = `${CELL_CLASS}--pre`;
 const PIVOT_CLASS = `${CELL_CLASS}--pivot`;
 const POST_CLASS = `${CELL_CLASS}--post`;
-const CHAR_CLASS = 'rsvp-viewport__ch';
+const CHAR_CLASS = "rsvp-viewport__ch";
 const BIONIC_CLASS = `${CHAR_CLASS}--bionic`;
 
 /**
@@ -137,28 +137,34 @@ const BIONIC_CLASS = `${CHAR_CLASS}--bionic`;
  * to anchor, so `center` falls back to `geometry.pivotChar` and may be empty.
  * The engine never builds an empty chunk.
  */
-export function computeColumns(geometry: PivotGeometry, whole: string): ViewportColumns {
-  const chars = [...whole];
+export function computeColumns(
+	geometry: PivotGeometry,
+	whole: string,
+): ViewportColumns {
+	const chars = [...whole];
 
-  if (chars.length === 0) {
-    return {
-      left: '',
-      center: geometry.pivotChar,
-      right: '',
-      bionic: geometry.bionicRanges,
-      whole,
-    };
-  }
+	if (chars.length === 0) {
+		return {
+			left: "",
+			center: geometry.pivotChar,
+			right: "",
+			bionic: geometry.bionicRanges,
+			whole,
+		};
+	}
 
-  const pivotIndex = Math.min(Math.max(geometry.pivotIndex, 0), chars.length - 1);
+	const pivotIndex = Math.min(
+		Math.max(geometry.pivotIndex, 0),
+		chars.length - 1,
+	);
 
-  return {
-    left: chars.slice(0, pivotIndex).join(''),
-    center: chars[pivotIndex] ?? geometry.pivotChar,
-    right: chars.slice(pivotIndex + 1).join(''),
-    bionic: geometry.bionicRanges,
-    whole,
-  };
+	return {
+		left: chars.slice(0, pivotIndex).join(""),
+		center: chars[pivotIndex] ?? geometry.pivotChar,
+		right: chars.slice(pivotIndex + 1).join(""),
+		bionic: geometry.bionicRanges,
+		whole,
+	};
 }
 
 /**
@@ -179,80 +185,80 @@ export function computeColumns(geometry: PivotGeometry, whole: string): Viewport
  *    from altering the measured track widths.
  */
 export function viewportStylesheet(): string {
-  return [
-    `.${ROOT_CLASS} {`,
-    '  --rsvp-accent: #7aa2f7;',
-    '  --rsvp-reticle: rgba(140, 150, 170, 0.35);',
-    '  --rsvp-weight: 400;',
-    '  --reticle-offset: 0px;',
-    '  position: relative;',
-    '  display: flex;',
-    '  align-items: center;',
-    '  width: 100%;',
-    '  -webkit-font-smoothing: var(--rsvp-font-smoothing, subpixel-antialiased);',
-    '  -moz-osx-font-smoothing: var(--rsvp-moz-font-smoothing, auto);',
-    '  text-rendering: optimizeLegibility;',
-    '}',
-    '',
-    `.${GRID_CLASS} {`,
-    '  display: grid;',
-    '  grid-template-columns: 1fr auto 1fr;',
-    '  align-items: baseline;',
-    '  column-gap: 0;',
-    '  width: 100%;',
-    '  min-width: 0;',
-    '  transform: translateX(var(--reticle-offset));',
-    '  backface-visibility: hidden;',
-    '}',
-    '',
-    `.${CELL_CLASS} {`,
-    '  min-width: 0;',
-    '  overflow: hidden;',
-    '  white-space: pre;',
-    '  font: inherit;',
-    '  color: inherit;',
-    '}',
-    '',
-    `.${PRE_CLASS} {`,
-    '  text-align: right;',
-    '}',
-    '',
-    `.${PIVOT_CLASS} {`,
-    '  position: relative;',
-    '  text-align: center;',
-    '  color: var(--rsvp-accent, currentColor);',
-    '  background-image: linear-gradient(',
-    '    to right,',
-    '    transparent calc(50% - 1px),',
-    '    var(--rsvp-reticle) calc(50% - 1px),',
-    '    var(--rsvp-reticle) calc(50% + 1px),',
-    '    transparent calc(50% + 1px)',
-    '  );',
-    '  background-repeat: no-repeat;',
-    '}',
-    '',
-    `.${POST_CLASS} {`,
-    '  text-align: left;',
-    '}',
-    '',
-    `.${CHAR_CLASS} {`,
-    '  display: inline;',
-    '  image-rendering: -webkit-optimize-contrast;',
-    '  text-rendering: optimizeLegibility;',
-    '}',
-    '',
-    `.${BIONIC_CLASS} {`,
-    '  font-weight: 700 !important;',
-    '  font-weight: calc(var(--rsvp-weight, 400) + 200) !important;',
-    "  font-variation-settings: 'wght' calc(var(--rsvp-weight, 400) + 200) !important;",
-    '}',
-    '',
-    `  .${GRID_CLASS}[data-highlight-color="yellow"] { background: rgba(230, 198, 13, 0.22); border-radius: 0; }`,
-    `  .${GRID_CLASS}[data-highlight-color="green"] { background: rgba(66, 190, 101, 0.22); border-radius: 0; }`,
-    `  .${GRID_CLASS}[data-highlight-color="blue"] { background: rgba(69, 137, 255, 0.22); border-radius: 0; }`,
-    `  .${GRID_CLASS}[data-highlight-color="pink"] { background: rgba(255, 126, 182, 0.22); border-radius: 0; }`,
-    `  .${GRID_CLASS}[data-highlight-color="purple"] { background: rgba(190, 149, 255, 0.22); border-radius: 0; }`,
-  ].join('\n');
+	return [
+		`.${ROOT_CLASS} {`,
+		"  --rsvp-accent: #7aa2f7;",
+		"  --rsvp-reticle: rgba(140, 150, 170, 0.35);",
+		"  --rsvp-weight: 400;",
+		"  --reticle-offset: 0px;",
+		"  position: relative;",
+		"  display: flex;",
+		"  align-items: center;",
+		"  width: 100%;",
+		"  -webkit-font-smoothing: var(--rsvp-font-smoothing, subpixel-antialiased);",
+		"  -moz-osx-font-smoothing: var(--rsvp-moz-font-smoothing, auto);",
+		"  text-rendering: optimizeLegibility;",
+		"}",
+		"",
+		`.${GRID_CLASS} {`,
+		"  display: grid;",
+		"  grid-template-columns: 1fr auto 1fr;",
+		"  align-items: baseline;",
+		"  column-gap: 0;",
+		"  width: 100%;",
+		"  min-width: 0;",
+		"  transform: translateX(var(--reticle-offset));",
+		"  backface-visibility: hidden;",
+		"}",
+		"",
+		`.${CELL_CLASS} {`,
+		"  min-width: 0;",
+		"  overflow: hidden;",
+		"  white-space: pre;",
+		"  font: inherit;",
+		"  color: inherit;",
+		"}",
+		"",
+		`.${PRE_CLASS} {`,
+		"  text-align: right;",
+		"}",
+		"",
+		`.${PIVOT_CLASS} {`,
+		"  position: relative;",
+		"  text-align: center;",
+		"  color: var(--rsvp-accent, currentColor);",
+		"  background-image: linear-gradient(",
+		"    to right,",
+		"    transparent calc(50% - 1px),",
+		"    var(--rsvp-reticle) calc(50% - 1px),",
+		"    var(--rsvp-reticle) calc(50% + 1px),",
+		"    transparent calc(50% + 1px)",
+		"  );",
+		"  background-repeat: no-repeat;",
+		"}",
+		"",
+		`.${POST_CLASS} {`,
+		"  text-align: left;",
+		"}",
+		"",
+		`.${CHAR_CLASS} {`,
+		"  display: inline;",
+		"  image-rendering: -webkit-optimize-contrast;",
+		"  text-rendering: optimizeLegibility;",
+		"}",
+		"",
+		`.${BIONIC_CLASS} {`,
+		"  font-weight: 700 !important;",
+		"  font-weight: calc(var(--rsvp-weight, 400) + 200) !important;",
+		"  font-variation-settings: 'wght' calc(var(--rsvp-weight, 400) + 200) !important;",
+		"}",
+		"",
+		`  .${GRID_CLASS}[data-highlight-color="yellow"] { background: rgba(230, 198, 13, 0.22); border-radius: 0; }`,
+		`  .${GRID_CLASS}[data-highlight-color="green"] { background: rgba(66, 190, 101, 0.22); border-radius: 0; }`,
+		`  .${GRID_CLASS}[data-highlight-color="blue"] { background: rgba(69, 137, 255, 0.22); border-radius: 0; }`,
+		`  .${GRID_CLASS}[data-highlight-color="pink"] { background: rgba(255, 126, 182, 0.22); border-radius: 0; }`,
+		`  .${GRID_CLASS}[data-highlight-color="purple"] { background: rgba(190, 149, 255, 0.22); border-radius: 0; }`,
+	].join("\n");
 }
 
 /**
@@ -271,102 +277,112 @@ export function viewportStylesheet(): string {
  * @param doc Document that owns the created nodes and receives the stylesheet.
  * @param options Initial reticle offset and extra root class.
  */
-export function createViewport(doc: Document, options: ViewportOptions = {}): ViewportHandle {
-  const style = doc.createElement('style');
-  style.setAttribute('data-rsvp-viewport', '');
-  style.textContent = viewportStylesheet();
-  (doc.head ?? doc.documentElement).append(style);
+export function createViewport(
+	doc: Document,
+	options: ViewportOptions = {},
+): ViewportHandle {
+	const style = doc.createElement("style");
+	style.setAttribute("data-rsvp-viewport", "");
+	style.textContent = viewportStylesheet();
+	(doc.head ?? doc.documentElement).append(style);
 
-  const extraClass = options.className ?? '';
-  const root = doc.createElement('div');
-  root.className = extraClass.length === 0 ? ROOT_CLASS : `${ROOT_CLASS} ${extraClass}`;
+	const extraClass = options.className ?? "";
+	const root = doc.createElement("div");
+	root.className =
+		extraClass.length === 0 ? ROOT_CLASS : `${ROOT_CLASS} ${extraClass}`;
 
-  const grid = doc.createElement('div');
-  grid.className = GRID_CLASS;
+	const grid = doc.createElement("div");
+	grid.className = GRID_CLASS;
 
-  const preCell = doc.createElement('div');
-  preCell.className = `${CELL_CLASS} ${PRE_CLASS}`;
-  const pivotCell = doc.createElement('div');
-  pivotCell.className = `${CELL_CLASS} ${PIVOT_CLASS}`;
-  const postCell = doc.createElement('div');
-  postCell.className = `${CELL_CLASS} ${POST_CLASS}`;
+	const preCell = doc.createElement("div");
+	preCell.className = `${CELL_CLASS} ${PRE_CLASS}`;
+	const pivotCell = doc.createElement("div");
+	pivotCell.className = `${CELL_CLASS} ${PIVOT_CLASS}`;
+	const postCell = doc.createElement("div");
+	postCell.className = `${CELL_CLASS} ${POST_CLASS}`;
 
-  grid.append(preCell, pivotCell, postCell);
-  root.append(grid);
+	grid.append(preCell, pivotCell, postCell);
+	root.append(grid);
 
-  const prePool: HTMLSpanElement[] = [];
-  const pivotPool: HTMLSpanElement[] = [];
-  const postPool: HTMLSpanElement[] = [];
-  let destroyed = false;
+	const prePool: HTMLSpanElement[] = [];
+	const pivotPool: HTMLSpanElement[] = [];
+	const postPool: HTMLSpanElement[] = [];
+	let destroyed = false;
 
-  const setReticleOffset = (px: number): void => {
-    const safe = Number.isFinite(px) ? px : 0;
-    root.style.setProperty('--reticle-offset', `${safe}px`);
-  };
+	const setReticleOffset = (px: number): void => {
+		const safe = Number.isFinite(px) ? px : 0;
+		root.style.setProperty("--reticle-offset", `${safe}px`);
+	};
 
-  setReticleOffset(options.reticleOffsetPx ?? 0);
+	setReticleOffset(options.reticleOffsetPx ?? 0);
 
-  const render = (chunk: Chunk, mode: HighlightMode, activeColor?: HighlightColor): void => {
-    if (destroyed) return;
+	const render = (
+		chunk: Chunk,
+		mode: HighlightMode,
+		activeColor?: HighlightColor,
+	): void => {
+		if (destroyed) return;
 
-    if (activeColor) {
-      grid.dataset.highlightColor = activeColor;
-    } else {
-      delete grid.dataset.highlightColor;
-    }
+		if (activeColor) {
+			grid.dataset.highlightColor = activeColor;
+		} else {
+			delete grid.dataset.highlightColor;
+		}
 
-    const geometry = resolvePivot(chunk, mode);
-    const columns = computeColumns(geometry, chunk.text);
-    const chars = [...columns.whole];
+		const geometry = resolvePivot(chunk, mode);
+		const columns = computeColumns(geometry, chunk.text);
+		const chars = [...columns.whole];
 
-    // One flag per code point; the pivot char can itself be inside a bionic
-    // range, so the flag array spans the whole chunk, not just the flanks.
-    const bionicFlags = new Array<boolean>(chars.length).fill(false);
-    for (const [start, end] of columns.bionic) {
-      const from = Math.max(0, start);
-      const to = Math.min(chars.length, end);
-      for (let i = from; i < to; i += 1) bionicFlags[i] = true;
-    }
+		// One flag per code point; the pivot char can itself be inside a bionic
+		// range, so the flag array spans the whole chunk, not just the flanks.
+		const bionicFlags = new Array<boolean>(chars.length).fill(false);
+		for (const [start, end] of columns.bionic) {
+			const from = Math.max(0, start);
+			const to = Math.min(chars.length, end);
+			for (let i = from; i < to; i += 1) bionicFlags[i] = true;
+		}
 
-    const pivotIndex =
-      chars.length === 0 ? 0 : Math.min(Math.max(geometry.pivotIndex, 0), chars.length - 1);
+		const pivotIndex =
+			chars.length === 0
+				? 0
+				: Math.min(Math.max(geometry.pivotIndex, 0), chars.length - 1);
 
-    paint(
-      preCell,
-      prePool,
-      chars.slice(0, pivotIndex),
-      bionicFlags.slice(0, pivotIndex),
-      INITIAL_SPAN_POOL,
-    );
-    paint(
-      pivotCell,
-      pivotPool,
-      chars.slice(pivotIndex, pivotIndex + 1),
-      bionicFlags.slice(pivotIndex, pivotIndex + 1),
-      PIVOT_SPAN_POOL,
-    );
-    paint(
-      postCell,
-      postPool,
-      chars.slice(pivotIndex + 1),
-      bionicFlags.slice(pivotIndex + 1),
-      INITIAL_SPAN_POOL,
-    );
-  };
+		paint(
+			preCell,
+			prePool,
+			chars.slice(0, pivotIndex),
+			bionicFlags.slice(0, pivotIndex),
+			INITIAL_SPAN_POOL,
+		);
+		paint(
+			pivotCell,
+			pivotPool,
+			chars.slice(pivotIndex, pivotIndex + 1),
+			bionicFlags.slice(pivotIndex, pivotIndex + 1),
+			PIVOT_SPAN_POOL,
+		);
+		paint(
+			postCell,
+			postPool,
+			chars.slice(pivotIndex + 1),
+			bionicFlags.slice(pivotIndex + 1),
+			INITIAL_SPAN_POOL,
+		);
+	};
 
-  const destroy = (): void => {
-    if (destroyed) return;
-    destroyed = true;
-    style.remove();
-    grid.remove();
-  };
+	const destroy = (): void => {
+		if (destroyed) return;
+		destroyed = true;
+		style.remove();
+		grid.remove();
+	};
 
-  return {
-    element: root,
-    render,
-    setReticleOffset,
-    destroy,
-  };
+	return {
+		element: root,
+		render,
+		setReticleOffset,
+		destroy,
+	};
 }
 
 /**
@@ -376,24 +392,25 @@ export function createViewport(doc: Document, options: ViewportOptions = {}): Vi
  * destroyed here.
  */
 function paint(
-  cell: HTMLElement,
-  pool: HTMLSpanElement[],
-  chars: readonly string[],
-  bionic: readonly boolean[],
-  initialPool: number,
+	cell: HTMLElement,
+	pool: HTMLSpanElement[],
+	chars: readonly string[],
+	bionic: readonly boolean[],
+	initialPool: number,
 ): void {
-  growPool(cell, pool, chars.length, initialPool);
+	growPool(cell, pool, chars.length, initialPool);
 
-  for (let i = 0; i < pool.length; i += 1) {
-    const span = pool[i];
-    if (span === undefined) continue;
+	for (let i = 0; i < pool.length; i += 1) {
+		const span = pool[i];
+		if (span === undefined) continue;
 
-    const text = chars[i] ?? '';
-    if (span.textContent !== text) span.textContent = text;
+		const text = chars[i] ?? "";
+		if (span.textContent !== text) span.textContent = text;
 
-    const bold = bionic[i] === true;
-    if (bold !== span.classList.contains(BIONIC_CLASS)) span.classList.toggle(BIONIC_CLASS, bold);
-  }
+		const bold = bionic[i] === true;
+		if (bold !== span.classList.contains(BIONIC_CLASS))
+			span.classList.toggle(BIONIC_CLASS, bold);
+	}
 }
 
 /**
@@ -403,20 +420,20 @@ function paint(
  * creation is amortised rather than per-frame.
  */
 function growPool(
-  cell: HTMLElement,
-  pool: HTMLSpanElement[],
-  needed: number,
-  initialPool: number,
+	cell: HTMLElement,
+	pool: HTMLSpanElement[],
+	needed: number,
+	initialPool: number,
 ): void {
-  if (pool.length >= needed) return;
+	if (pool.length >= needed) return;
 
-  let capacity = Math.max(pool.length, initialPool);
-  while (capacity < needed) capacity *= 2;
+	let capacity = Math.max(pool.length, initialPool);
+	while (capacity < needed) capacity *= 2;
 
-  for (let i = pool.length; i < capacity; i += 1) {
-    const span = cell.ownerDocument.createElement('span');
-    span.className = CHAR_CLASS;
-    pool.push(span);
-    cell.append(span);
-  }
+	for (let i = pool.length; i < capacity; i += 1) {
+		const span = cell.ownerDocument.createElement("span");
+		span.className = CHAR_CLASS;
+		pool.push(span);
+		cell.append(span);
+	}
 }

@@ -6,12 +6,12 @@
  * Modeled on Readest's "From Web Browser" tool.
  */
 
-import type { RawClip, WebClipBook, WebClipResult } from './types';
-import { runReadability, splitIntoParagraphs } from './readability';
-import type { SourceLocator } from '../engine/types';
-import { virtualLocationCount, bookIdFromMd5 } from '../ingest/types';
-import { strToU8 } from 'fflate';
-import { md5 } from '../utils/md5';
+import { strToU8 } from "fflate";
+import type { SourceLocator } from "../engine/types";
+import { bookIdFromMd5, virtualLocationCount } from "../ingest/types";
+import { md5 } from "../utils/md5";
+import { runReadability, splitIntoParagraphs } from "./readability";
+import type { RawClip, WebClipBook, WebClipResult } from "./types";
 
 /**
  * Clip the current WebView document.
@@ -20,13 +20,16 @@ import { md5 } from '../utils/md5';
  * @param url - Current URL
  * @returns Raw clip ready for Readability
  */
-export function clipFromWebView(webviewDocument: Document, url: string): RawClip {
-  return {
-    html: webviewDocument.body?.innerHTML ?? '',
-    url,
-    timestamp: Date.now(),
-    route: 'webview',
-  };
+export function clipFromWebView(
+	webviewDocument: Document,
+	url: string,
+): RawClip {
+	return {
+		html: webviewDocument.body?.innerHTML ?? "",
+		url,
+		timestamp: Date.now(),
+		route: "webview",
+	};
 }
 
 /**
@@ -36,134 +39,152 @@ export function clipFromWebView(webviewDocument: Document, url: string): RawClip
  * @returns WebClipBook ready for the RSVP engine
  */
 export async function processWebClip(clip: RawClip): Promise<WebClipResult> {
-  try {
-    const readability = await runReadability(clip.html, clip.url);
-    const paragraphs = splitIntoParagraphs(readability.content);
+	try {
+		const readability = await runReadability(clip.html, clip.url);
+		const paragraphs = splitIntoParagraphs(readability.content);
 
-    if (paragraphs.length === 0) {
-      return {
-        ok: false,
-        error: { kind: 'no-content', reason: 'Readability produced no paragraphs' },
-      };
-    }
+		if (paragraphs.length === 0) {
+			return {
+				ok: false,
+				error: {
+					kind: "no-content",
+					reason: "Readability produced no paragraphs",
+				},
+			};
+		}
 
-    // Convert to WebClipParagraph with SourceLocator (character offset)
-    const webParagraphs = paragraphs.map((p, _index) => ({
-      text: p.text,
-      locator: { kind: 'web-clip', url: clip.url, charOffset: p.charOffset } as SourceLocator,
-    }));
+		// Convert to WebClipParagraph with SourceLocator (character offset)
+		const webParagraphs = paragraphs.map((p, _index) => ({
+			text: p.text,
+			locator: {
+				kind: "web-clip",
+				url: clip.url,
+				charOffset: p.charOffset,
+			} as SourceLocator,
+		}));
 
-    const chapter: WebClipChapter = {
-      id: 'chapter-1',
-      title: readability.title,
-      paragraphs: webParagraphs,
-      locator: { kind: 'web-clip', url: clip.url, charOffset: 0 } as SourceLocator,
-    };
+		const chapter: WebClipChapter = {
+			id: "chapter-1",
+			title: readability.title,
+			paragraphs: webParagraphs,
+			locator: {
+				kind: "web-clip",
+				url: clip.url,
+				charOffset: 0,
+			} as SourceLocator,
+		};
 
-    const byteSize = strToU8(clip.html).length;
-    const md5Hex = computeMd5(clip.html);
+		const byteSize = strToU8(clip.html).length;
+		const md5Hex = computeMd5(clip.html);
 
-    const book: WebClipBook = {
-      id: bookIdFromMd5(md5Hex),
-      title: readability.title,
-      author: readability.siteName ?? readability.byline ?? '',
-      chapters: [chapter],
-      paragraphs: webParagraphs,
-      format: 'web',
-      byteSize,
-      virtualLocations: virtualLocationCount(byteSize),
-    };
+		const book: WebClipBook = {
+			id: bookIdFromMd5(md5Hex),
+			title: readability.title,
+			author: readability.siteName ?? readability.byline ?? "",
+			chapters: [chapter],
+			paragraphs: webParagraphs,
+			format: "web",
+			byteSize,
+			virtualLocations: virtualLocationCount(byteSize),
+		};
 
-    return { ok: true, book };
-  } catch (err) {
-    return { ok: false, error: { kind: 'readability-failed', reason: String(err) } };
-  }
+		return { ok: true, book };
+	} catch (err) {
+		return {
+			ok: false,
+			error: { kind: "readability-failed", reason: String(err) },
+		};
+	}
 }
 
 /** Compute MD5 hash of a string (for book ID). */
 function computeMd5(input: string): string {
-  return md5(input);
+	return md5(input);
 }
 
 /** WebView clipper UI component factory. */
 export interface WebViewClipperHandle {
-  readonly element: HTMLElement;
-  readonly onClip: (callback: (clip: RawClip) => void) => void;
-  loadUrl(url: string): Promise<void>;
-  destroy(): void;
+	readonly element: HTMLElement;
+	readonly onClip: (callback: (clip: RawClip) => void) => void;
+	loadUrl(url: string): Promise<void>;
+	destroy(): void;
 }
 
 export function createWebViewClipper(): WebViewClipperHandle {
-  const container = document.createElement('div');
-  container.className = 'webview-clipper';
-  container.style.cssText = 'width:100%;height:100%;display:flex;flex-direction:column;';
+	const container = document.createElement("div");
+	container.className = "webview-clipper";
+	container.style.cssText =
+		"width:100%;height:100%;display:flex;flex-direction:column;";
 
-  const toolbar = document.createElement('div');
-  toolbar.style.cssText =
-    'padding:8px;background:#1e1e2e;border-bottom:1px solid #333;display:flex;gap:8px;align-items:center;';
+	const toolbar = document.createElement("div");
+	toolbar.style.cssText =
+		"padding:8px;background:#1e1e2e;border-bottom:1px solid #333;display:flex;gap:8px;align-items:center;";
 
-  const urlInput = document.createElement('input');
-  urlInput.type = 'url';
-  urlInput.placeholder = 'Enter URL and press Enter...';
-  urlInput.style.cssText =
-    'flex:1;padding:8px 12px;border:1px solid #444;border-radius:4px;background:#282828;color:#ebdbb2;font-size:14px;';
+	const urlInput = document.createElement("input");
+	urlInput.type = "url";
+	urlInput.placeholder = "Enter URL and press Enter...";
+	urlInput.style.cssText =
+		"flex:1;padding:8px 12px;border:1px solid #444;border-radius:4px;background:#282828;color:#ebdbb2;font-size:14px;";
 
-  const loadBtn = document.createElement('button');
-  loadBtn.textContent = 'Load';
-  loadBtn.style.cssText =
-    'padding:8px 16px;background:#7aa2f7;color:#1e1e2e;border:none;border-radius:4px;cursor:pointer;font-weight:600;';
+	const loadBtn = document.createElement("button");
+	loadBtn.textContent = "Load";
+	loadBtn.style.cssText =
+		"padding:8px 16px;background:#7aa2f7;color:#1e1e2e;border:none;border-radius:4px;cursor:pointer;font-weight:600;";
 
-  const clipBtn = document.createElement('button');
-  clipBtn.textContent = 'Feed Displayed Page to RSVP';
-  clipBtn.style.cssText =
-    'padding:8px 16px;background:#268bd2;color:#fdf6e3;border:none;border-radius:4px;cursor:pointer;font-weight:600;margin-left:auto;';
+	const clipBtn = document.createElement("button");
+	clipBtn.textContent = "Feed Displayed Page to RSVP";
+	clipBtn.style.cssText =
+		"padding:8px 16px;background:#268bd2;color:#fdf6e3;border:none;border-radius:4px;cursor:pointer;font-weight:600;margin-left:auto;";
 
-  toolbar.append(urlInput, loadBtn, clipBtn);
+	toolbar.append(urlInput, loadBtn, clipBtn);
 
-  const iframe = document.createElement('iframe');
-  iframe.style.cssText = 'flex:1;border:none;background:white;';
-  iframe.sandbox =
-    'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
+	const iframe = document.createElement("iframe");
+	iframe.style.cssText = "flex:1;border:none;background:white;";
+	iframe.sandbox =
+		"allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox";
 
-  container.append(toolbar, iframe);
+	container.append(toolbar, iframe);
 
-  let clipCallback: ((clip: RawClip) => void) | null = null;
+	let clipCallback: ((clip: RawClip) => void) | null = null;
 
-  urlInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') loadUrl(urlInput.value);
-  });
-  loadBtn.addEventListener('click', () => loadUrl(urlInput.value));
+	urlInput.addEventListener("keydown", (e) => {
+		if (e.key === "Enter") loadUrl(urlInput.value);
+	});
+	loadBtn.addEventListener("click", () => loadUrl(urlInput.value));
 
-  clipBtn.addEventListener('click', () => {
-    const doc = iframe.contentDocument ?? iframe.contentWindow?.document;
-    if (doc) {
-      const clip = clipFromWebView(doc, iframe.src);
-      clipCallback?.(clip);
-    }
-    // Cross-origin iframe can't be accessed — fallback: message from page
-  });
+	clipBtn.addEventListener("click", () => {
+		const doc = iframe.contentDocument ?? iframe.contentWindow?.document;
+		if (doc) {
+			const clip = clipFromWebView(doc, iframe.src);
+			clipCallback?.(clip);
+		}
+		// Cross-origin iframe can't be accessed — fallback: message from page
+	});
 
-  async function loadUrl(url: string): Promise<void> {
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      url = `https://${url}`;
-    }
-    iframe.src = url;
-    urlInput.value = url;
-  }
+	async function loadUrl(url: string): Promise<void> {
+		if (!url.startsWith("http://") && !url.startsWith("https://")) {
+			url = `https://${url}`;
+		}
+		iframe.src = url;
+		urlInput.value = url;
+	}
 
-  return {
-    element: container,
-    onClip: (cb) => {
-      clipCallback = cb;
-    },
-    loadUrl,
-    destroy: () => container.remove(),
-  };
+	return {
+		element: container,
+		onClip: (cb) => {
+			clipCallback = cb;
+		},
+		loadUrl,
+		destroy: () => container.remove(),
+	};
 }
 
 type WebClipChapter = {
-  readonly id: string;
-  readonly title: string;
-  readonly paragraphs: readonly { readonly text: string; readonly locator: SourceLocator }[];
-  readonly locator: SourceLocator;
+	readonly id: string;
+	readonly title: string;
+	readonly paragraphs: readonly {
+		readonly text: string;
+		readonly locator: SourceLocator;
+	}[];
+	readonly locator: SourceLocator;
 };

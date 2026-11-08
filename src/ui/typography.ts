@@ -1,558 +1,598 @@
-import type { Chunk } from '../engine/types';
-import type { ViewportHandle } from './viewport';
-import { iconClose, iconUpload } from './icons';
-import { getAppSetting, setAppSetting } from '../storage/db';
+import type { Chunk } from "../engine/types";
+import { getAppSetting, setAppSetting } from "../storage/db";
+import { iconClose, iconUpload } from "./icons";
+import type { ViewportHandle } from "./viewport";
 
-export type TextClarityMode = 'subpixel' | 'antialiased' | 'auto';
+export type TextClarityMode = "subpixel" | "antialiased" | "auto";
 
 export interface TypographyStudio {
-  readonly element: HTMLElement;
-  applyPreset(name: string): void;
-  setWeight(n: number): void;
-  setFontFamily(name: string): void;
-  setFontSize(px: number): void;
-  setLetterSpacing(em: number): void;
-  setReticleOffset(px: number): void;
-  setContextLines(n: number): void;
-  setContextLineCount(n: number): void;
-  setContextChunks(
-    previous?: Chunk | readonly Chunk[] | null,
-    next?: Chunk | readonly Chunk[] | null,
-  ): void;
-  setContext(
-    previous?: Chunk | readonly Chunk[] | null,
-    next?: Chunk | readonly Chunk[] | null,
-  ): void;
-  setContextData(data?: {
-    previous?: Chunk | readonly Chunk[] | null;
-    next?: Chunk | readonly Chunk[] | null;
-    count?: number;
-  }): void;
-  setIrlenOverlay(name: string): void;
-  setOverlay(name: string): void;
-  setIrlen(name: string): void;
-  toggleIrlen(name: string): void;
-  setTextClarity(mode: TextClarityMode): void;
-  getTextClarity(): TextClarityMode;
-  toggle(): boolean;
-  open(): void;
-  close(): void;
-  openDrawer(): void;
-  closeDrawer(): void;
-  toggleDrawer(): boolean;
-  isOpen(): boolean;
-  getContextLineCount(): number;
-  destroy(): void;
+	readonly element: HTMLElement;
+	applyPreset(name: string): void;
+	setWeight(n: number): void;
+	setFontFamily(name: string): void;
+	setFontSize(px: number): void;
+	setLetterSpacing(em: number): void;
+	setReticleOffset(px: number): void;
+	setContextLines(n: number): void;
+	setContextLineCount(n: number): void;
+	setContextChunks(
+		previous?: Chunk | readonly Chunk[] | null,
+		next?: Chunk | readonly Chunk[] | null,
+	): void;
+	setContext(
+		previous?: Chunk | readonly Chunk[] | null,
+		next?: Chunk | readonly Chunk[] | null,
+	): void;
+	setContextData(data?: {
+		previous?: Chunk | readonly Chunk[] | null;
+		next?: Chunk | readonly Chunk[] | null;
+		count?: number;
+	}): void;
+	setIrlenOverlay(name: string): void;
+	setOverlay(name: string): void;
+	setIrlen(name: string): void;
+	toggleIrlen(name: string): void;
+	setTextClarity(mode: TextClarityMode): void;
+	getTextClarity(): TextClarityMode;
+	toggle(): boolean;
+	open(): void;
+	close(): void;
+	openDrawer(): void;
+	closeDrawer(): void;
+	toggleDrawer(): boolean;
+	isOpen(): boolean;
+	getContextLineCount(): number;
+	destroy(): void;
 }
 
 const FONT_STACKS: Readonly<Record<string, string>> = {
-  'iA Writer Quattro':
-    '"iA Writer Quattro", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  'IBM Plex Sans':
-    '"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  'IBM Plex Mono': '"IBM Plex Mono", "Menlo", "DejaVu Sans Mono", monospace',
-  Merriweather: '"Merriweather", Georgia, "Times New Roman", serif',
-  C059: '"C059", "Century Schoolbook", Georgia, serif',
-  Inglobal: '"Inglobal", "Helvetica Neue", Arial, sans-serif',
-  Inter: '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif',
-  'JetBrains Mono': '"JetBrains Mono", "Fira Code", "Cascadia Code", monospace',
-  OpenDyslexic: '"OpenDyslexic", "Comic Sans MS", cursive',
+	"iA Writer Quattro":
+		'"iA Writer Quattro", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+	"IBM Plex Sans":
+		'"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+	"IBM Plex Mono": '"IBM Plex Mono", "Menlo", "DejaVu Sans Mono", monospace',
+	Merriweather: '"Merriweather", Georgia, "Times New Roman", serif',
+	C059: '"C059", "Century Schoolbook", Georgia, serif',
+	Inglobal: '"Inglobal", "Helvetica Neue", Arial, sans-serif',
+	Inter: '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif',
+	"JetBrains Mono": '"JetBrains Mono", "Fira Code", "Cascadia Code", monospace',
+	OpenDyslexic: '"OpenDyslexic", "Comic Sans MS", cursive',
 };
 
 const PRESETS: Readonly<
-  Record<string, { readonly bg: string; readonly fg: string; readonly accent: string }>
+	Record<
+		string,
+		{ readonly bg: string; readonly fg: string; readonly accent: string }
+	>
 > = {
-  'Carbon (g100)': { bg: '#161616', fg: '#f4f4f4', accent: '#0f62fe' },
-  'Carbon (g10)': { bg: '#f4f4f4', fg: '#161616', accent: '#0f62fe' },
-  'Pure Dark OLED': { bg: '#000000', fg: '#e6e6e6', accent: '#7aa2f7' },
-  'Warm Espresso': { bg: '#1e1a17', fg: '#e8dcc8', accent: '#d4a373' },
-  'Solarized Dark': { bg: '#002b36', fg: '#839496', accent: '#268bd2' },
-  'Solarized Light': { bg: '#fdf6e3', fg: '#657b83', accent: '#268bd2' },
-  'Sepia Paper': { bg: '#f4ecd8', fg: '#5b4636', accent: '#8b5a2b' },
-  'E-Ink Contrast': { bg: '#ffffff', fg: '#000000', accent: '#000000' },
-  Nord: { bg: '#2e3440', fg: '#d8dee9', accent: '#88c0d0' },
-  Gruvbox: { bg: '#282828', fg: '#ebdbb2', accent: '#fabd2f' },
+	"Carbon (g100)": { bg: "#161616", fg: "#f4f4f4", accent: "#0f62fe" },
+	"Carbon (g10)": { bg: "#f4f4f4", fg: "#161616", accent: "#0f62fe" },
+	"Pure Dark OLED": { bg: "#000000", fg: "#e6e6e6", accent: "#7aa2f7" },
+	"Warm Espresso": { bg: "#1e1a17", fg: "#e8dcc8", accent: "#d4a373" },
+	"Solarized Dark": { bg: "#002b36", fg: "#839496", accent: "#268bd2" },
+	"Solarized Light": { bg: "#fdf6e3", fg: "#657b83", accent: "#268bd2" },
+	"Sepia Paper": { bg: "#f4ecd8", fg: "#5b4636", accent: "#8b5a2b" },
+	"E-Ink Contrast": { bg: "#ffffff", fg: "#000000", accent: "#000000" },
+	Nord: { bg: "#2e3440", fg: "#d8dee9", accent: "#88c0d0" },
+	Gruvbox: { bg: "#282828", fg: "#ebdbb2", accent: "#fabd2f" },
 };
 
 const IRLLEN: Readonly<Record<string, string>> = {
-  none: '',
-  peach: 'rgba(255, 218, 185, 0.15)',
-  mint: 'rgba(152, 251, 152, 0.15)',
-  parchment: 'rgba(245, 222, 179, 0.15)',
+	none: "",
+	peach: "rgba(255, 218, 185, 0.15)",
+	mint: "rgba(152, 251, 152, 0.15)",
+	parchment: "rgba(245, 222, 179, 0.15)",
 };
 
-function normalizeChunks(value: Chunk | readonly Chunk[] | null | undefined): Chunk[] {
-  if (value === null || value === undefined) return [];
-  return Array.isArray(value) ? [...value] : [value as Chunk];
+function normalizeChunks(
+	value: Chunk | readonly Chunk[] | null | undefined,
+): Chunk[] {
+	if (value === null || value === undefined) return [];
+	return Array.isArray(value) ? [...value] : [value as Chunk];
 }
 
 function clampWeight(value: number): number {
-  if (!Number.isFinite(value)) return 400;
-  const clamped = Math.min(800, Math.max(300, value));
-  return 300 + Math.round((clamped - 300) / 25) * 25;
+	if (!Number.isFinite(value)) return 400;
+	const clamped = Math.min(800, Math.max(300, value));
+	return 300 + Math.round((clamped - 300) / 25) * 25;
 }
 
 function clampLines(value: number): number {
-  if (!Number.isFinite(value)) return 1;
-  return Math.min(3, Math.max(1, Math.trunc(value)));
+	if (!Number.isFinite(value)) return 1;
+	return Math.min(3, Math.max(1, Math.trunc(value)));
 }
 
-export function createTypographyStudio(viewport: ViewportHandle): TypographyStudio {
-  const doc = viewport.element.ownerDocument ?? document;
+export function createTypographyStudio(
+	viewport: ViewportHandle,
+): TypographyStudio {
+	const doc = viewport.element.ownerDocument ?? document;
 
-  const root = viewport.element;
-  root.style.flexDirection = 'column';
+	const root = viewport.element;
+	root.style.flexDirection = "column";
 
-  const contextAbove = doc.createElement('div');
-  contextAbove.className = 'rsvp-context-lines rsvp-context-lines--above';
-  contextAbove.style.opacity = '0.22';
+	const contextAbove = doc.createElement("div");
+	contextAbove.className = "rsvp-context-lines rsvp-context-lines--above";
+	contextAbove.style.opacity = "0.22";
 
-  const contextBelow = doc.createElement('div');
-  contextBelow.className = 'rsvp-context-lines rsvp-context-lines--below';
-  contextBelow.style.opacity = '0.22';
+	const contextBelow = doc.createElement("div");
+	contextBelow.className = "rsvp-context-lines rsvp-context-lines--below";
+	contextBelow.style.opacity = "0.22";
 
-  root.prepend(contextAbove);
-  root.append(contextBelow);
+	root.prepend(contextAbove);
+	root.append(contextBelow);
 
-  let open = false;
-  let weight = 400;
-  let contextLineCount = 1;
-  let contextAboveChunks: Chunk[] = [];
-  let contextBelowChunks: Chunk[] = [];
-  let _irlen: string = 'none';
+	let open = false;
+	let weight = 400;
+	let contextLineCount = 1;
+	let contextAboveChunks: Chunk[] = [];
+	let contextBelowChunks: Chunk[] = [];
+	let _irlen: string = "none";
 
-  const element = doc.createElement('section');
-  element.className = 'rsvp-typography-studio';
-  element.setAttribute('aria-label', 'Typography and settings studio');
+	const element = doc.createElement("section");
+	element.className = "rsvp-typography-studio";
+	element.setAttribute("aria-label", "Typography and settings studio");
 
-  const header = doc.createElement('h2');
-  const headerTitle = doc.createElement('span');
-  headerTitle.textContent = 'Typography & Display';
+	const header = doc.createElement("h2");
+	const headerTitle = doc.createElement("span");
+	headerTitle.textContent = "Typography & Display";
 
-  const close = doc.createElement('button');
-  close.className = 'rsvp-typo-close';
-  close.type = 'button';
-  close.title = 'Close typography settings';
-  close.setAttribute('aria-label', 'Close settings');
-  close.append(iconClose());
-  close.addEventListener('click', () => closeStudio());
+	const close = doc.createElement("button");
+	close.className = "rsvp-typo-close";
+	close.type = "button";
+	close.title = "Close typography settings";
+	close.setAttribute("aria-label", "Close settings");
+	close.append(iconClose());
+	close.addEventListener("click", () => closeStudio());
 
-  header.append(headerTitle, close);
-  element.append(header);
+	header.append(headerTitle, close);
+	element.append(header);
 
-  // Group 1: Font & Typography
-  const typoGroup = doc.createElement('div');
-  typoGroup.className = 'rsvp-typo-group';
+	// Group 1: Font & Typography
+	const typoGroup = doc.createElement("div");
+	typoGroup.className = "rsvp-typo-group";
 
-  const typoGroupTitle = doc.createElement('div');
-  typoGroupTitle.className = 'rsvp-typo-group-title';
-  typoGroupTitle.textContent = 'FONT & WEIGHT';
-  typoGroup.append(typoGroupTitle);
+	const typoGroupTitle = doc.createElement("div");
+	typoGroupTitle.className = "rsvp-typo-group-title";
+	typoGroupTitle.textContent = "FONT & WEIGHT";
+	typoGroup.append(typoGroupTitle);
 
-  const fontFamilyLabel = doc.createElement('label');
-  fontFamilyLabel.textContent = 'Font family';
-  const fontFamilySelect = doc.createElement('select');
-  for (const family of Object.keys(FONT_STACKS)) {
-    const option = doc.createElement('option');
-    option.value = family;
-    option.textContent = family;
-    fontFamilySelect.append(option);
-  }
-  fontFamilySelect.value = 'iA Writer Quattro';
-  fontFamilySelect.addEventListener('change', () => setFontFamily(fontFamilySelect.value));
-  typoGroup.append(fontFamilyLabel, fontFamilySelect);
+	const fontFamilyLabel = doc.createElement("label");
+	fontFamilyLabel.textContent = "Font family";
+	const fontFamilySelect = doc.createElement("select");
+	for (const family of Object.keys(FONT_STACKS)) {
+		const option = doc.createElement("option");
+		option.value = family;
+		option.textContent = family;
+		fontFamilySelect.append(option);
+	}
+	fontFamilySelect.value = "iA Writer Quattro";
+	fontFamilySelect.addEventListener("change", () =>
+		setFontFamily(fontFamilySelect.value),
+	);
+	typoGroup.append(fontFamilyLabel, fontFamilySelect);
 
-  const customFontInput = doc.createElement('input');
-  customFontInput.type = 'file';
-  customFontInput.accept = '.ttf,.otf,.woff2,font/ttf,font/otf,font/woff2';
-  customFontInput.style.display = 'none';
-  customFontInput.addEventListener('change', async () => {
-    const file = customFontInput.files?.[0];
-    if (file && typeof FontFace !== 'undefined') {
-      try {
-        const familyName = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
-        const buffer = await file.arrayBuffer();
-        const face = new FontFace(familyName, buffer);
-        await face.load();
-        doc.fonts?.add(face);
-        const opt = doc.createElement('option');
-        opt.value = familyName;
-        opt.textContent = `${familyName} (local)`;
-        fontFamilySelect.append(opt);
-        fontFamilySelect.value = familyName;
-        root.style.fontFamily = `"${familyName}", sans-serif`;
-      } catch (err) {
-        alert(`Failed to load font: ${String(err)}`);
-      }
-    }
-  });
+	const customFontInput = doc.createElement("input");
+	customFontInput.type = "file";
+	customFontInput.accept = ".ttf,.otf,.woff2,font/ttf,font/otf,font/woff2";
+	customFontInput.style.display = "none";
+	customFontInput.addEventListener("change", async () => {
+		const file = customFontInput.files?.[0];
+		if (file && typeof FontFace !== "undefined") {
+			try {
+				const familyName = file.name
+					.replace(/\.[^/.]+$/, "")
+					.replace(/[^a-zA-Z0-9_-]/g, "_");
+				const buffer = await file.arrayBuffer();
+				const face = new FontFace(familyName, buffer);
+				await face.load();
+				doc.fonts?.add(face);
+				const opt = doc.createElement("option");
+				opt.value = familyName;
+				opt.textContent = `${familyName} (local)`;
+				fontFamilySelect.append(opt);
+				fontFamilySelect.value = familyName;
+				root.style.fontFamily = `"${familyName}", sans-serif`;
+			} catch (err) {
+				alert(`Failed to load font: ${String(err)}`);
+			}
+		}
+	});
 
-  const customFontBtn = doc.createElement('button');
-  customFontBtn.className = 'rsvp-typo-secondary-btn';
-  customFontBtn.type = 'button';
-  customFontBtn.append(iconUpload(), doc.createTextNode(' Load Local Font (.ttf, .otf, .woff2)'));
-  customFontBtn.addEventListener('click', () => customFontInput.click());
-  typoGroup.append(customFontBtn, customFontInput);
+	const customFontBtn = doc.createElement("button");
+	customFontBtn.className = "rsvp-typo-secondary-btn";
+	customFontBtn.type = "button";
+	customFontBtn.append(
+		iconUpload(),
+		doc.createTextNode(" Load Local Font (.ttf, .otf, .woff2)"),
+	);
+	customFontBtn.addEventListener("click", () => customFontInput.click());
+	typoGroup.append(customFontBtn, customFontInput);
 
-  const weightHeader = doc.createElement('div');
-  weightHeader.className = 'rsvp-slider-header';
-  const weightLabel = doc.createElement('label');
-  weightLabel.textContent = 'Font weight (variable)';
-  const weightVal = doc.createElement('span');
-  weightVal.className = 'rsvp-slider-val';
-  weightVal.textContent = '400';
-  weightHeader.append(weightLabel, weightVal);
+	const weightHeader = doc.createElement("div");
+	weightHeader.className = "rsvp-slider-header";
+	const weightLabel = doc.createElement("label");
+	weightLabel.textContent = "Font weight (variable)";
+	const weightVal = doc.createElement("span");
+	weightVal.className = "rsvp-slider-val";
+	weightVal.textContent = "400";
+	weightHeader.append(weightLabel, weightVal);
 
-  const weightInput = doc.createElement('input');
-  weightInput.type = 'range';
-  weightInput.min = '300';
-  weightInput.max = '800';
-  weightInput.step = '25';
-  weightInput.value = '400';
-  weightInput.addEventListener('input', () => {
-    weightVal.textContent = weightInput.value;
-    setWeight(Number(weightInput.value));
-  });
-  typoGroup.append(weightHeader, weightInput);
+	const weightInput = doc.createElement("input");
+	weightInput.type = "range";
+	weightInput.min = "300";
+	weightInput.max = "800";
+	weightInput.step = "25";
+	weightInput.value = "400";
+	weightInput.addEventListener("input", () => {
+		weightVal.textContent = weightInput.value;
+		setWeight(Number(weightInput.value));
+	});
+	typoGroup.append(weightHeader, weightInput);
 
-  const sizeRow = doc.createElement('div');
-  sizeRow.className = 'rsvp-typo-row-2col';
+	const sizeRow = doc.createElement("div");
+	sizeRow.className = "rsvp-typo-row-2col";
 
-  const fontSizeGroup = doc.createElement('div');
-  const fontSizeLabel = doc.createElement('label');
-  fontSizeLabel.textContent = 'Size (px)';
-  const fontSizeInput = doc.createElement('input');
-  fontSizeInput.type = 'number';
-  fontSizeInput.min = '12';
-  fontSizeInput.max = '120';
-  fontSizeInput.value = '48';
-  fontSizeInput.addEventListener('input', () => setFontSize(Number(fontSizeInput.value)));
-  fontSizeGroup.append(fontSizeLabel, fontSizeInput);
+	const fontSizeGroup = doc.createElement("div");
+	const fontSizeLabel = doc.createElement("label");
+	fontSizeLabel.textContent = "Size (px)";
+	const fontSizeInput = doc.createElement("input");
+	fontSizeInput.type = "number";
+	fontSizeInput.min = "12";
+	fontSizeInput.max = "120";
+	fontSizeInput.value = "48";
+	fontSizeInput.addEventListener("input", () =>
+		setFontSize(Number(fontSizeInput.value)),
+	);
+	fontSizeGroup.append(fontSizeLabel, fontSizeInput);
 
-  const spacingGroup = doc.createElement('div');
-  const letterSpacingLabel = doc.createElement('label');
-  letterSpacingLabel.textContent = 'Spacing (em)';
-  const letterSpacingInput = doc.createElement('input');
-  letterSpacingInput.type = 'number';
-  letterSpacingInput.min = '-0.1';
-  letterSpacingInput.max = '0.5';
-  letterSpacingInput.step = '0.01';
-  letterSpacingInput.value = '0';
-  letterSpacingInput.addEventListener('input', () =>
-    setLetterSpacing(Number(letterSpacingInput.value)),
-  );
-  spacingGroup.append(letterSpacingLabel, letterSpacingInput);
+	const spacingGroup = doc.createElement("div");
+	const letterSpacingLabel = doc.createElement("label");
+	letterSpacingLabel.textContent = "Spacing (em)";
+	const letterSpacingInput = doc.createElement("input");
+	letterSpacingInput.type = "number";
+	letterSpacingInput.min = "-0.1";
+	letterSpacingInput.max = "0.5";
+	letterSpacingInput.step = "0.01";
+	letterSpacingInput.value = "0";
+	letterSpacingInput.addEventListener("input", () =>
+		setLetterSpacing(Number(letterSpacingInput.value)),
+	);
+	spacingGroup.append(letterSpacingLabel, letterSpacingInput);
 
-  sizeRow.append(fontSizeGroup, spacingGroup);
-  typoGroup.append(sizeRow);
-  element.append(typoGroup);
+	sizeRow.append(fontSizeGroup, spacingGroup);
+	typoGroup.append(sizeRow);
+	element.append(typoGroup);
 
-  // Group 2: RSVP Alignment & Context
-  const rsvpGroup = doc.createElement('div');
-  rsvpGroup.className = 'rsvp-typo-group';
+	// Group 2: RSVP Alignment & Context
+	const rsvpGroup = doc.createElement("div");
+	rsvpGroup.className = "rsvp-typo-group";
 
-  const rsvpGroupTitle = doc.createElement('div');
-  rsvpGroupTitle.className = 'rsvp-typo-group-title';
-  rsvpGroupTitle.textContent = 'RSVP RETICLE & CONTEXT';
-  rsvpGroup.append(rsvpGroupTitle);
+	const rsvpGroupTitle = doc.createElement("div");
+	rsvpGroupTitle.className = "rsvp-typo-group-title";
+	rsvpGroupTitle.textContent = "RSVP RETICLE & CONTEXT";
+	rsvpGroup.append(rsvpGroupTitle);
 
-  const reticleRow = doc.createElement('div');
-  reticleRow.className = 'rsvp-typo-row-2col';
+	const reticleRow = doc.createElement("div");
+	reticleRow.className = "rsvp-typo-row-2col";
 
-  const reticleSubGroup = doc.createElement('div');
-  const reticleLabel = doc.createElement('label');
-  reticleLabel.textContent = 'Reticle offset (px)';
-  const reticleInput = doc.createElement('input');
-  reticleInput.type = 'number';
-  reticleInput.min = '-40';
-  reticleInput.max = '40';
-  reticleInput.step = '1';
-  reticleInput.value = '0';
-  reticleInput.addEventListener('input', () => setReticleOffset(Number(reticleInput.value)));
-  reticleSubGroup.append(reticleLabel, reticleInput);
+	const reticleSubGroup = doc.createElement("div");
+	const reticleLabel = doc.createElement("label");
+	reticleLabel.textContent = "Reticle offset (px)";
+	const reticleInput = doc.createElement("input");
+	reticleInput.type = "number";
+	reticleInput.min = "-40";
+	reticleInput.max = "40";
+	reticleInput.step = "1";
+	reticleInput.value = "0";
+	reticleInput.addEventListener("input", () =>
+		setReticleOffset(Number(reticleInput.value)),
+	);
+	reticleSubGroup.append(reticleLabel, reticleInput);
 
-  const contextSubGroup = doc.createElement('div');
-  const contextLabel = doc.createElement('label');
-  contextLabel.textContent = 'Dimmed context';
-  const contextSelect = doc.createElement('select');
-  for (const count of [1, 2, 3]) {
-    const option = doc.createElement('option');
-    option.value = String(count);
-    option.textContent = `${count} lines`;
-    contextSelect.append(option);
-  }
-  contextSelect.value = '1';
-  contextSelect.addEventListener('change', () => setContextLines(Number(contextSelect.value)));
-  contextSubGroup.append(contextLabel, contextSelect);
+	const contextSubGroup = doc.createElement("div");
+	const contextLabel = doc.createElement("label");
+	contextLabel.textContent = "Dimmed context";
+	const contextSelect = doc.createElement("select");
+	for (const count of [1, 2, 3]) {
+		const option = doc.createElement("option");
+		option.value = String(count);
+		option.textContent = `${count} lines`;
+		contextSelect.append(option);
+	}
+	contextSelect.value = "1";
+	contextSelect.addEventListener("change", () =>
+		setContextLines(Number(contextSelect.value)),
+	);
+	contextSubGroup.append(contextLabel, contextSelect);
 
-  reticleRow.append(reticleSubGroup, contextSubGroup);
-  rsvpGroup.append(reticleRow);
-  element.append(rsvpGroup);
+	reticleRow.append(reticleSubGroup, contextSubGroup);
+	rsvpGroup.append(reticleRow);
+	element.append(rsvpGroup);
 
-  // Group 3: Irlen Overlays
-  const themeGroup = doc.createElement('div');
-  themeGroup.className = 'rsvp-typo-group';
+	// Group 3: Irlen Overlays
+	const themeGroup = doc.createElement("div");
+	themeGroup.className = "rsvp-typo-group";
 
-  const themeGroupTitle = doc.createElement('div');
-  themeGroupTitle.className = 'rsvp-typo-group-title';
-  themeGroupTitle.textContent = 'READING TINT OVERLAY';
-  themeGroup.append(themeGroupTitle);
+	const themeGroupTitle = doc.createElement("div");
+	themeGroupTitle.className = "rsvp-typo-group-title";
+	themeGroupTitle.textContent = "READING TINT OVERLAY";
+	themeGroup.append(themeGroupTitle);
 
-  const irlenLabel = doc.createElement('label');
-  irlenLabel.textContent = 'Irlen reading tint overlay';
-  const irlenSelect = doc.createElement('select');
-  for (const name of ['none', 'peach', 'mint', 'parchment']) {
-    const option = doc.createElement('option');
-    option.value = name;
-    option.textContent = name.charAt(0).toUpperCase() + name.slice(1);
-    irlenSelect.append(option);
-  }
-  irlenSelect.addEventListener('change', () => setIrlenOverlay(irlenSelect.value));
-  themeGroup.append(irlenLabel, irlenSelect);
-  element.append(themeGroup);
+	const irlenLabel = doc.createElement("label");
+	irlenLabel.textContent = "Irlen reading tint overlay";
+	const irlenSelect = doc.createElement("select");
+	for (const name of ["none", "peach", "mint", "parchment"]) {
+		const option = doc.createElement("option");
+		option.value = name;
+		option.textContent = name.charAt(0).toUpperCase() + name.slice(1);
+		irlenSelect.append(option);
+	}
+	irlenSelect.addEventListener("change", () =>
+		setIrlenOverlay(irlenSelect.value),
+	);
+	themeGroup.append(irlenLabel, irlenSelect);
+	element.append(themeGroup);
 
-  // Group 4: Text Clarity & Rendering (Multi-Monitor Sharpness)
-  const clarityGroup = doc.createElement('div');
-  clarityGroup.className = 'rsvp-typo-group';
+	// Group 4: Text Clarity & Rendering (Multi-Monitor Sharpness)
+	const clarityGroup = doc.createElement("div");
+	clarityGroup.className = "rsvp-typo-group";
 
-  const clarityGroupTitle = doc.createElement('div');
-  clarityGroupTitle.className = 'rsvp-typo-group-title';
-  clarityGroupTitle.textContent = 'TEXT CLARITY & RENDERING';
-  clarityGroup.append(clarityGroupTitle);
+	const clarityGroupTitle = doc.createElement("div");
+	clarityGroupTitle.className = "rsvp-typo-group-title";
+	clarityGroupTitle.textContent = "TEXT CLARITY & RENDERING";
+	clarityGroup.append(clarityGroupTitle);
 
-  const clarityLabel = doc.createElement('label');
-  clarityLabel.textContent = 'Text Clarity';
-  clarityLabel.setAttribute('for', 'rsvp-typo-clarity-select');
+	const clarityLabel = doc.createElement("label");
+	clarityLabel.textContent = "Text Clarity";
+	clarityLabel.setAttribute("for", "rsvp-typo-clarity-select");
 
-  const claritySelect = doc.createElement('select');
-  claritySelect.id = 'rsvp-typo-clarity-select';
-  claritySelect.className = 'rsvp-typo-select rsvp-typo-clarity-select';
-  claritySelect.setAttribute('aria-label', 'Text Clarity');
+	const claritySelect = doc.createElement("select");
+	claritySelect.id = "rsvp-typo-clarity-select";
+	claritySelect.className = "rsvp-typo-select rsvp-typo-clarity-select";
+	claritySelect.setAttribute("aria-label", "Text Clarity");
 
-  const clarityOptions: Array<{ value: TextClarityMode; label: string }> = [
-    { value: 'subpixel', label: 'Subpixel (Crisp for 1080p / Standard DPI)' },
-    { value: 'antialiased', label: 'Grayscale (HiDPI / Retina)' },
-    { value: 'auto', label: 'System Auto' },
-  ];
+	const clarityOptions: Array<{ value: TextClarityMode; label: string }> = [
+		{ value: "subpixel", label: "Subpixel (Crisp for 1080p / Standard DPI)" },
+		{ value: "antialiased", label: "Grayscale (HiDPI / Retina)" },
+		{ value: "auto", label: "System Auto" },
+	];
 
-  for (const opt of clarityOptions) {
-    const option = doc.createElement('option');
-    option.value = opt.value;
-    option.textContent = opt.label;
-    claritySelect.append(option);
-  }
+	for (const opt of clarityOptions) {
+		const option = doc.createElement("option");
+		option.value = opt.value;
+		option.textContent = opt.label;
+		claritySelect.append(option);
+	}
 
-  claritySelect.value = 'subpixel';
-  claritySelect.addEventListener('change', () => {
-    setTextClarity(claritySelect.value as TextClarityMode);
-  });
+	claritySelect.value = "subpixel";
+	claritySelect.addEventListener("change", () => {
+		setTextClarity(claritySelect.value as TextClarityMode);
+	});
 
-  clarityGroup.append(clarityLabel, claritySelect);
-  element.append(clarityGroup);
+	clarityGroup.append(clarityLabel, claritySelect);
+	element.append(clarityGroup);
 
-  function setRootVar(name: string, value: string): void {
-    root.style.setProperty(name, value);
-  }
+	function setRootVar(name: string, value: string): void {
+		root.style.setProperty(name, value);
+	}
 
-  function renderContext(): void {
-    const aboveLines = contextAboveChunks.slice(-contextLineCount).map((chunk) => chunk.text);
-    const belowLines = contextBelowChunks.slice(0, contextLineCount).map((chunk) => chunk.text);
-    contextAbove.textContent = aboveLines.join('\n');
-    contextBelow.textContent = belowLines.join('\n');
-  }
+	function renderContext(): void {
+		const aboveLines = contextAboveChunks
+			.slice(-contextLineCount)
+			.map((chunk) => chunk.text);
+		const belowLines = contextBelowChunks
+			.slice(0, contextLineCount)
+			.map((chunk) => chunk.text);
+		contextAbove.textContent = aboveLines.join("\n");
+		contextBelow.textContent = belowLines.join("\n");
+	}
 
-  function setFontFamily(name: string): void {
-    const stack = FONT_STACKS[name];
-    if (stack !== undefined) {
-      root.style.fontFamily = stack;
-    } else {
-      root.style.fontFamily = `"${name}", system-ui, sans-serif`;
-    }
-  }
+	function setFontFamily(name: string): void {
+		const stack = FONT_STACKS[name];
+		if (stack !== undefined) {
+			root.style.fontFamily = stack;
+		} else {
+			root.style.fontFamily = `"${name}", system-ui, sans-serif`;
+		}
+	}
 
-  function setWeight(n: number): void {
-    weight = clampWeight(n);
-    weightInput.value = String(weight);
-    weightVal.textContent = String(weight);
-    setRootVar('--rsvp-weight', String(weight));
-    root.style.fontWeight = String(weight);
-    root.style.fontVariationSettings = `'wght' ${weight}`;
-  }
+	function setWeight(n: number): void {
+		weight = clampWeight(n);
+		weightInput.value = String(weight);
+		weightVal.textContent = String(weight);
+		setRootVar("--rsvp-weight", String(weight));
+		root.style.fontWeight = String(weight);
+		root.style.fontVariationSettings = `'wght' ${weight}`;
+	}
 
-  function setFontSize(px: number): void {
-    if (!Number.isFinite(px)) return;
-    const size = Math.min(120, Math.max(12, px));
-    fontSizeInput.value = String(size);
-    root.style.fontSize = `${size}px`;
-  }
+	function setFontSize(px: number): void {
+		if (!Number.isFinite(px)) return;
+		const size = Math.min(120, Math.max(12, px));
+		fontSizeInput.value = String(size);
+		root.style.fontSize = `${size}px`;
+	}
 
-  function setLetterSpacing(em: number): void {
-    if (!Number.isFinite(em)) return;
-    const value = Math.min(0.5, Math.max(-0.1, em));
-    letterSpacingInput.value = String(value);
-    root.style.letterSpacing = `${value}em`;
-  }
+	function setLetterSpacing(em: number): void {
+		if (!Number.isFinite(em)) return;
+		const value = Math.min(0.5, Math.max(-0.1, em));
+		letterSpacingInput.value = String(value);
+		root.style.letterSpacing = `${value}em`;
+	}
 
-  function setReticleOffset(px: number): void {
-    if (!Number.isFinite(px)) return;
-    const value = Math.min(40, Math.max(-40, px));
-    reticleInput.value = String(value);
-    viewport.setReticleOffset(value);
-  }
+	function setReticleOffset(px: number): void {
+		if (!Number.isFinite(px)) return;
+		const value = Math.min(40, Math.max(-40, px));
+		reticleInput.value = String(value);
+		viewport.setReticleOffset(value);
+	}
 
-  function setContextLines(n: number): void {
-    contextLineCount = clampLines(n);
-    contextSelect.value = String(contextLineCount);
-    renderContext();
-  }
+	function setContextLines(n: number): void {
+		contextLineCount = clampLines(n);
+		contextSelect.value = String(contextLineCount);
+		renderContext();
+	}
 
-  function setContextChunks(
-    previous?: Chunk | readonly Chunk[] | null,
-    next?: Chunk | readonly Chunk[] | null,
-  ): void {
-    contextAboveChunks = normalizeChunks(previous ?? undefined);
-    contextBelowChunks = normalizeChunks(next ?? undefined);
-    renderContext();
-  }
+	function setContextChunks(
+		previous?: Chunk | readonly Chunk[] | null,
+		next?: Chunk | readonly Chunk[] | null,
+	): void {
+		contextAboveChunks = normalizeChunks(previous ?? undefined);
+		contextBelowChunks = normalizeChunks(next ?? undefined);
+		renderContext();
+	}
 
-  function setIrlenOverlay(name: string): void {
-    const normalized = name.trim().toLowerCase();
-    const key =
-      normalized === 'peach' || normalized === 'mint' || normalized === 'parchment'
-        ? normalized
-        : 'none';
-    _irlen = key;
-    irlenSelect.value = key === 'none' ? 'none' : key;
-    root.classList.remove('rsvp-irlen-peach', 'rsvp-irlen-mint', 'rsvp-irlen-parchment');
-    if (key !== 'none') root.classList.add(`rsvp-irlen-${key}`);
-    if (IRLLEN[key] !== undefined && IRLLEN[key] !== '') {
-      setRootVar('--rsvp-irlen', IRLLEN[key]);
-    } else {
-      root.style.removeProperty('--rsvp-irlen');
-    }
-  }
+	function setIrlenOverlay(name: string): void {
+		const normalized = name.trim().toLowerCase();
+		const key =
+			normalized === "peach" ||
+			normalized === "mint" ||
+			normalized === "parchment"
+				? normalized
+				: "none";
+		_irlen = key;
+		irlenSelect.value = key === "none" ? "none" : key;
+		root.classList.remove(
+			"rsvp-irlen-peach",
+			"rsvp-irlen-mint",
+			"rsvp-irlen-parchment",
+		);
+		if (key !== "none") root.classList.add(`rsvp-irlen-${key}`);
+		if (IRLLEN[key] !== undefined && IRLLEN[key] !== "") {
+			setRootVar("--rsvp-irlen", IRLLEN[key]);
+		} else {
+			root.style.removeProperty("--rsvp-irlen");
+		}
+	}
 
-  function applyPreset(name: string): void {
-    const preset = PRESETS[name];
-    if (preset === undefined) return;
-    const docEl = doc.documentElement;
-    docEl.style.setProperty('--rsvp-bg', preset.bg);
-    docEl.style.setProperty('--rsvp-fg', preset.fg);
-    docEl.style.setProperty('--rsvp-accent', preset.accent);
-    if (doc.body) {
-      doc.body.style.backgroundColor = preset.bg;
-      doc.body.style.color = preset.fg;
-    }
-    root.style.backgroundColor = 'transparent';
-    root.style.color = preset.fg;
-    setRootVar('--rsvp-accent', preset.accent);
-  }
+	function applyPreset(name: string): void {
+		const preset = PRESETS[name];
+		if (preset === undefined) return;
+		const docEl = doc.documentElement;
+		docEl.style.setProperty("--rsvp-bg", preset.bg);
+		docEl.style.setProperty("--rsvp-fg", preset.fg);
+		docEl.style.setProperty("--rsvp-accent", preset.accent);
+		if (doc.body) {
+			doc.body.style.backgroundColor = preset.bg;
+			doc.body.style.color = preset.fg;
+		}
+		root.style.backgroundColor = "transparent";
+		root.style.color = preset.fg;
+		setRootVar("--rsvp-accent", preset.accent);
+	}
 
-  function openStudio(): void {
-    open = true;
-    element.classList.add('is-open');
-  }
+	function openStudio(): void {
+		open = true;
+		element.classList.add("is-open");
+	}
 
-  function closeStudio(): void {
-    open = false;
-    element.classList.remove('is-open');
-  }
+	function closeStudio(): void {
+		open = false;
+		element.classList.remove("is-open");
+	}
 
-  function toggleStudio(): boolean {
-    if (open) closeStudio();
-    else openStudio();
-    return open;
-  }
+	function toggleStudio(): boolean {
+		if (open) closeStudio();
+		else openStudio();
+		return open;
+	}
 
-  let clarityMode: TextClarityMode = 'subpixel';
+	let clarityMode: TextClarityMode = "subpixel";
 
-  function setTextClarity(mode: TextClarityMode): void {
-    const validMode: TextClarityMode =
-      mode === 'antialiased' || mode === 'auto' ? mode : 'subpixel';
-    clarityMode = validMode;
-    claritySelect.value = validMode;
+	function setTextClarity(mode: TextClarityMode): void {
+		const validMode: TextClarityMode =
+			mode === "antialiased" || mode === "auto" ? mode : "subpixel";
+		clarityMode = validMode;
+		claritySelect.value = validMode;
 
-    const classes = ['font-smoothing-subpixel', 'font-smoothing-antialiased', 'font-smoothing-auto'];
-    root.classList.remove(...classes);
-    doc.documentElement?.classList.remove(...classes);
-    if (doc.body) doc.body.classList.remove(...classes);
+		const classes = [
+			"font-smoothing-subpixel",
+			"font-smoothing-antialiased",
+			"font-smoothing-auto",
+		];
+		root.classList.remove(...classes);
+		doc.documentElement?.classList.remove(...classes);
+		if (doc.body) doc.body.classList.remove(...classes);
 
-    const activeClass = `font-smoothing-${validMode}`;
-    root.classList.add(activeClass);
-    doc.documentElement?.classList.add(activeClass);
-    if (doc.body) doc.body.classList.add(activeClass);
+		const activeClass = `font-smoothing-${validMode}`;
+		root.classList.add(activeClass);
+		doc.documentElement?.classList.add(activeClass);
+		if (doc.body) doc.body.classList.add(activeClass);
 
-    if (validMode === 'subpixel') {
-      root.style.setProperty('--rsvp-font-smoothing', 'subpixel-antialiased');
-      root.style.setProperty('--rsvp-moz-font-smoothing', 'auto');
-    } else if (validMode === 'antialiased') {
-      root.style.setProperty('--rsvp-font-smoothing', 'antialiased');
-      root.style.setProperty('--rsvp-moz-font-smoothing', 'grayscale');
-    } else {
-      root.style.setProperty('--rsvp-font-smoothing', 'auto');
-      root.style.setProperty('--rsvp-moz-font-smoothing', 'auto');
-    }
+		if (validMode === "subpixel") {
+			root.style.setProperty("--rsvp-font-smoothing", "subpixel-antialiased");
+			root.style.setProperty("--rsvp-moz-font-smoothing", "auto");
+		} else if (validMode === "antialiased") {
+			root.style.setProperty("--rsvp-font-smoothing", "antialiased");
+			root.style.setProperty("--rsvp-moz-font-smoothing", "grayscale");
+		} else {
+			root.style.setProperty("--rsvp-font-smoothing", "auto");
+			root.style.setProperty("--rsvp-moz-font-smoothing", "auto");
+		}
 
-    void setAppSetting('text_clarity', validMode);
-  }
+		void setAppSetting("text_clarity", validMode);
+	}
 
-  // Initial defaults
-  setFontFamily('iA Writer Quattro');
-  setWeight(400);
-  setFontSize(48);
-  setLetterSpacing(0);
-  setReticleOffset(0);
-  setContextLines(1);
-  setIrlenOverlay('none');
-  applyPreset('Carbon (g100)');
-  setTextClarity('subpixel');
+	// Initial defaults
+	setFontFamily("iA Writer Quattro");
+	setWeight(400);
+	setFontSize(48);
+	setLetterSpacing(0);
+	setReticleOffset(0);
+	setContextLines(1);
+	setIrlenOverlay("none");
+	applyPreset("Carbon (g100)");
+	setTextClarity("subpixel");
 
-  void getAppSetting('text_clarity').then((stored) => {
-    if (stored === 'subpixel' || stored === 'antialiased' || stored === 'auto') {
-      setTextClarity(stored);
-    }
-  });
+	void getAppSetting("text_clarity").then((stored) => {
+		if (
+			stored === "subpixel" ||
+			stored === "antialiased" ||
+			stored === "auto"
+		) {
+			setTextClarity(stored);
+		}
+	});
 
-  return {
-    element,
-    applyPreset,
-    setWeight,
-    setFontFamily,
-    setFontSize,
-    setLetterSpacing,
-    setReticleOffset,
-    setContextLines,
-    setContextLineCount: setContextLines,
-    setContextChunks,
-    setContext: setContextChunks,
-    setContextData: (data?: {
-      previous?: Chunk | readonly Chunk[] | null;
-      next?: Chunk | readonly Chunk[] | null;
-      count?: number;
-    }) => {
-      if (data?.count !== undefined) setContextLines(data.count);
-      setContextChunks(data?.previous, data?.next);
-    },
-    setIrlenOverlay,
-    setOverlay: setIrlenOverlay,
-    setIrlen: setIrlenOverlay,
-    toggleIrlen: setIrlenOverlay,
-    setTextClarity,
-    getTextClarity: () => clarityMode,
-    toggle: toggleStudio,
-    open: openStudio,
-    close: closeStudio,
-    openDrawer: openStudio,
-    closeDrawer: closeStudio,
-    toggleDrawer: toggleStudio,
-    isOpen: () => open,
-    getContextLineCount: () => contextLineCount,
-    destroy: () => {
-      contextAbove.remove();
-      contextBelow.remove();
-      element.remove();
-    },
-  };
+	return {
+		element,
+		applyPreset,
+		setWeight,
+		setFontFamily,
+		setFontSize,
+		setLetterSpacing,
+		setReticleOffset,
+		setContextLines,
+		setContextLineCount: setContextLines,
+		setContextChunks,
+		setContext: setContextChunks,
+		setContextData: (data?: {
+			previous?: Chunk | readonly Chunk[] | null;
+			next?: Chunk | readonly Chunk[] | null;
+			count?: number;
+		}) => {
+			if (data?.count !== undefined) setContextLines(data.count);
+			setContextChunks(data?.previous, data?.next);
+		},
+		setIrlenOverlay,
+		setOverlay: setIrlenOverlay,
+		setIrlen: setIrlenOverlay,
+		toggleIrlen: setIrlenOverlay,
+		setTextClarity,
+		getTextClarity: () => clarityMode,
+		toggle: toggleStudio,
+		open: openStudio,
+		close: closeStudio,
+		openDrawer: openStudio,
+		closeDrawer: closeStudio,
+		toggleDrawer: toggleStudio,
+		isOpen: () => open,
+		getContextLineCount: () => contextLineCount,
+		destroy: () => {
+			contextAbove.remove();
+			contextBelow.remove();
+			element.remove();
+		},
+	};
 }
 
 /**
@@ -560,12 +600,12 @@ export function createTypographyStudio(viewport: ViewportHandle): TypographyStud
  * inside the sidebar subpanel or standalone.
  */
 export function createTypographyContent(viewport: ViewportHandle): {
-  readonly element: HTMLElement;
-  readonly studio: TypographyStudio;
+	readonly element: HTMLElement;
+	readonly studio: TypographyStudio;
 } {
-  const studio = createTypographyStudio(viewport);
-  return {
-    element: studio.element,
-    studio,
-  };
+	const studio = createTypographyStudio(viewport);
+	return {
+		element: studio.element,
+		studio,
+	};
 }

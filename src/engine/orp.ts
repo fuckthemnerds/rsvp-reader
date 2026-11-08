@@ -15,7 +15,7 @@
  * `String.prototype.substring` / `charAt` / `length`.
  */
 
-import type { Chunk, HighlightMode, PivotGeometry } from './types.js';
+import type { Chunk, HighlightMode, PivotGeometry } from "./types.js";
 
 /** `⌊0.30 × L⌋` pivot rule for words of 14 characters or more. */
 const ORP_LONG_WORD_RATIO = 0.3;
@@ -35,12 +35,12 @@ const LETTER = /\p{L}/u;
 
 /** One non-whitespace run of `chunk.text`, as code-point offsets. */
 interface WordSpan {
-  /** Inclusive code-point offset of the first character. */
-  readonly start: number;
-  /** Exclusive code-point offset one past the last character. */
-  readonly end: number;
-  /** The word's characters. */
-  readonly chars: readonly string[];
+	/** Inclusive code-point offset of the first character. */
+	readonly start: number;
+	/** Exclusive code-point offset one past the last character. */
+	readonly end: number;
+	/** The word's characters. */
+	readonly chars: readonly string[];
 }
 
 /**
@@ -59,12 +59,12 @@ interface WordSpan {
  * pivot at index 0 instead of producing `NaN` or a negative index.
  */
 export function orpPivotIndex(length: number): number {
-  if (!(length >= 1)) return 0;
-  if (length === 1) return 0;
-  if (length <= 5) return 1;
-  if (length <= 9) return 2;
-  if (length <= 13) return 3;
-  return Math.floor(ORP_LONG_WORD_RATIO * length);
+	if (!(length >= 1)) return 0;
+	if (length === 1) return 0;
+	if (length <= 5) return 1;
+	if (length <= 9) return 2;
+	if (length <= 13) return 3;
+	return Math.floor(ORP_LONG_WORD_RATIO * length);
 }
 
 /**
@@ -75,24 +75,25 @@ export function orpPivotIndex(length: number): number {
  * matches what the user actually sees.
  */
 function wordSpans(chars: readonly string[]): readonly WordSpan[] {
-  const spans: { start: number; end: number; chars: string[] }[] = [];
-  let start = -1;
+	const spans: { start: number; end: number; chars: string[] }[] = [];
+	let start = -1;
 
-  for (let i = 0; i < chars.length; i += 1) {
-    const char = chars[i];
-    if (char === undefined) continue;
-    if (WHITESPACE.test(char)) {
-      if (start >= 0) {
-        spans.push({ start, end: i, chars: chars.slice(start, i) });
-        start = -1;
-      }
-      continue;
-    }
-    if (start < 0) start = i;
-  }
+	for (let i = 0; i < chars.length; i += 1) {
+		const char = chars[i];
+		if (char === undefined) continue;
+		if (WHITESPACE.test(char)) {
+			if (start >= 0) {
+				spans.push({ start, end: i, chars: chars.slice(start, i) });
+				start = -1;
+			}
+			continue;
+		}
+		if (start < 0) start = i;
+	}
 
-  if (start >= 0) spans.push({ start, end: chars.length, chars: chars.slice(start) });
-  return spans;
+	if (start >= 0)
+		spans.push({ start, end: chars.length, chars: chars.slice(start) });
+	return spans;
 }
 
 /**
@@ -101,20 +102,20 @@ function wordSpans(chars: readonly string[]): readonly WordSpan[] {
  * is what makes a 1-letter word produce an empty (therefore omitted) range.
  */
 function lastLetterIndex(word: WordSpan): number {
-  for (let i = word.chars.length - 1; i >= 0; i -= 1) {
-    const char = word.chars[i];
-    if (char !== undefined && LETTER.test(char)) return word.start + i;
-  }
-  return -1;
+	for (let i = word.chars.length - 1; i >= 0; i -= 1) {
+		const char = word.chars[i];
+		if (char !== undefined && LETTER.test(char)) return word.start + i;
+	}
+	return -1;
 }
 
 /** First code-point offset of a letter in a word, or `-1` when it has none. */
 function firstLetterIndex(word: WordSpan): number {
-  for (let i = 0; i < word.chars.length; i += 1) {
-    const char = word.chars[i];
-    if (char !== undefined && LETTER.test(char)) return word.start + i;
-  }
-  return -1;
+	for (let i = 0; i < word.chars.length; i += 1) {
+		const char = word.chars[i];
+		if (char !== undefined && LETTER.test(char)) return word.start + i;
+	}
+	return -1;
 }
 
 /**
@@ -127,32 +128,34 @@ function firstLetterIndex(word: WordSpan): number {
  * emitted as degenerate `[n, n]` spans.
  */
 function bionicRange(word: WordSpan): readonly [number, number] | undefined {
-  const start = firstLetterIndex(word);
-  const last = lastLetterIndex(word);
-  if (start < 0 || last < 0) return undefined;
+	const start = firstLetterIndex(word);
+	const last = lastLetterIndex(word);
+	if (start < 0 || last < 0) return undefined;
 
-  const letterCount = [...word.chars].filter((char) => LETTER.test(char)).length;
-  const boldCount = Math.ceil(BIONIC_PREFIX_RATIO * letterCount);
-  const end = Math.min(start + boldCount, last);
-  if (end <= start) return undefined;
+	const letterCount = [...word.chars].filter((char) =>
+		LETTER.test(char),
+	).length;
+	const boldCount = Math.ceil(BIONIC_PREFIX_RATIO * letterCount);
+	const end = Math.min(start + boldCount, last);
+	if (end <= start) return undefined;
 
-  return [start, end] as const;
+	return [start, end] as const;
 }
 
 /** Bionic ranges for every word, or for every word after the first. */
 function bionicRanges(
-  words: readonly WordSpan[],
-  skipFirst: boolean,
+	words: readonly WordSpan[],
+	skipFirst: boolean,
 ): readonly (readonly [number, number])[] {
-  const ranges: (readonly [number, number])[] = [];
-  const startAt = skipFirst ? 1 : 0;
-  for (let i = startAt; i < words.length; i += 1) {
-    const word = words[i];
-    if (word === undefined) continue;
-    const range = bionicRange(word);
-    if (range !== undefined) ranges.push(range);
-  }
-  return ranges;
+	const ranges: (readonly [number, number])[] = [];
+	const startAt = skipFirst ? 1 : 0;
+	for (let i = startAt; i < words.length; i += 1) {
+		const word = words[i];
+		if (word === undefined) continue;
+		const range = bionicRange(word);
+		if (range !== undefined) ranges.push(range);
+	}
+	return ranges;
 }
 
 /**
@@ -161,27 +164,30 @@ function bionicRanges(
  * the text allows; backward only when the chunk ends in whitespace and there is
  * no character left to move onto.
  */
-function phraseCenterPivotIndex(chars: readonly string[], length: number): number {
-  if (chars.length === 0) return 0;
+function phraseCenterPivotIndex(
+	chars: readonly string[],
+	length: number,
+): number {
+	if (chars.length === 0) return 0;
 
-  const ideal = clamp(orpPivotIndex(length), 0, chars.length - 1);
-  const idealChar = chars[ideal];
-  if (idealChar === undefined || !WHITESPACE.test(idealChar)) return ideal;
+	const ideal = clamp(orpPivotIndex(length), 0, chars.length - 1);
+	const idealChar = chars[ideal];
+	if (idealChar === undefined || !WHITESPACE.test(idealChar)) return ideal;
 
-  for (let i = ideal + 1; i < chars.length; i += 1) {
-    const char = chars[i];
-    if (char !== undefined && !WHITESPACE.test(char)) return i;
-  }
-  for (let i = ideal - 1; i >= 0; i -= 1) {
-    const char = chars[i];
-    if (char !== undefined && !WHITESPACE.test(char)) return i;
-  }
-  return ideal;
+	for (let i = ideal + 1; i < chars.length; i += 1) {
+		const char = chars[i];
+		if (char !== undefined && !WHITESPACE.test(char)) return i;
+	}
+	for (let i = ideal - 1; i >= 0; i -= 1) {
+		const char = chars[i];
+		if (char !== undefined && !WHITESPACE.test(char)) return i;
+	}
+	return ideal;
 }
 
 function clamp(value: number, min: number, max: number): number {
-  if (max < min) return min;
-  return Math.min(Math.max(value, min), max);
+	if (max < min) return min;
+	return Math.min(Math.max(value, min), max);
 }
 
 /**
@@ -203,23 +209,23 @@ function clamp(value: number, min: number, max: number): number {
  * and `pivotChar` is a single code point that is never whitespace.
  */
 export function resolvePivot(chunk: Chunk, mode: HighlightMode): PivotGeometry {
-  const chars = [...chunk.text];
-  const words = wordSpans(chars);
+	const chars = [...chunk.text];
+	const words = wordSpans(chars);
 
-  const pivotIndex = phraseCenterPivotIndex(chars, chunk.charLength);
-  const pivotChar = chars[pivotIndex] ?? '';
-  const ranges =
-    mode === 'bionic'
-      ? bionicRanges(words, false)
-      : mode === 'hybrid'
-        ? bionicRanges(words, true)
-        : [];
+	const pivotIndex = phraseCenterPivotIndex(chars, chunk.charLength);
+	const pivotChar = chars[pivotIndex] ?? "";
+	const ranges =
+		mode === "bionic"
+			? bionicRanges(words, false)
+			: mode === "hybrid"
+				? bionicRanges(words, true)
+				: [];
 
-  return {
-    pivotIndex,
-    pre: chars.slice(0, pivotIndex).join(''),
-    pivotChar,
-    post: chars.slice(pivotIndex + 1).join(''),
-    bionicRanges: ranges,
-  };
+	return {
+		pivotIndex,
+		pre: chars.slice(0, pivotIndex).join(""),
+		pivotChar,
+		post: chars.slice(pivotIndex + 1).join(""),
+		bionicRanges: ranges,
+	};
 }
