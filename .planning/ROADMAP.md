@@ -22,7 +22,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 15: Notes & Highlights + Position-Stable Chunk Resizing** — Token-anchored chunk resizing and progress resume, multi-color annotations with note text, pause-view selection toolbar and RSVP display, sidebar notes panel, server-free `<md5>.notes.json` sync, and Markdown export
 - [x] **Phase 16: Tauri-only, SQLite Storage & Syncthing Sync Hardening** — Drop the browser/PWA target, replace IndexedDB + localStorage with SQLite (`tauri-plugin-sql`), make sync Syncthing-only and actually wired end-to-end (folder setting, pull-on-open, notes sync, atomic writes, conflict-file merge), plus housekeeping fixes
 - [x] **Phase 17: UI Polish, Syncthing Folder Picker & Font Rendering Clarity** — Rename Dashboard, fix switching grey screen, restore vim H keybind, fix notes saving, remove themes/presets, fix dropdown styling and sharp corners, icon-only submenu back button, Syncthing directory picker with lock dialog, and multi-monitor text clarity
-- [ ] **Phase 18: Quality Hardening, Jitter Gate & Codebase Hygiene** — Space key play/pause toggle fix, Playwright jitter gate pass, Biome lint warnings remediation, god-object main.ts decomposition, and documentation status synchronization
+- [x] **Phase 18: Quality Hardening, Jitter Gate & Codebase Hygiene** — Space key play/pause toggle fix, Playwright jitter gate pass, Biome lint warnings remediation, god-object main.ts decomposition, and documentation status synchronization
 - [ ] **Phase 19: Tauri Native Packaging & Platform Hardening** — Linux Wayland bundle build via nix-shell, GPU/Wayland diagnostics telemetry (PLAT-06), and Android target setup with storage permissions & ACTION_SEND intent filter (PLAT-08)
 - [ ] **Phase 20: Sync Conflict UI & Reading Precision** — Interactive visual sync conflict resolution UI (SYNC-04), deep Foliate CFI round-trip positioning (ING-08), and CI coverage enforcement (QA-04)
 
@@ -260,7 +260,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
   2. All 103 Biome lint warnings across `src/` and `tests/` are resolved; `npm run lint` reports 0 errors and 0 warnings.
   3. `src/main.ts` is modularized by extracting keyboard shortcuts and view routing into dedicated controllers, bringing `main.ts` under 350 lines.
   4. `AGENTS.md` and `.planning/REQUIREMENTS.md` reflect current truth, ticking off completed requirements and removing outdated caveats.
-**Plans**: 3 created (0 complete)
+**Plans**: 4 created (4 complete, verified)
 
 ### Phase 19: Tauri Native Packaging & Platform Hardening
 **Goal**: Verify native Linux bundle build via Tauri in `nix-shell`, implement renderer telemetry/diagnostics (`PLAT-06`), and configure the Android target with intent filtering (`PLAT-08`).

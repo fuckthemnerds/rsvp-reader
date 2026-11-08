@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: quality-and-platform-hardening
 status: ready
-stopped_at: "2026-11-08T22:55:00+01:00"
-last_updated: "2026-11-08T22:55:00+01:00"
-last_activity: "2026-11-08 -- Planned Phases 18, 19, and 20 covering Space toggle, jitter test, Biome zero-warning linting, main.ts modularization, Tauri Linux packaging, Android intent wiring, and sync conflict UI."
+stopped_at: "2026-11-08T23:47:00+01:00"
+last_updated: "2026-11-08T23:47:00+01:00"
+last_activity: "2026-11-08 -- Phase 18 complete and verified (16/16 must-haves). All 4 plans complete. Next: Phase 19."
 progress:
   total_phases: 20
-  completed_phases: 17
-  total_plans: 42
-  completed_plans: 35
-  percent: 83
+  completed_phases: 18
+  total_plans: 43
+  completed_plans: 39
+  percent: 90
 ---
 
 # Project State
@@ -21,23 +21,23 @@ progress:
 See: .planning/PROJECT.md (updated: 2026-11-08)
 
 **Core value:** If everything else fails, the RSVP viewport must keep the pivot glyph pinned to a fixed pixel column with zero horizontal jitter while chunks advance.
-**Current focus:** Phase 18: Quality Hardening, Jitter Gate & Codebase Hygiene (Space key play/pause toggle fix, Playwright jitter gate pass, Biome lint warnings remediation, god-object main.ts decomposition, and documentation status synchronization).
+**Current focus:** Phase 19: Tauri Native Packaging & Platform Hardening (Linux Wayland native build via nix-shell, GPU/Wayland diagnostics telemetry, and Android target setup with storage permissions & ACTION_SEND intent filter).
 
 ## Current Position
 
-Phase: 18 of 20 (Quality Hardening, Jitter Gate & Codebase Hygiene)
-Status: Ready for execution (all 3 plans authored)
-Last activity: 2026-11-08 -- Phases 18, 19, 20 planned across 7 atomic execution plans. 557 Vitest tests and 3 Rust tests passing.
+Phase: 19 of 20 (Tauri Native Packaging & Platform Hardening)
+Status: Ready for execution (all 2 plans authored)
+Last activity: 2026-11-08 -- Phase 18 complete: 16/16 must-haves verified by independent verifier. 569 Vitest tests passing, Biome lint 0 warnings, Playwright jitter variance 0.0078px, main.ts reduced to 332 lines.
 
-Progress: [████████░░] 85%
+Progress: [█████████░] 90%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 35
+- Total plans completed: 39
 - Average duration: ~10 min
-- Total execution time: ~5.8 hours
+- Total execution time: ~6.5 hours
 
 **By Phase:**
 
@@ -60,7 +60,9 @@ Progress: [████████░░] 85%
 | 15 | 4 | Complete (Notes & Highlights + Position-Stable Chunk Resizing) |
 | 16 | 5 | Complete (Tauri-only, SQLite & Syncthing sync hardening) |
 | 17 | 3 | Complete (UI Polish, Syncthing Folder Picker & Font Rendering Clarity) |
-| 18 | 3 | Ready (Quality Hardening, Jitter Gate & Codebase Hygiene) |
+| 18 | 4 | Complete (Quality Hardening, Jitter Gate & Codebase Hygiene) |
+| 19 | 2 | Ready (Tauri Native Packaging & Platform Hardening) |
+| 20 | 2 | Ready (Sync Conflict UI & Reading Precision) |
 | 19 | 2 | Ready (Tauri Native Packaging & Platform Hardening) |
 | 20 | 2 | Ready (Sync Conflict UI & Reading Precision) |
 
