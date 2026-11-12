@@ -2,6 +2,7 @@
 pkgs.mkShell {
   name = "rsvp-reader-dev";
   buildInputs = with pkgs; [
+    nodejs
     rustc
     cargo
     pkg-config

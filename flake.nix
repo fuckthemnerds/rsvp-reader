@@ -24,7 +24,7 @@
         devShells = {
           default = pkgsUnfree.mkShell {
             buildInputs = with pkgsUnfree; [
-              rustc cargo pkg-config openssl webkitgtk_4_1 gtk4 libappindicator librsvg dbus glib pango atk cairo freetype harfbuzz libpng libjpeg zlib fontconfig libx11 libxcb libxkbcommon libdrm mesa libglvnd alsa-lib at-spi2-core at-spi2-atk android-tools jdk gnumake gcc clang cmake unzip curl wget androidsdk
+              nodejs rustc cargo pkg-config openssl webkitgtk_4_1 gtk4 libappindicator librsvg dbus glib pango atk cairo freetype harfbuzz libpng libjpeg zlib fontconfig libx11 libxcb libxkbcommon libdrm mesa libglvnd alsa-lib at-spi2-core at-spi2-atk android-tools jdk gnumake gcc clang cmake unzip curl wget androidsdk
             ];
 
             SHELL_HOOK = ''
