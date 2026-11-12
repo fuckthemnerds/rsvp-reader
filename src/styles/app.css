@@ -2458,10 +2458,10 @@ body.is-reading .controls-wrapper:hover {
 
 /* Integrated Confirmation Modal Dialog (Carbon v11) */
 .rsvp-confirm-dialog-backdrop {
-	position: absolute;
+	position: fixed;
 	inset: 0;
 	background-color: rgba(0, 0, 0, 0.7);
-	z-index: 200;
+	z-index: 9999;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -2473,12 +2473,33 @@ body.is-reading .controls-wrapper:hover {
 	border: 1px solid var(--cds-border-subtle, #393939);
 	border-radius: 0;
 	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
-	width: 100%;
-	max-width: 290px;
+	width: 90%;
+	max-width: 420px;
 	padding: 16px;
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
+}
+
+.rsvp-dialog__input {
+	width: 100%;
+	padding: 8px 12px;
+	font-family: var(--cds-font-sans, inherit);
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--cds-text-primary, #f4f4f4);
+	background-color: var(--cds-field-01, #161616);
+	border: 1px solid var(--cds-border-strong, #8d8d8d);
+	border-radius: 0;
+	outline: none;
+	box-sizing: border-box;
+	transition: border-color var(--cds-motion-fast, 0.15s), outline var(--cds-motion-fast, 0.15s);
+}
+
+.rsvp-dialog__input:focus {
+	outline: 2px solid var(--cds-focus, #0f62fe);
+	outline-offset: -2px;
+	border-color: transparent;
 }
 
 .rsvp-confirm-dialog__title {
