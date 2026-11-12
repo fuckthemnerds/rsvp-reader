@@ -20,6 +20,7 @@ fn apply_nvidia_guard() {
 }
 
 fn main() {
+    app_lib::configure_gsettings_environment();
     apply_nvidia_guard();
     if let Err(e) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         app_lib::run();

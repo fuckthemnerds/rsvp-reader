@@ -350,6 +350,101 @@ fn get_platform_diagnostics() -> PlatformDiagnostics {
     }
 }
 
+pub fn discover_gsettings_schema_paths() -> Vec<std::path::PathBuf> {
+    let mut results: Vec<std::path::PathBuf> = Vec::new();
+
+    let mut add_if_valid = |path: std::path::PathBuf| {
+        if path.join("gschemas.compiled").exists() && !results.contains(&path) {
+            results.push(path);
+        }
+    };
+
+    // Check existing XDG_DATA_DIRS entries
+    if let Ok(xdg) = std::env::var("XDG_DATA_DIRS") {
+        for dir in std::env::split_paths(&xdg) {
+            add_if_valid(dir.join("glib-2.0/schemas"));
+            add_if_valid(dir);
+        }
+    }
+
+    // 1. Check /run/current-system/sw/share/gsettings-schemas/*/glib-2.0/schemas
+    let current_system_schemas = std::path::Path::new("/run/current-system/sw/share/gsettings-schemas");
+    if let Ok(entries) = std::fs::read_dir(current_system_schemas) {
+        for entry in entries.flatten() {
+            add_if_valid(entry.path().join("glib-2.0/schemas"));
+        }
+    }
+    add_if_valid(std::path::PathBuf::from("/run/current-system/sw/share/glib-2.0/schemas"));
+
+    // 2. Check standard Linux paths: /usr/share/glib-2.0/schemas, /usr/local/share/glib-2.0/schemas
+    add_if_valid(std::path::PathBuf::from("/usr/share/glib-2.0/schemas"));
+    add_if_valid(std::path::PathBuf::from("/usr/local/share/glib-2.0/schemas"));
+
+    // 3. Scan /nix/store for gtk+3-* and gsettings-desktop-schemas-*
+    let nix_store = std::path::Path::new("/nix/store");
+    if nix_store.is_dir() {
+        if let Ok(entries) = std::fs::read_dir(nix_store) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let name_str = name.to_string_lossy();
+                if name_str.contains("-gtk+3-") || name_str.contains("-gsettings-desktop-schemas-") {
+                    let share_schemas = entry.path().join("share/gsettings-schemas");
+                    if let Ok(sub_entries) = std::fs::read_dir(&share_schemas) {
+                        for sub in sub_entries.flatten() {
+                            add_if_valid(sub.path().join("glib-2.0/schemas"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    results
+}
+
+pub fn configure_gsettings_environment() {
+    #[cfg(target_os = "linux")]
+    {
+        let paths = discover_gsettings_schema_paths();
+        if !paths.is_empty() {
+            // Join discovered paths with any existing GSETTINGS_SCHEMA_DIR
+            let mut schema_dirs = paths.clone();
+            if let Ok(current_schema_dir) = std::env::var("GSETTINGS_SCHEMA_DIR") {
+                for p in std::env::split_paths(&current_schema_dir) {
+                    if !schema_dirs.contains(&p) {
+                        schema_dirs.push(p);
+                    }
+                }
+            }
+            if let Ok(joined) = std::env::join_paths(schema_dirs) {
+                unsafe { std::env::set_var("GSETTINGS_SCHEMA_DIR", joined) };
+            }
+
+            // For each <dir>/glib-2.0/schemas path, find its parent share/gsettings-schemas/* root (or data root)
+            // and prepend to XDG_DATA_DIRS
+            let mut data_dirs: Vec<std::path::PathBuf> = Vec::new();
+            for p in &paths {
+                if let Some(parent) = p.parent().and_then(|glib| glib.parent()) {
+                    let parent_buf = parent.to_path_buf();
+                    if !data_dirs.contains(&parent_buf) {
+                        data_dirs.push(parent_buf);
+                    }
+                }
+            }
+            if let Ok(current_xdg) = std::env::var("XDG_DATA_DIRS") {
+                for p in std::env::split_paths(&current_xdg) {
+                    if !data_dirs.contains(&p) {
+                        data_dirs.push(p);
+                    }
+                }
+            }
+            if let Ok(joined) = std::env::join_paths(data_dirs) {
+                unsafe { std::env::set_var("XDG_DATA_DIRS", joined) };
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -481,5 +576,47 @@ mod tests {
     #[test]
     fn test_get_initial_shared_text_does_not_panic() {
         let _ = get_initial_shared_text();
+    }
+
+    #[test]
+    fn test_discover_gsettings_schema_paths_does_not_panic() {
+        let paths = discover_gsettings_schema_paths();
+        for p in &paths {
+            assert!(p.join("gschemas.compiled").exists());
+        }
+    }
+
+    #[test]
+    fn test_configure_gsettings_environment() {
+        let old_schema = std::env::var("GSETTINGS_SCHEMA_DIR").ok();
+        let old_xdg = std::env::var("XDG_DATA_DIRS").ok();
+
+        configure_gsettings_environment();
+
+        #[cfg(target_os = "linux")]
+        {
+            let paths = discover_gsettings_schema_paths();
+            if !paths.is_empty() {
+                let schema_var = std::env::var("GSETTINGS_SCHEMA_DIR").unwrap_or_default();
+                assert!(!schema_var.is_empty(), "GSETTINGS_SCHEMA_DIR should not be empty");
+                let first_path = paths[0].to_string_lossy();
+                assert!(
+                    schema_var.contains(&*first_path),
+                    "GSETTINGS_SCHEMA_DIR should contain discovered schema path"
+                );
+            }
+        }
+
+        // Restore env
+        if let Some(val) = old_schema {
+            unsafe { std::env::set_var("GSETTINGS_SCHEMA_DIR", val) };
+        } else {
+            unsafe { std::env::remove_var("GSETTINGS_SCHEMA_DIR") };
+        }
+        if let Some(val) = old_xdg {
+            unsafe { std::env::set_var("XDG_DATA_DIRS", val) };
+        } else {
+            unsafe { std::env::remove_var("XDG_DATA_DIRS") };
+        }
     }
 }
