@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: quality-and-platform-hardening
-status: complete
-stopped_at: "2026-11-09T00:45:00+01:00"
-last_updated: "2026-11-09T00:45:00+01:00"
-last_activity: "2026-11-09 -- Phase 20 complete and verified (6/6 must-haves). All 20 phases complete (43/43 plans verified)."
+status: ready
+stopped_at: "2026-11-12T13:00:00+01:00"
+last_updated: "2026-11-12T13:00:00+01:00"
+last_activity: "2026-11-12 -- Phase 21 planned (2 plans across 2 waves): Linux File Chooser Schema Fix & In-App Native Dialogs."
 progress:
-  total_phases: 20
+  total_phases: 21
   completed_phases: 20
-  total_plans: 43
+  total_plans: 45
   completed_plans: 43
-  percent: 100
+  percent: 95
 ---
 
 # Project State
@@ -21,15 +21,15 @@ progress:
 See: .planning/PROJECT.md (updated: 2026-11-08)
 
 **Core value:** If everything else fails, the RSVP viewport must keep the pivot glyph pinned to a fixed pixel column with zero horizontal jitter while chunks advance.
-**Current focus:** All 20 roadmap phases completed and verified.
+**Current focus:** Phase 21: Linux File Chooser Schema Fix & In-App Native Dialogs.
 
 ## Current Position
 
-Phase: 20 of 20 (Sync Conflict UI & Reading Precision)
-Status: Complete (all 2 plans verified)
-Last activity: 2026-11-09 -- Phase 20 complete: 6/6 must-haves verified by independent verifier. 611 Vitest tests passing, 4 Rust tests passing, interactive sync conflict modal wired, granular Foliate CFIs supported, coverage threshold enforced.
+Phase: 21 of 21 (Linux File Chooser Schema Fix & In-App Native Dialogs)
+Status: Ready for execution (2 plans created across 2 waves)
+Last activity: 2026-11-12 -- Phase 21 planned: PLAT-09 (GTK file chooser schema discovery & environment fix) and UI-06 (Carbon v11 in-app dialog system replacing all browser dialogs).
 
-Progress: [██████████] 100%
+Progress: [█████████░] 95%
 
 ## Performance Metrics
 
@@ -63,9 +63,7 @@ Progress: [██████████] 100%
 | 18 | 4 | Complete (Quality Hardening, Jitter Gate & Codebase Hygiene) |
 | 19 | 2 | Complete (Tauri Native Packaging & Platform Hardening) |
 | 20 | 2 | Complete (Sync Conflict UI & Reading Precision) |
-| 20 | 2 | Ready (Sync Conflict UI & Reading Precision) |
-| 19 | 2 | Ready (Tauri Native Packaging & Platform Hardening) |
-| 20 | 2 | Ready (Sync Conflict UI & Reading Precision) |
+| 21 | 2 | Ready (Linux File Chooser Schema Fix & In-App Native Dialogs) |
 
 ## Accumulated Context
 

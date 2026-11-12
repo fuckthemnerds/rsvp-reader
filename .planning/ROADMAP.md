@@ -25,6 +25,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 18: Quality Hardening, Jitter Gate & Codebase Hygiene** — Space key play/pause toggle fix, Playwright jitter gate pass, Biome lint warnings remediation, god-object main.ts decomposition, and documentation status synchronization
 - [x] **Phase 19: Tauri Native Packaging & Platform Hardening** — Linux Wayland bundle build via nix-shell, GPU/Wayland diagnostics telemetry (PLAT-06), and Android target setup with storage permissions & ACTION_SEND intent filter (PLAT-08)
 - [x] **Phase 20: Sync Conflict UI & Reading Precision** — Interactive visual sync conflict resolution UI (SYNC-04), deep Foliate CFI round-trip positioning (ING-08), and CI coverage enforcement (QA-04)
+- [ ] **Phase 21: Linux File Chooser Schema Fix & In-App Native Dialogs** — Fix GSettings schema 'org.gtk.Settings.FileChooser' crash in Linux Tauri runtime and replace all browser dialogs with native Carbon in-app modals
 
 ## Phase Details
 
@@ -282,9 +283,23 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
   3. Vitest coverage configuration enforces 90%+ branch and statement thresholds on engine, storage, and sync modules.
 **Plans**: 2 created (2 complete, verified)
 
+### Phase 21: Linux File Chooser Schema Fix & In-App Native Dialogs
+**Goal**: Eliminate the Linux WebKitGTK / GtkFileChooser fatal abort (`GLib-GIO-ERROR: Settings schema 'org.gtk.Settings.FileChooser' is not installed`) during file picker calls and replace all legacy browser dialogs (`window.confirm`, `window.alert`, `window.prompt`) across the UI with authentic Carbon v11 in-app dialogs.
+**Depends on**: Phase 20
+**Requirements**: PLAT-09, UI-06
+**Success Criteria** (what must be TRUE):
+  1. Opening file pickers (book import, backup restore, custom font) and folder pickers (Syncthing folder browse) on Linux Wayland/X11 never crashes with GLib missing schema errors.
+  2. `src-tauri/src/main.rs` discovers Nix store and system GTK/desktop schemas and configures `GSETTINGS_SCHEMA_DIR` and `XDG_DATA_DIRS` at process startup before GTK initializes.
+  3. `shell.nix` explicitly provides `gsettings-desktop-schemas` and exports `GSETTINGS_SCHEMA_DIR` and `XDG_DATA_DIRS` for developer shells.
+  4. A unified Carbon v11 dialog system (`src/ui/dialog.ts`) provides accessible, promise-based in-app modals for `showConfirmDialog`, `showAlertDialog`, and `showPromptDialog`.
+  5. Deleting books in both Dashboard (`src/ui/hub-view.ts`) and Library Drawer (`src/ui/library-drawer.ts`) uses an in-app confirmation modal with a danger action button rather than `window.confirm`.
+  6. All `alert()` and `prompt()` calls in `src/app/book-loader.ts`, `src/ui/library-drawer.ts`, `src/ui/typography.ts`, and `src/ui/sidebar.ts` are replaced with in-app dialogs; `git grep -E '(confirm|alert|prompt)\(' src/` returns zero browser dialog calls.
+  7. Vitest test suite (`tests/ui/dialog.test.ts`) and Rust test suite pass cleanly with 100% green coverage on new dialog functionality.
+**Plans**: 2 created
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → ... → 17 → 18 → 19 → 20
+Phases execute in numeric order: 1 → ... → 20 → 21
 
-[██████████] 100% (20/20 phases complete)
+[█████████░] 95% (20/21 phases complete)

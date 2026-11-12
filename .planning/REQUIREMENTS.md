@@ -123,6 +123,11 @@
 - [x] **SYNC-11**: Syncthing folder setting features a directory picker dialog and a Lock/Unlock toggle with confirmation dialog
 - [x] **FONT-01**: Multi-monitor text clarity enhanced through subpixel font rendering, removal of forced grayscale antialiasing, layer compositing optimization, and clarity controls
 
+### Linux Hardening & Dialog System (Phase 21)
+
+- [ ] **PLAT-09**: Linux GTK file chooser GSettings schema detection and auto-configuration to prevent crashes on file picker invocation
+- [ ] **UI-06**: In-app Carbon-styled dialogs (`showConfirmDialog`, `showAlertDialog`, `showPromptDialog`) replacing all native browser dialogs (`window.confirm`, `window.alert`, `window.prompt`)
+
 ### Future
 
 - **SYNC-04**: Configurable sync conflict resolution UI (manual merge)
@@ -214,12 +219,14 @@
 | ANNO-07 | Phase 17 | Complete |
 | SYNC-11 | Phase 17 | Complete |
 | FONT-01 | Phase 17 | Complete |
+| PLAT-09 | Phase 21 | Planned |
+| UI-06 | Phase 21 | Planned |
 
 **Coverage:**
-- Requirements: 70 total
-- Mapped to phases: 70
+- Requirements: 72 total
+- Mapped to phases: 72
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-11-08 with Phase 18 quality hardening and traceability reconciliation*
+*Last updated: 2026-11-12 with Phase 21 Linux hardening and in-app dialog system*
