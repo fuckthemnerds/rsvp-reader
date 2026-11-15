@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: quality-and-platform-hardening
-status: ready
-stopped_at: "2026-11-12T13:00:00+01:00"
-last_updated: "2026-11-12T13:00:00+01:00"
-last_activity: "2026-11-12 -- Phase 21 planned (2 plans across 2 waves): Linux File Chooser Schema Fix & In-App Native Dialogs."
+status: complete
+stopped_at: "2026-11-15T16:54:00+01:00"
+last_updated: "2026-11-15T16:54:00+01:00"
+last_activity: "2026-11-15 -- Phase 21 complete and verified (7/7 must-haves). All 21 phases complete (45/45 plans verified)."
 progress:
   total_phases: 21
-  completed_phases: 20
+  completed_phases: 21
   total_plans: 45
-  completed_plans: 43
-  percent: 95
+  completed_plans: 45
+  percent: 100
 ---
 
 # Project State
@@ -21,21 +21,21 @@ progress:
 See: .planning/PROJECT.md (updated: 2026-11-08)
 
 **Core value:** If everything else fails, the RSVP viewport must keep the pivot glyph pinned to a fixed pixel column with zero horizontal jitter while chunks advance.
-**Current focus:** Phase 21: Linux File Chooser Schema Fix & In-App Native Dialogs.
+**Current focus:** All 21 roadmap phases completed and verified.
 
 ## Current Position
 
 Phase: 21 of 21 (Linux File Chooser Schema Fix & In-App Native Dialogs)
-Status: Ready for execution (2 plans created across 2 waves)
-Last activity: 2026-11-12 -- Phase 21 planned: PLAT-09 (GTK file chooser schema discovery & environment fix) and UI-06 (Carbon v11 in-app dialog system replacing all browser dialogs).
+Status: Complete (all 2 plans verified)
+Last activity: 2026-11-15 -- Phase 21 complete: 7/7 must-haves verified by independent verifier. 629 Vitest tests passing, 9 Rust tests passing, 0 browser dialog calls remaining in `src/`, GSettings schema discovery wired before GTK init.
 
-Progress: [█████████░] 95%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 43
+- Total plans completed: 45
 - Average duration: ~10 min
 - Total execution time: ~8.0 hours
 
@@ -63,7 +63,7 @@ Progress: [█████████░] 95%
 | 18 | 4 | Complete (Quality Hardening, Jitter Gate & Codebase Hygiene) |
 | 19 | 2 | Complete (Tauri Native Packaging & Platform Hardening) |
 | 20 | 2 | Complete (Sync Conflict UI & Reading Precision) |
-| 21 | 2 | Ready (Linux File Chooser Schema Fix & In-App Native Dialogs) |
+| 21 | 2 | Complete (Linux File Chooser Schema Fix & In-App Native Dialogs) |
 
 ## Accumulated Context
 

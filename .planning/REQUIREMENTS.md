@@ -125,8 +125,8 @@
 
 ### Linux Hardening & Dialog System (Phase 21)
 
-- [ ] **PLAT-09**: Linux GTK file chooser GSettings schema detection and auto-configuration to prevent crashes on file picker invocation
-- [ ] **UI-06**: In-app Carbon-styled dialogs (`showConfirmDialog`, `showAlertDialog`, `showPromptDialog`) replacing all native browser dialogs (`window.confirm`, `window.alert`, `window.prompt`)
+- [x] **PLAT-09**: Linux GTK file chooser GSettings schema detection and auto-configuration to prevent crashes on file picker invocation
+- [x] **UI-06**: In-app Carbon-styled dialogs (`showConfirmDialog`, `showAlertDialog`, `showPromptDialog`) replacing all native browser dialogs (`window.confirm`, `window.alert`, `window.prompt`)
 
 ### Future
 
@@ -219,8 +219,8 @@
 | ANNO-07 | Phase 17 | Complete |
 | SYNC-11 | Phase 17 | Complete |
 | FONT-01 | Phase 17 | Complete |
-| PLAT-09 | Phase 21 | Planned |
-| UI-06 | Phase 21 | Planned |
+| PLAT-09 | Phase 21 (21-01) | Complete |
+| UI-06 | Phase 21 (21-02) | Complete |
 
 **Coverage:**
 - Requirements: 72 total

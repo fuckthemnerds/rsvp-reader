@@ -25,7 +25,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 18: Quality Hardening, Jitter Gate & Codebase Hygiene** — Space key play/pause toggle fix, Playwright jitter gate pass, Biome lint warnings remediation, god-object main.ts decomposition, and documentation status synchronization
 - [x] **Phase 19: Tauri Native Packaging & Platform Hardening** — Linux Wayland bundle build via nix-shell, GPU/Wayland diagnostics telemetry (PLAT-06), and Android target setup with storage permissions & ACTION_SEND intent filter (PLAT-08)
 - [x] **Phase 20: Sync Conflict UI & Reading Precision** — Interactive visual sync conflict resolution UI (SYNC-04), deep Foliate CFI round-trip positioning (ING-08), and CI coverage enforcement (QA-04)
-- [ ] **Phase 21: Linux File Chooser Schema Fix & In-App Native Dialogs** — Fix GSettings schema 'org.gtk.Settings.FileChooser' crash in Linux Tauri runtime and replace all browser dialogs with native Carbon in-app modals
+- [x] **Phase 21: Linux File Chooser Schema Fix & In-App Native Dialogs** — Fix GSettings schema 'org.gtk.Settings.FileChooser' crash in Linux Tauri runtime and replace all browser dialogs with native Carbon in-app modals
 
 ## Phase Details
 
@@ -295,11 +295,12 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
   5. Deleting books in both Dashboard (`src/ui/hub-view.ts`) and Library Drawer (`src/ui/library-drawer.ts`) uses an in-app confirmation modal with a danger action button rather than `window.confirm`.
   6. All `alert()` and `prompt()` calls in `src/app/book-loader.ts`, `src/ui/library-drawer.ts`, `src/ui/typography.ts`, and `src/ui/sidebar.ts` are replaced with in-app dialogs; `git grep -E '(confirm|alert|prompt)\(' src/` returns zero browser dialog calls.
   7. Vitest test suite (`tests/ui/dialog.test.ts`) and Rust test suite pass cleanly with 100% green coverage on new dialog functionality.
-**Plans**: 2 created
+**Plans**: 2 created (2 complete, verified)
+**Status**: ✅ Complete
 
 ## Progress
 
 **Execution Order:**
 Phases execute in numeric order: 1 → ... → 20 → 21
 
-[█████████░] 95% (20/21 phases complete)
+[██████████] 100% (21/21 phases complete)
