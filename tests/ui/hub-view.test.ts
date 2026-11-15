@@ -441,4 +441,80 @@ describe("createHubView", () => {
 
 		handle.destroy();
 	});
+
+	it("renders recoverable error card instead of going blank when fetchData rejects", async () => {
+		const fetchData = vi
+			.fn<() => Promise<DashboardData>>()
+			.mockRejectedValueOnce(new Error("database is locked"))
+			.mockResolvedValueOnce(mockData);
+		const onOpenReader = vi.fn();
+
+		const { handle } = setup({ fetchData, onOpenReader });
+
+		await handle.show();
+		expect(handle.isVisible()).toBe(true);
+		expect(handle.element.classList.contains("is-active")).toBe(true);
+
+		const errorCard = handle.element.querySelector(".rsvp-hub-error-card");
+		expect(errorCard).not.toBeNull();
+		expect(errorCard?.textContent).toContain("database is locked");
+
+		const continueBtn = handle.element.querySelector<HTMLButtonElement>(
+			".rsvp-hub-continue-btn",
+		);
+		continueBtn?.click();
+		expect(onOpenReader).toHaveBeenCalledTimes(1);
+
+		const retryBtn = handle.element.querySelector<HTMLButtonElement>(
+			".rsvp-hub-retry-btn",
+		);
+		expect(retryBtn).not.toBeNull();
+		retryBtn?.click();
+
+		await vi.waitFor(() => {
+			expect(
+				handle.element.querySelector(".rsvp-hub-books-grid")?.textContent,
+			).toContain("Moby Dick");
+		});
+		expect(handle.element.querySelector(".rsvp-hub-error-card")).toBeNull();
+
+		handle.destroy();
+	});
+
+	it("coalesces overlapping render calls so show() reflects updated library data", async () => {
+		let callCount = 0;
+		let resolveFirst: () => void = () => {};
+		const firstGate = new Promise<void>((resolve) => {
+			resolveFirst = resolve;
+		});
+		const emptyData: DashboardData = {
+			...mockData,
+			books: [],
+			storage: { ...mockData.storage, bookCount: 0 },
+		};
+		const fetchData = vi.fn(async () => {
+			callCount += 1;
+			if (callCount === 1) {
+				await firstGate;
+				return emptyData;
+			}
+			return mockData;
+		});
+
+		const { handle } = setup({ fetchData });
+
+		const firstRender = handle.render();
+		const showRender = handle.show();
+		resolveFirst();
+		await Promise.all([firstRender, showRender]);
+
+		await vi.waitFor(() => {
+			expect(fetchData).toHaveBeenCalledTimes(2);
+			expect(
+				handle.element.querySelector(".rsvp-hub-books-grid")?.textContent,
+			).toContain("Moby Dick");
+		});
+
+		handle.destroy();
+	});
 });

@@ -65,6 +65,7 @@ function renderSkeleton(
 	container: HTMLElement,
 	doc: Document,
 	activeTitle?: string,
+	onOpenReader?: () => void,
 ): void {
 	const header = doc.createElement("header");
 	header.className = "rsvp-hub-header";
@@ -96,6 +97,11 @@ function renderSkeleton(
 	continueBtn.textContent = activeTitle
 		? `Continue Reading: ${activeTitle}`
 		: "Continue Reading";
+	if (onOpenReader) {
+		continueBtn.addEventListener("click", () => {
+			onOpenReader();
+		});
+	}
 
 	headerActions.append(continueBtn);
 	header.append(headerBrandCol, headerActions);
@@ -133,6 +139,7 @@ export function createHubView(
 ): HubViewHandle {
 	let visible = false;
 	let isRendering = false;
+	let pendingRender = false;
 
 	const element = doc.createElement("div");
 	element.className = "rsvp-hub-view";
@@ -144,10 +151,18 @@ export function createHubView(
 	element.append(container);
 
 	// Initialize initial rendered skeleton so container is never blank
-	renderSkeleton(container, doc, options.getActiveBookTitle?.());
+	renderSkeleton(
+		container,
+		doc,
+		options.getActiveBookTitle?.(),
+		options.onOpenReader,
+	);
 
 	async function render(): Promise<void> {
-		if (isRendering) return;
+		if (isRendering) {
+			pendingRender = true;
+			return;
+		}
 		isRendering = true;
 
 		try {
@@ -754,8 +769,44 @@ export function createHubView(
 			healthGrid.append(syncCard, storageCard, platformCard);
 			healthSection.append(healthHeader, healthGrid);
 			container.append(healthSection);
+		} catch (err) {
+			console.error("Failed to render Dashboard:", err);
+			container.innerHTML = "";
+			renderSkeleton(
+				container,
+				doc,
+				options.getActiveBookTitle?.(),
+				options.onOpenReader,
+			);
+
+			const errorCard = doc.createElement("div");
+			errorCard.className = "rsvp-hub-card rsvp-hub-error-card";
+			errorCard.setAttribute("role", "alert");
+
+			const errorTitle = doc.createElement("h3");
+			errorTitle.textContent = "Unable to load Dashboard data";
+
+			const errorMsg = doc.createElement("p");
+			errorMsg.className = "rsvp-hub-error-text";
+			errorMsg.textContent =
+				err instanceof Error ? err.message : String(err);
+
+			const retryBtn = doc.createElement("button");
+			retryBtn.type = "button";
+			retryBtn.className = "rsvp-hub-btn rsvp-hub-btn-primary rsvp-hub-retry-btn";
+			retryBtn.textContent = "Retry";
+			retryBtn.addEventListener("click", () => {
+				void render();
+			});
+
+			errorCard.append(errorTitle, errorMsg, retryBtn);
+			container.append(errorCard);
 		} finally {
 			isRendering = false;
+			if (pendingRender) {
+				pendingRender = false;
+				void render();
+			}
 		}
 	}
 

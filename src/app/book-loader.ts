@@ -13,6 +13,7 @@ import {
 	getAnnotationsForBook,
 	getAppSetting,
 	getBook,
+	getDbDriver,
 	getProgress,
 	listBooks,
 	type StoredBookRecord,
@@ -25,7 +26,6 @@ export { getAnnotationsForBook } from "../storage/db";
 import { showAlertDialog } from "../ui/dialog";
 
 import { fetchDashboardData } from "../storage/dashboard";
-import { getSqlDriver } from "../storage/driver";
 import {
 	downloadMarkdownFile,
 	formatNotesAsMarkdown,
@@ -270,7 +270,7 @@ export async function startupApp(
 	loadBook: (book: StoredBookRecord | DocumentBook) => Promise<void>,
 ): Promise<void> {
 	try {
-		const driver = getSqlDriver();
+		const driver = await getDbDriver();
 		await migrateLegacyDataToSqlite(driver);
 		await initializeSyncFromStorage(syncEngine);
 		const existingSample = await getBook(SAMPLE_BOOK.id);

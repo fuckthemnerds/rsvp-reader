@@ -80,58 +80,141 @@ interface TauriDatabase {
 	close(): Promise<boolean>;
 }
 
+export type TauriSqlLoader = (path: string) => Promise<TauriDatabase>;
+
+function isSqliteBusyError(err: unknown): boolean {
+	const msg =
+		err instanceof Error
+			? err.message
+			: typeof err === "string"
+				? err
+				: String(err);
+	const lower = msg.toLowerCase();
+	return (
+		lower.includes("database is locked") ||
+		lower.includes("sqlite_busy") ||
+		lower.includes("(code: 5)")
+	);
+}
+
+async function runWithBusyRetry<T>(
+	operation: () => Promise<T>,
+	maxAttempts = 6,
+): Promise<T> {
+	let attempt = 0;
+	while (true) {
+		try {
+			return await operation();
+		} catch (err) {
+			attempt += 1;
+			if (attempt >= maxAttempts || !isSqliteBusyError(err)) {
+				throw err;
+			}
+			const delayMs = Math.min(250, 20 * 2 ** (attempt - 1));
+			await new Promise<void>((resolve) => {
+				setTimeout(resolve, delayMs);
+			});
+		}
+	}
+}
+
+async function loadTauriSqlLoader(): Promise<TauriSqlLoader> {
+	const mod = (await import("@tauri-apps/plugin-sql")) as unknown as {
+		default?: { load: TauriSqlLoader };
+		load?: TauriSqlLoader;
+	};
+	const loadFn = mod.default?.load ?? mod.load;
+	if (!loadFn) {
+		throw new Error(
+			"Failed to load @tauri-apps/plugin-sql: load function not found",
+		);
+	}
+	return loadFn;
+}
+
 /**
  * Driver implementation using `@tauri-apps/plugin-sql`.
  * Dynamically imported to avoid build/test errors when running in Node.js.
+ * Deduplicates connection initialization and serializes queries to prevent
+ * concurrent SQLite pool write-lock contention (`SQLITE_BUSY` / code 5).
  */
 export class TauriSqlDriver implements SqlDriver {
 	private db: TauriDatabase | null = null;
+	private initPromise: Promise<TauriDatabase> | null = null;
+	private queue: Promise<void> = Promise.resolve();
 	private readonly dbPath: string;
+	private readonly customLoadFn: TauriSqlLoader | undefined;
 
-	constructor(dbPath: string = "sqlite:rsvp.db") {
+	constructor(
+		dbPath: string = "sqlite:rsvp.db",
+		customLoadFn?: TauriSqlLoader,
+	) {
 		this.dbPath = dbPath;
+		this.customLoadFn = customLoadFn;
+	}
+
+	private enqueue<T>(task: () => Promise<T>): Promise<T> {
+		const next = this.queue.then(task, task);
+		this.queue = next.then(
+			() => undefined,
+			() => undefined,
+		);
+		return next;
 	}
 
 	private async getDb(): Promise<TauriDatabase> {
-		if (!this.db) {
-			const mod = (await import("@tauri-apps/plugin-sql")) as unknown as {
-				default?: { load(path: string): Promise<TauriDatabase> };
-				load?(path: string): Promise<TauriDatabase>;
-			};
-			const loadFn = mod.default?.load ?? mod.load;
-			if (!loadFn) {
-				throw new Error(
-					"Failed to load @tauri-apps/plugin-sql: load function not found",
-				);
-			}
-			this.db = await loadFn(this.dbPath);
-			await this.db.execute("PRAGMA foreign_keys = ON;");
+		if (this.db) {
+			return this.db;
 		}
-		return this.db;
+		if (!this.initPromise) {
+			this.initPromise = (async () => {
+				const loadFn = this.customLoadFn ?? (await loadTauriSqlLoader());
+				const db = await runWithBusyRetry(() => loadFn(this.dbPath));
+				await runWithBusyRetry(() => db.execute("PRAGMA busy_timeout = 5000;"));
+				await runWithBusyRetry(() => db.execute("PRAGMA foreign_keys = ON;"));
+				this.db = db;
+				return db;
+			})().catch((err) => {
+				this.initPromise = null;
+				this.db = null;
+				throw err;
+			});
+		}
+		return this.initPromise;
 	}
 
 	async execute(
 		query: string,
 		bindValues?: unknown[],
 	): Promise<{ rowsAffected: number; lastInsertId: number }> {
-		const db = await this.getDb();
-		const res = await db.execute(query, bindValues);
-		return {
-			rowsAffected: res.rowsAffected ?? 0,
-			lastInsertId: res.lastInsertId ?? 0,
-		};
+		return this.enqueue(async () => {
+			const db = await this.getDb();
+			const res = await runWithBusyRetry(() => db.execute(query, bindValues));
+			return {
+				rowsAffected: res.rowsAffected ?? 0,
+				lastInsertId: res.lastInsertId ?? 0,
+			};
+		});
 	}
 
 	async select<T>(query: string, bindValues?: unknown[]): Promise<T> {
-		const db = await this.getDb();
-		return db.select<T>(query, bindValues);
+		return this.enqueue(async () => {
+			const db = await this.getDb();
+			return runWithBusyRetry(() => db.select<T>(query, bindValues));
+		});
 	}
 
 	async close(): Promise<void> {
-		if (this.db) {
-			await this.db.close();
+		return this.enqueue(async () => {
+			const pending = this.initPromise;
+			const existing =
+				this.db ?? (pending ? await pending.catch(() => null) : null);
 			this.db = null;
-		}
+			this.initPromise = null;
+			if (existing) {
+				await existing.close();
+			}
+		});
 	}
 }
 

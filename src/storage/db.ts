@@ -62,7 +62,10 @@ export async function getDbDriver(): Promise<SqlDriver> {
 	const driver = getSqlDriver();
 	let promise = migrationPromises.get(driver);
 	if (!promise) {
-		promise = runMigrations(driver);
+		promise = runMigrations(driver).catch((err) => {
+			migrationPromises.delete(driver);
+			throw err;
+		});
 		migrationPromises.set(driver, promise);
 	}
 	await promise;

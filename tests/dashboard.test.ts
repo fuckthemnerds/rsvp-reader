@@ -428,4 +428,28 @@ describe("Dashboard data aggregation", () => {
 		expect(dataWithStorageError.storage.quotaBytes).toBeNull();
 		expect(dataWithStorageError.storage.usageBytes).toBeNull();
 	});
+
+	it("degrades gracefully when analytics or library SQLite queries fail", async () => {
+		const { resetDbForTesting } = await import("../src/storage/db");
+		const failingDriver = {
+			execute: async () => {
+				throw new Error("database is locked");
+			},
+			select: async () => {
+				throw new Error("database is locked");
+			},
+			close: async () => {},
+		};
+		resetDbForTesting(failingDriver);
+
+		try {
+			const data = await fetchDashboardData(undefined, null);
+			expect(data.stats.totalSeconds).toBe(0);
+			expect(data.stats.sessions).toEqual([]);
+			expect(data.books).toEqual([]);
+			expect(data.storage.bookCount).toBe(0);
+		} finally {
+			resetDbForTesting();
+		}
+	});
 });

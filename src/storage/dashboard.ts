@@ -202,7 +202,18 @@ export async function fetchDashboardData(
 	syncEngine?: SyncEngine,
 	customDiagnostics?: PlatformDiagnostics | null,
 ): Promise<DashboardData> {
-	const stats = await getReadingStats();
+	let stats: ReadingStats = {
+		totalSeconds: 0,
+		totalWords: 0,
+		averageWpm: 0,
+		sessionCount: 0,
+		sessions: [],
+	};
+	try {
+		stats = await getReadingStats();
+	} catch {
+		// Degrade gracefully if analytics query fails
+	}
 	const peakWpm = stats.sessions.reduce((max, s) => Math.max(max, s.wpm), 0);
 
 	let bookSummaries: BookSummary[] = [];

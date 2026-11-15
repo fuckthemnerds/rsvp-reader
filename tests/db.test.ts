@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocumentBook } from "../src/ingest/types";
 import {
 	type Annotation,
@@ -8,6 +8,7 @@ import {
 	getAllAnnotationsForBookIncludingDeleted,
 	getAnnotationsForBook,
 	getBook,
+	getDbDriver,
 	getProgress,
 	importBackup,
 	listBooks,
@@ -17,6 +18,7 @@ import {
 	saveBook,
 	saveProgress,
 } from "../src/storage/db";
+import { type SqlDriver, TauriSqlDriver } from "../src/storage/driver";
 
 describe("SQLite Library Storage", () => {
 	beforeEach(() => {
@@ -227,5 +229,89 @@ describe("SQLite Library Storage", () => {
 			updatedAt: Date.now(),
 		};
 		await expect(saveAnnotation(anno)).rejects.toThrow();
+	});
+
+	it("deduplicates TauriSqlDriver init, serializes queries, and retries SQLITE_BUSY", async () => {
+		let activeCalls = 0;
+		let maxConcurrentCalls = 0;
+		let selectAttempts = 0;
+		const executedQueries: string[] = [];
+
+		const loadFn = vi.fn(async () => {
+			await new Promise<void>((r) => setTimeout(r, 15));
+			return {
+				async execute(query: string) {
+					activeCalls += 1;
+					maxConcurrentCalls = Math.max(maxConcurrentCalls, activeCalls);
+					executedQueries.push(query);
+					await new Promise<void>((r) => setTimeout(r, 5));
+					activeCalls -= 1;
+					return { rowsAffected: 1, lastInsertId: 1 };
+				},
+				async select<T>() {
+					activeCalls += 1;
+					maxConcurrentCalls = Math.max(maxConcurrentCalls, activeCalls);
+					try {
+						selectAttempts += 1;
+						if (selectAttempts === 1) {
+							throw new Error(
+								"error returned from database: (code: 5) database is locked",
+							);
+						}
+						return [{ ok: 1 }] as T;
+					} finally {
+						activeCalls -= 1;
+					}
+				},
+				async close() {
+					return true;
+				},
+			};
+		});
+
+		const driver = new TauriSqlDriver("sqlite:rsvp.db", loadFn);
+		const [execRes, selectRes] = await Promise.all([
+			driver.execute("CREATE TABLE IF NOT EXISTS _migrations (version INT);"),
+			driver.select<Array<{ ok: number }>>("SELECT 1 AS ok;"),
+		]);
+
+		expect(loadFn).toHaveBeenCalledTimes(1);
+		expect(maxConcurrentCalls).toBe(1);
+		expect(executedQueries).toContain("PRAGMA busy_timeout = 5000;");
+		expect(executedQueries).toContain("PRAGMA foreign_keys = ON;");
+		expect(execRes.rowsAffected).toBe(1);
+		expect(selectRes).toEqual([{ ok: 1 }]);
+		expect(selectAttempts).toBe(2);
+
+		await driver.close();
+	});
+
+	it("does not permanently cache failed migration promise in getDbDriver", async () => {
+		let failFirstExecute = true;
+		const backing = new (
+			await import("../src/storage/driver")
+		).NodeSqliteDriver(":memory:");
+
+		const flakyDriver: SqlDriver = {
+			async execute(query, bindValues) {
+				if (failFirstExecute) {
+					failFirstExecute = false;
+					throw new Error("transient lock");
+				}
+				return backing.execute(query, bindValues);
+			},
+			async select(query, bindValues) {
+				return backing.select(query, bindValues);
+			},
+			async close() {
+				return backing.close();
+			},
+		};
+
+		resetDbForTesting(flakyDriver);
+		await expect(getDbDriver()).rejects.toThrow("transient lock");
+		const recovered = await getDbDriver();
+		expect(recovered).toBe(flakyDriver);
+		await backing.close();
 	});
 });
