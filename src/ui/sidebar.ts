@@ -84,104 +84,13 @@ export interface SidebarHandle {
 	setNotesContent(content: HTMLElement): void;
 }
 
-export interface ConfirmDialogOptions {
-	readonly title: string;
-	readonly message: string;
-	readonly confirmText?: string;
-	readonly cancelText?: string;
-	readonly confirmVariant?: "primary" | "danger";
-	readonly onConfirm: () => void | Promise<void>;
-	readonly onCancel?: () => void;
-}
-
-/**
- * Display an interactive Carbon confirmation dialog modal.
- */
-export function showConfirmDialog(
-	container: HTMLElement,
-	options: ConfirmDialogOptions,
-): void {
-	const doc = container.ownerDocument || document;
-	const existing = container.querySelector(".rsvp-confirm-dialog-backdrop");
-	existing?.remove();
-
-	const backdrop = doc.createElement("div");
-	backdrop.className = "rsvp-confirm-dialog-backdrop";
-
-	const dialog = doc.createElement("div");
-	dialog.className = "rsvp-confirm-dialog";
-	dialog.setAttribute("role", "dialog");
-	dialog.setAttribute("aria-modal", "true");
-	dialog.setAttribute("aria-labelledby", "rsvp-confirm-dialog-title");
-
-	const titleEl = doc.createElement("h3");
-	titleEl.id = "rsvp-confirm-dialog-title";
-	titleEl.className = "rsvp-confirm-dialog__title";
-	titleEl.textContent = options.title;
-
-	const messageEl = doc.createElement("p");
-	messageEl.className = "rsvp-confirm-dialog__message";
-	messageEl.textContent = options.message;
-
-	const actions = doc.createElement("div");
-	actions.className = "rsvp-confirm-dialog__actions";
-
-	const cancelBtn = doc.createElement("button");
-	cancelBtn.type = "button";
-	cancelBtn.className =
-		"rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--cancel";
-	cancelBtn.setAttribute("data-action", "dialog-cancel");
-	cancelBtn.textContent = options.cancelText ?? "Cancel";
-
-	const confirmBtn = doc.createElement("button");
-	confirmBtn.type = "button";
-	const variantClass =
-		options.confirmVariant === "danger"
-			? "rsvp-confirm-dialog__btn--danger"
-			: "rsvp-confirm-dialog__btn--primary";
-	confirmBtn.className = `rsvp-confirm-dialog__btn ${variantClass}`;
-	confirmBtn.setAttribute("data-action", "dialog-confirm");
-	confirmBtn.textContent = options.confirmText ?? "Confirm";
-
-	function closeDialog(): void {
-		backdrop.remove();
-		doc.removeEventListener("keydown", handleKey);
-	}
-
-	function handleKey(ev: KeyboardEvent): void {
-		if (ev.key === "Escape") {
-			ev.preventDefault();
-			closeDialog();
-			options.onCancel?.();
-		}
-	}
-
-	cancelBtn.addEventListener("click", (ev) => {
-		ev.stopPropagation();
-		closeDialog();
-		options.onCancel?.();
-	});
-
-	confirmBtn.addEventListener("click", (ev) => {
-		ev.stopPropagation();
-		closeDialog();
-		void options.onConfirm();
-	});
-
-	backdrop.addEventListener("click", (ev) => {
-		if (ev.target === backdrop) {
-			closeDialog();
-			options.onCancel?.();
-		}
-	});
-
-	actions.append(cancelBtn, confirmBtn);
-	dialog.append(titleEl, messageEl, actions);
-	backdrop.append(dialog);
-	container.append(backdrop);
-	doc.addEventListener("keydown", handleKey);
-	cancelBtn.focus();
-}
+import {
+	type ConfirmDialogOptions,
+	showConfirmDialog,
+	showPromptDialog,
+} from "./dialog";
+export type { ConfirmDialogOptions };
+export { showConfirmDialog, showPromptDialog };
 
 let mockDirectoryPicker: (() => Promise<string | null>) | null = null;
 
@@ -202,48 +111,52 @@ export async function pickSyncDirectory(
 		return await mockDirectoryPicker();
 	}
 
-	try {
-		const dialogMod = (await import("@tauri-apps/plugin-dialog")) as {
-			open?: (options: {
-				title?: string;
-				directory?: boolean;
-				multiple?: boolean;
-			}) => Promise<string | string[] | null>;
-		};
-		if (typeof dialogMod?.open === "function") {
-			const res = await dialogMod.open({
-				title: "Select Syncthing Sync Folder",
-				directory: true,
-				multiple: false,
-			});
-			if (typeof res === "string") return res;
-			if (Array.isArray(res) && res.length > 0 && typeof res[0] === "string")
-				return res[0];
-			return null;
+	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+		try {
+			const dialogMod = (await import("@tauri-apps/plugin-dialog")) as {
+				open?: (options: {
+					title?: string;
+					directory?: boolean;
+					multiple?: boolean;
+				}) => Promise<string | string[] | null>;
+			};
+			if (typeof dialogMod?.open === "function") {
+				const res = await dialogMod.open({
+					title: "Select Syncthing Sync Folder",
+					directory: true,
+					multiple: false,
+				});
+				if (typeof res === "string") return res;
+				if (Array.isArray(res) && res.length > 0 && typeof res[0] === "string")
+					return res[0];
+				return null;
+			}
+		} catch {
+			// ignore
 		}
-	} catch {
-		// ignore
 	}
 
-	try {
-		const coreMod = await import("@tauri-apps/api/core");
-		if (typeof coreMod?.invoke === "function") {
-			const res = await coreMod.invoke<string | string[] | null>(
-				"plugin:dialog|open",
-				{
-					options: {
-						title: "Select Syncthing Sync Folder",
-						directory: true,
-						multiple: false,
+	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+		try {
+			const coreMod = await import("@tauri-apps/api/core");
+			if (typeof coreMod?.invoke === "function") {
+				const res = await coreMod.invoke<string | string[] | null>(
+					"plugin:dialog|open",
+					{
+						options: {
+							title: "Select Syncthing Sync Folder",
+							directory: true,
+							multiple: false,
+						},
 					},
-				},
-			);
-			if (typeof res === "string") return res;
-			if (Array.isArray(res) && res.length > 0 && typeof res[0] === "string")
-				return res[0];
+				);
+				if (typeof res === "string") return res;
+				if (Array.isArray(res) && res.length > 0 && typeof res[0] === "string")
+					return res[0];
+			}
+		} catch {
+			// ignore
 		}
-	} catch {
-		// ignore
 	}
 
 	if (typeof window !== "undefined" && "showDirectoryPicker" in window) {
@@ -287,15 +200,13 @@ export async function pickSyncDirectory(
 				input.click();
 			} catch {
 				input.remove();
-				if (
-					typeof window !== "undefined" &&
-					typeof window.prompt === "function"
-				) {
-					const res = window.prompt("Enter Syncthing directory path:");
+				void showPromptDialog(documentObj, {
+					title: "Syncthing Directory",
+					message: "Enter Syncthing directory path:",
+					placeholder: "/path/to/sync",
+				}).then((res) => {
 					resolve(res ? res.trim() : null);
-				} else {
-					resolve(null);
-				}
+				});
 			}
 		});
 	}

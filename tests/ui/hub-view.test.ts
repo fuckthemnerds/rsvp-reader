@@ -391,4 +391,54 @@ describe("createHubView", () => {
 
 		handle.destroy();
 	});
+
+	it("prompts with in-app confirmation modal before deleting a book", async () => {
+		const { handle } = setup();
+
+		await handle.render();
+
+		const deleteBtns = handle.element.querySelectorAll<HTMLButtonElement>(
+			".rsvp-hub-btn-delete",
+		);
+		expect(deleteBtns.length).toBeGreaterThan(0);
+		const firstDeleteBtn = deleteBtns[0];
+
+		// Click delete -> in-app modal appears
+		firstDeleteBtn?.click();
+
+		let dialog = handle.element.querySelector(".rsvp-confirm-dialog");
+		expect(dialog).not.toBeNull();
+		expect(
+			dialog?.querySelector(".rsvp-confirm-dialog__title")?.textContent,
+		).toBe("Remove Book");
+		expect(
+			dialog?.querySelector(".rsvp-confirm-dialog__message")?.textContent,
+		).toContain("Moby Dick");
+
+		// Cancel -> dialog dismissed
+		const cancelBtn = dialog?.querySelector<HTMLButtonElement>(
+			'[data-action="dialog-cancel"]',
+		);
+		cancelBtn?.click();
+		expect(handle.element.querySelector(".rsvp-confirm-dialog")).toBeNull();
+
+		// Click delete again -> confirm with danger button
+		firstDeleteBtn?.click();
+		dialog = handle.element.querySelector(".rsvp-confirm-dialog");
+		const confirmBtn = dialog?.querySelector<HTMLButtonElement>(
+			'[data-action="dialog-confirm"]',
+		);
+		expect(confirmBtn?.textContent).toBe("Remove");
+		expect(
+			confirmBtn?.classList.contains("rsvp-confirm-dialog__btn--danger"),
+		).toBe(true);
+
+		confirmBtn?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(handle.element.querySelector(".rsvp-confirm-dialog")).toBeNull();
+
+		handle.destroy();
+	});
 });

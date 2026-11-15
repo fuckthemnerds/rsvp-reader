@@ -1,6 +1,7 @@
 import type { Chunk } from "../engine/types";
 import { getAppSetting, setAppSetting } from "../storage/db";
 import { iconClose, iconUpload } from "./icons";
+import { showAlertDialog } from "./dialog";
 import type { ViewportHandle } from "./viewport";
 
 export type TextClarityMode = "subpixel" | "antialiased" | "auto";
@@ -193,7 +194,11 @@ export function createTypographyStudio(
 				fontFamilySelect.value = familyName;
 				root.style.fontFamily = `"${familyName}", sans-serif`;
 			} catch (err) {
-				alert(`Failed to load font: ${String(err)}`);
+				await showAlertDialog(element, {
+					title: "Font Error",
+					message: `Failed to load font: ${String(err)}`,
+					variant: "error",
+				});
 			}
 		}
 	});

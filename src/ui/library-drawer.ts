@@ -20,6 +20,7 @@ import {
 	type StoredBookRecord,
 } from "../storage/db";
 import { iconClose, iconLink, iconTrash, iconUpload } from "./icons";
+import { showAlertDialog, showConfirmDialog } from "./dialog";
 
 export interface LibraryDrawerHandle {
 	readonly element: HTMLElement;
@@ -143,7 +144,11 @@ export function createLibraryDrawer(
 			a.click();
 			URL.revokeObjectURL(url);
 		} catch (err) {
-			alert(`Export failed: ${String(err)}`);
+			await showAlertDialog(element, {
+				title: "Export Failed",
+				message: `Export failed: ${String(err)}`,
+				variant: "error",
+			});
 		}
 	});
 
@@ -157,13 +162,19 @@ export function createLibraryDrawer(
 			try {
 				const text = await file.text();
 				const res = await importBackup(text);
-				alert(
-					`Restored ${res.importedBooks} books and ${res.importedProgress} progress entries.`,
-				);
+				await showAlertDialog(element, {
+					title: "Backup Restored",
+					message: `Restored ${res.importedBooks} books and ${res.importedProgress} progress entries.`,
+					variant: "info",
+				});
 				restoreInput.value = "";
 				await refreshList();
 			} catch (err) {
-				alert(`Restore failed: ${String(err)}`);
+				await showAlertDialog(element, {
+					title: "Restore Failed",
+					message: `Restore failed: ${String(err)}`,
+					variant: "error",
+				});
 			}
 		}
 	});
@@ -244,7 +255,13 @@ export function createLibraryDrawer(
 				delBtn.append(iconTrash());
 				delBtn.addEventListener("click", async (e) => {
 					e.stopPropagation();
-					if (confirm(`Delete "${book.title}" from library?`)) {
+					const confirmed = await showConfirmDialog(element, {
+						title: "Delete Book",
+						message: `Delete "${book.title}" from library?`,
+						confirmText: "Delete",
+						variant: "danger",
+					});
+					if (confirmed) {
 						await deleteBook(book.id);
 						await refreshList();
 					}

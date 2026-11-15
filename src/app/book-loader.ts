@@ -22,6 +22,7 @@ import {
 } from "../storage/db";
 
 export { getAnnotationsForBook } from "../storage/db";
+import { showAlertDialog } from "../ui/dialog";
 
 import { fetchDashboardData } from "../storage/dashboard";
 import { getSqlDriver } from "../storage/driver";
@@ -214,16 +215,22 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 			});
 
 			if (!res.ok) {
-				alert(
-					`Ingestion failed: ${res.error.kind} ${"reason" in res.error ? res.error.reason : ""}`,
-				);
+				await showAlertDialog({
+					title: "Import Error",
+					message: `Ingestion failed: ${res.error.kind} ${"reason" in res.error ? res.error.reason : ""}`,
+					variant: "error",
+				});
 				return;
 			}
 
 			await saveBook(res.book);
 			await loadDocumentBook(res.book);
 		} catch (err) {
-			alert(`Import error: ${String(err)}`);
+			await showAlertDialog({
+				title: "Import Error",
+				message: `Import error: ${String(err)}`,
+				variant: "error",
+			});
 		}
 	}
 
@@ -234,7 +241,11 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 			await loadDocumentBook(res.book);
 			return true;
 		}
-		alert(`Failed to clip URL: ${res.error.reason}`);
+		await showAlertDialog({
+			title: "Import Error",
+			message: `Failed to clip URL: ${res.error.reason}`,
+			variant: "error",
+		});
 		return false;
 	}
 

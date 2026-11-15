@@ -19,7 +19,8 @@ import {
 } from "../storage/dashboard";
 import { deleteBook, getAppSetting, setAppSetting } from "../storage/db";
 import { iconLink, iconTrash, iconUpload } from "./icons";
-import { pickSyncDirectory, showConfirmDialog } from "./sidebar";
+import { pickSyncDirectory } from "./sidebar";
+import { showConfirmDialog } from "./dialog";
 
 export interface HubViewOptions {
 	readonly fetchData: () => Promise<DashboardData>;
@@ -405,7 +406,13 @@ export function createHubView(
 					delBtn.setAttribute("aria-label", `Delete ${book.title}`);
 					delBtn.append(iconTrash());
 					delBtn.addEventListener("click", async () => {
-						if (confirm(`Remove "${book.title}" from your library?`)) {
+						const confirmed = await showConfirmDialog(container, {
+							title: "Remove Book",
+							message: `Remove "${book.title}" from your library?`,
+							confirmText: "Remove",
+							variant: "danger",
+						});
+						if (confirmed) {
 							await deleteBook(book.bookId);
 							await render();
 						}

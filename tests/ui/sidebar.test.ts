@@ -11,6 +11,7 @@ import type { Annotation } from "../../src/storage/db";
 import {
 	createNotesPanel,
 	createSidebar,
+	pickSyncDirectory,
 	type SidebarOptions,
 } from "../../src/ui/sidebar";
 
@@ -512,6 +513,47 @@ describe("createSidebar", () => {
 		expect(lockBtn?.classList.contains("is-locked")).toBe(false);
 
 		handle.destroy();
+	});
+
+	it("prompts with in-app prompt dialog for manual Syncthing directory fallback when picker fails", async () => {
+		const origClick = HTMLElement.prototype.click;
+		const clickSpy = vi
+			.spyOn(HTMLElement.prototype, "click")
+			.mockImplementation(function (this: HTMLElement) {
+				if (this.tagName === "INPUT") {
+					throw new Error("File picker not supported in environment");
+				}
+				return origClick.call(this);
+			});
+
+		try {
+			const pickPromise = pickSyncDirectory(document);
+			for (let i = 0; i < 10; i++) {
+				await Promise.resolve();
+			}
+
+			const dialog = document.querySelector(".rsvp-confirm-dialog");
+			expect(dialog).not.toBeNull();
+			expect(
+				dialog?.querySelector(".rsvp-confirm-dialog__title")?.textContent,
+			).toBe("Syncthing Directory");
+
+			const input = dialog?.querySelector<HTMLInputElement>(
+				".rsvp-dialog__input",
+			);
+			expect(input).not.toBeNull();
+			if (input) input.value = "/home/user/syncthing";
+
+			const confirmBtn = dialog?.querySelector<HTMLButtonElement>(
+				'[data-action="dialog-confirm"]',
+			);
+			confirmBtn?.click();
+
+			const selected = await pickPromise;
+			expect(selected).toBe("/home/user/syncthing");
+		} finally {
+			clickSpy.mockRestore();
+		}
 	});
 });
 
