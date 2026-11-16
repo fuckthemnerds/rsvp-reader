@@ -26,6 +26,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 19: Tauri Native Packaging & Platform Hardening** — Linux Wayland bundle build via nix-shell, GPU/Wayland diagnostics telemetry (PLAT-06), and Android target setup with storage permissions & ACTION_SEND intent filter (PLAT-08)
 - [x] **Phase 20: Sync Conflict UI & Reading Precision** — Interactive visual sync conflict resolution UI (SYNC-04), deep Foliate CFI round-trip positioning (ING-08), and CI coverage enforcement (QA-04)
 - [x] **Phase 21: Linux File Chooser Schema Fix & In-App Native Dialogs** — Fix GSettings schema 'org.gtk.Settings.FileChooser' crash in Linux Tauri runtime and replace all browser dialogs with native Carbon in-app modals
+- [ ] **Phase 22: Mobile Responsive Reader UI & Touch HUD** — Hybrid mobile bottom transport/WPM deck, on-stage pause/resume cue, responsive chunk & context font scaling without horizontal clipping, `100dvh` safe-area layout, and full-width Carbon mobile drawer ergonomics
 
 ## Phase Details
 
@@ -298,9 +299,22 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 **Plans**: 2 created (2 complete, verified)
 **Status**: ✅ Complete
 
+### Phase 22: Mobile Responsive Reader UI & Touch HUD
+**Goal**: Redesign the mobile viewport (`<= 640px`, 360–412px phones) with a Hybrid thumb-friendly layout: keep Carbon drawers and Chunk/ORP pills while eliminating horizontal chunk/context clipping, replacing the cramped bottom bar with a `>=44px` transport & WPM slider/stepper deck, adding an unobtrusive on-stage pause/resume cue, and fixing `100dvh` / safe-area / full-width sidebar ergonomics without breaking desktop layout or the three-column anti-jitter ORP invariant.
+**Depends on**: Phase 21
+**Requirements**: MOB-01, MOB-02, MOB-03
+**Success Criteria** (what must be TRUE):
+  1. On a 360–412px mobile viewport, 1–4 word chunks up to `L_max ≈ 28` and dimmed context lines fit within the stage width with zero horizontal clipping (`scrollWidth <= innerWidth`) while keeping the three-column anti-jitter ORP pivot grid pinned (`<0.05px` variance in Playwright).
+  2. On mobile (`<= 640px`), the bottom HUD presents a non-wrapping progress/time-left indicator, WPM slider + ±10 steppers with tap-to-type readout (50–1500), Chunk Size (`1–4w`) and Highlight (`ORP`/`Bionic`) quick-pills, and `>=44px` touch transport controls (`|< << ▶ >> >|`).
+  3. When paused on mobile (with Pause View off), a subtle on-stage pause/resume indicator (`Paused` / `Resume`) guides tap/hold reading without blocking touch gestures (`touch.ts`).
+  4. `#app` uses `100dvh` (with `100vh` fallback) and `env(safe-area-inset-*)`, and `.rsvp-sidebar` expands cleanly (`100vw`) with stacked Sync Folder controls on `<= 640px`, while desktop (`> 640px`) remains unchanged and clean.
+  5. Vitest UI tests and a Playwright mobile viewport check (`390×844`) verify layout bounds, zero horizontal overflow, zero ORP jitter, and transport/WPM controls.
+**Plans**: 3 created (3 pending: `22-01-PLAN.md`, `22-02-PLAN.md`, `22-03-PLAN.md`)
+**Status**: Ready for execution
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → ... → 20 → 21
+Phases execute in numeric order: 1 → ... → 21 → 22
 
-[██████████] 100% (21/21 phases complete)
+[█████████░] 95% (21/22 phases complete)

@@ -128,6 +128,12 @@
 - [x] **PLAT-09**: Linux GTK file chooser GSettings schema detection and auto-configuration to prevent crashes on file picker invocation
 - [x] **UI-06**: In-app Carbon-styled dialogs (`showConfirmDialog`, `showAlertDialog`, `showPromptDialog`) replacing all native browser dialogs (`window.confirm`, `window.alert`, `window.prompt`)
 
+### Mobile Responsive UI & Touch Reader (Phase 22)
+
+- [ ] **MOB-01**: Responsive RSVP reader stage & typography auto-scaling so 1–4 word chunks and context lines never clip horizontally on 360–412px phone viewports while preserving the three-column anti-jitter ORP grid invariant
+- [ ] **MOB-02**: Hybrid thumb-friendly mobile bottom HUD (`<= 640px`) with clean progress/time readout, WPM slider + ±10 steppers & tap-to-type readout, Chunk/ORP quick-pills, and `>=44px` transport buttons (`|< << ▶ >> >|`)
+- [ ] **MOB-03**: On-stage pause/resume cue (`Paused` / `Resume` + tap/hold support), `100dvh` safe-area layout sizing, and full-width (`100vw`) mobile sidebar drawer ergonomics
+
 ### Future
 
 - **SYNC-04**: Configurable sync conflict resolution UI (manual merge)
@@ -221,12 +227,15 @@
 | FONT-01 | Phase 17 | Complete |
 | PLAT-09 | Phase 21 (21-01) | Complete |
 | UI-06 | Phase 21 (21-02) | Complete |
+| MOB-01 | Phase 22 | Pending |
+| MOB-02 | Phase 22 | Pending |
+| MOB-03 | Phase 22 | Pending |
 
 **Coverage:**
-- Requirements: 72 total
-- Mapped to phases: 72
+- Requirements: 75 total
+- Mapped to phases: 75
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-11-12 with Phase 21 Linux hardening and in-app dialog system*
+*Last updated: 2026-11-16 with Phase 22 mobile responsive UI and touch reader requirements*

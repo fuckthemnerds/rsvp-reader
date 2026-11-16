@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: quality-and-platform-hardening
-status: complete
-stopped_at: "2026-11-15T16:54:00+01:00"
-last_updated: "2026-11-15T16:54:00+01:00"
-last_activity: "2026-11-15 -- Phase 21 complete and verified (7/7 must-haves). All 21 phases complete (45/45 plans verified)."
+status: planning-complete
+stopped_at: "2026-11-16T20:45:00+01:00"
+last_updated: "2026-11-16T20:45:00+01:00"
+last_activity: "2026-11-16 -- Phase 22 planned (3 plans across 3 waves, verified by plan-checker)."
 progress:
-  total_phases: 21
+  total_phases: 22
   completed_phases: 21
-  total_plans: 45
+  total_plans: 48
   completed_plans: 45
-  percent: 100
+  percent: 95
 ---
 
 # Project State
@@ -21,15 +21,19 @@ progress:
 See: .planning/PROJECT.md (updated: 2026-11-08)
 
 **Core value:** If everything else fails, the RSVP viewport must keep the pivot glyph pinned to a fixed pixel column with zero horizontal jitter while chunks advance.
-**Current focus:** All 21 roadmap phases completed and verified.
+**Current focus:** Phase 22 — Mobile Responsive Reader UI & Touch HUD (3 plans ready for execution).
 
 ## Current Position
 
-Phase: 21 of 21 (Linux File Chooser Schema Fix & In-App Native Dialogs)
-Status: Complete (all 2 plans verified)
-Last activity: 2026-11-15 -- Phase 21 complete: 7/7 must-haves verified by independent verifier. 629 Vitest tests passing, 9 Rust tests passing, 0 browser dialog calls remaining in `src/`, GSettings schema discovery wired before GTK init.
+- **Phase**: 22 of 22 (Mobile Responsive Reader UI & Touch HUD)
+- **Task**: Planning complete (3 plans across 3 waves)
+- **Status**: Ready for execution
+- **Last activity**: 2026-11-16 -- Phase 22 researched and planned (`22-01-PLAN.md`, `22-02-PLAN.md`, `22-03-PLAN.md`).
 
-Progress: [██████████] 100%
+## Next Steps
+1. `/execute 22`
+
+Progress: [█████████░] 95% (21/22 phases complete)
 
 ## Performance Metrics
 
@@ -64,6 +68,7 @@ Progress: [██████████] 100%
 | 19 | 2 | Complete (Tauri Native Packaging & Platform Hardening) |
 | 20 | 2 | Complete (Sync Conflict UI & Reading Precision) |
 | 21 | 2 | Complete (Linux File Chooser Schema Fix & In-App Native Dialogs) |
+| 22 | 3 | Planned (Mobile Responsive Reader UI & Touch HUD) |
 
 ## Accumulated Context
 
