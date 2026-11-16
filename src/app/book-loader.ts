@@ -571,6 +571,7 @@ export function attachControls(
 	stage: HTMLElement,
 	options: {
 		togglePlay: () => void;
+		isPlaying?: () => boolean;
 		stepWpm: (d: -1 | 1) => void;
 		next: () => void;
 		prev: () => void;
@@ -585,6 +586,12 @@ export function attachControls(
 ): void {
 	attachTouchControls(stage, {
 		onTogglePlay: options.togglePlay,
+		onLongPressStart: () => {
+			if (!options.isPlaying?.()) options.togglePlay();
+		},
+		onLongPressEnd: () => {
+			if (options.isPlaying?.()) options.togglePlay();
+		},
 		onStepWpm: (delta: number) => options.stepWpm(delta > 0 ? 1 : -1),
 		onNextChunk: options.next,
 		onPrevChunk: options.prev,

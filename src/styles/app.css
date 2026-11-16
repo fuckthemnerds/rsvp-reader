@@ -300,6 +300,10 @@ body.is-reading .controls-wrapper:hover {
 	touch-action: none;
 }
 
+.rsvp-pause-cue {
+	display: none;
+}
+
 .viewport-host {
 	position: relative;
 	width: 100%;
@@ -2185,6 +2189,35 @@ body.is-reading .controls-wrapper:hover {
 	}
 	.rsvp-hub-books-grid {
 		grid-template-columns: 1fr;
+	}
+
+	.rsvp-pause-cue {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		position: absolute;
+		bottom: var(--cds-spacing-05);
+		left: 50%;
+		transform: translateX(-50%);
+		pointer-events: none;
+		z-index: 10;
+		padding: var(--cds-spacing-02) var(--cds-spacing-04);
+		background: rgba(22, 22, 22, 0.85);
+		backdrop-filter: blur(4px);
+		border: 1px solid var(--cds-border-subtle);
+		border-radius: 9999px;
+		font-size: 13px;
+		color: var(--cds-text-secondary);
+		white-space: nowrap;
+		transition: opacity 0.2s ease;
+	}
+
+	body.is-reading .rsvp-pause-cue {
+		display: none !important;
+	}
+
+	.stage:has(.rsvp-reader-context.is-open) .rsvp-pause-cue {
+		display: none !important;
 	}
 }
 

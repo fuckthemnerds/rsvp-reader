@@ -12,6 +12,8 @@
 export interface TouchControllerOptions {
 	readonly onStartHold?: () => void;
 	readonly onEndHold?: () => void;
+	readonly onLongPressStart?: () => void;
+	readonly onLongPressEnd?: () => void;
 	readonly onStepWpm: (delta: number) => void;
 	readonly onNextChunk: () => void;
 	readonly onPrevChunk: () => void;
@@ -31,22 +33,44 @@ export function attachTouchControls(
 	let startY = 0;
 	let startTime = 0;
 	let isHolding = false;
+	let longPressTimer: ReturnType<typeof setTimeout> | undefined;
+	let longPressed = false;
 
 	const MIN_SWIPE_DISTANCE = 48;
 	const MAX_SWIPE_TIME = 450;
+	const LONG_PRESS_MS = 280;
 
 	const handleStart = (clientX: number, clientY: number) => {
 		startX = clientX;
 		startY = clientY;
 		startTime = Date.now();
 		isHolding = true;
-		options.onStartHold?.();
+		if (options.onStartHold) {
+			options.onStartHold();
+		} else if (options.onLongPressStart) {
+			longPressed = false;
+			clearTimeout(longPressTimer);
+			longPressTimer = setTimeout(() => {
+				longPressed = true;
+				options.onLongPressStart?.();
+			}, LONG_PRESS_MS);
+		}
 	};
 
 	const handleEnd = (clientX: number, clientY: number) => {
 		if (!isHolding) return;
 		isHolding = false;
-		options.onEndHold?.();
+		clearTimeout(longPressTimer);
+
+		if (options.onStartHold) {
+			options.onEndHold?.();
+		}
+
+		if (longPressed) {
+			longPressed = false;
+			options.onLongPressEnd?.();
+			return;
+		}
 
 		const deltaX = clientX - startX;
 		const deltaY = clientY - startY;
@@ -80,9 +104,16 @@ export function attachTouchControls(
 	};
 
 	const handleCancel = () => {
+		clearTimeout(longPressTimer);
 		if (isHolding) {
 			isHolding = false;
-			options.onEndHold?.();
+			if (options.onStartHold) {
+				options.onEndHold?.();
+			}
+			if (longPressed) {
+				longPressed = false;
+				options.onLongPressEnd?.();
+			}
 		}
 	};
 
@@ -100,6 +131,15 @@ export function attachTouchControls(
 		}
 		e.preventDefault();
 		handleStart(e.clientX, e.clientY);
+	};
+
+	const onPointerMove = (e: PointerEvent) => {
+		if (!e.isPrimary || !isHolding) return;
+		const deltaX = Math.abs(e.clientX - startX);
+		const deltaY = Math.abs(e.clientY - startY);
+		if (deltaX >= 24 || deltaY >= 24) {
+			clearTimeout(longPressTimer);
+		}
 	};
 
 	const onPointerUp = (e: PointerEvent) => {
@@ -135,6 +175,7 @@ export function attachTouchControls(
 					: undefined));
 
 	element.addEventListener("pointerdown", onPointerDown);
+	win?.addEventListener("pointermove", onPointerMove);
 	win?.addEventListener("pointerup", onPointerUp);
 	win?.addEventListener("pointercancel", onPointerCancel);
 	element.addEventListener("wheel", onWheel, { passive: false });
@@ -142,7 +183,9 @@ export function attachTouchControls(
 
 	return {
 		destroy: () => {
+			clearTimeout(longPressTimer);
 			element.removeEventListener("pointerdown", onPointerDown);
+			win?.removeEventListener("pointermove", onPointerMove);
 			win?.removeEventListener("pointerup", onPointerUp);
 			win?.removeEventListener("pointercancel", onPointerCancel);
 			element.removeEventListener("wheel", onWheel);

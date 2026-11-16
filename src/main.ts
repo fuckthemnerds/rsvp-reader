@@ -88,6 +88,15 @@ stage.className = "stage";
 viewport.element.classList.add("viewport-host");
 stage.append(viewport.element);
 
+const pauseCue = doc.createElement("div");
+pauseCue.className = "rsvp-pause-cue";
+pauseCue.setAttribute("role", "status");
+pauseCue.setAttribute("aria-live", "polite");
+const pauseCueSpan = doc.createElement("span");
+pauseCueSpan.textContent = "Paused — tap or hold to read";
+pauseCue.append(pauseCueSpan);
+stage.append(pauseCue);
+
 const topBar = createTopBar(doc, {
 	initialTitle: currentBookTitle,
 	onToggleMenu: () => sidebar?.toggle(),
@@ -155,6 +164,12 @@ function render(state: PlayerState): void {
 	controlsBar.setWordsPerChunk(wordsPerChunk);
 	controlsBar.setHighlightMode(state.highlightMode);
 	controlsBar.setPlaying(state.playing);
+
+	const isContextOpen =
+		Boolean(pauseView?.isOpen()) ||
+		doc.querySelector(".rsvp-reader-context")?.classList.contains("is-open") ===
+			true;
+	pauseCue.style.display = state.playing || isContextOpen ? "none" : "";
 
 	if (idx >= 0 && state.chunk) {
 		const tok = state.chunk.tokens[0];
@@ -327,6 +342,7 @@ const libraryDrawer = createLibraryDrawer(doc, {
 attachControls(stage, {
 	togglePlay: () =>
 		player?.getState().playing ? player.pause() : player?.play(),
+	isPlaying: () => Boolean(player?.getState().playing),
 	stepWpm: (d) => handleStepWpm(d > 0 ? 1 : -1),
 	next: () => player?.next(),
 	prev: () => player?.prev(),
