@@ -577,7 +577,11 @@ export function createPauseView(
 		const elemRect = element.getBoundingClientRect();
 		toolbar.style.display = "flex";
 		toolbar.style.position = "absolute";
-		toolbar.style.left = `${Math.max(10, rect.left - elemRect.left)}px`;
+		const rawLeft = rect.left - elemRect.left;
+		const toolbarWidth = toolbar.offsetWidth || 220;
+		const maxLeft = Math.max(10, elemRect.width - toolbarWidth - 10);
+		const clampedLeft = Math.min(maxLeft, Math.max(10, rawLeft));
+		toolbar.style.left = `${clampedLeft}px`;
 		toolbar.style.top = `${Math.max(10, rect.top - elemRect.top - 46)}px`;
 	}
 

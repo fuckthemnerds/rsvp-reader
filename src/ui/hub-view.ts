@@ -572,9 +572,6 @@ export function createHubView(
 
 			const folderRow = doc.createElement("div");
 			folderRow.className = "rsvp-hub-sync-folder-row";
-			folderRow.style.display = "flex";
-			folderRow.style.gap = "0.5rem";
-			folderRow.style.alignItems = "center";
 
 			const folderInput = doc.createElement("input");
 			folderInput.type = "text";
@@ -582,6 +579,7 @@ export function createHubView(
 			folderInput.placeholder = "Syncthing directory path...";
 			folderInput.setAttribute("aria-label", "Sync Folder Path");
 			folderInput.style.flex = "1";
+			folderInput.style.minWidth = "0";
 			folderInput.style.background = "var(--cds-field, #262626)";
 			folderInput.style.color = "var(--cds-text-primary, #f4f4f4)";
 

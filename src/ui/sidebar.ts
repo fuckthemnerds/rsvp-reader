@@ -812,9 +812,6 @@ export function createSidebar(
 
 	const syncRow = doc.createElement("div");
 	syncRow.className = "rsvp-sidebar-sync-row";
-	syncRow.style.display = "flex";
-	syncRow.style.gap = "0.35rem";
-	syncRow.style.alignItems = "center";
 
 	const syncInput = doc.createElement("input");
 	syncInput.type = "text";
