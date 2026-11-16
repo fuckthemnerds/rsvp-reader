@@ -130,9 +130,9 @@
 
 ### Mobile Responsive UI & Touch Reader (Phase 22)
 
-- [ ] **MOB-01**: Responsive RSVP reader stage & typography auto-scaling so 1–4 word chunks and context lines never clip horizontally on 360–412px phone viewports while preserving the three-column anti-jitter ORP grid invariant
-- [ ] **MOB-02**: Hybrid thumb-friendly mobile bottom HUD (`<= 640px`) with clean progress/time readout, WPM slider + ±10 steppers & tap-to-type readout, Chunk/ORP quick-pills, and `>=44px` transport buttons (`|< << ▶ >> >|`)
-- [ ] **MOB-03**: On-stage pause/resume cue (`Paused` / `Resume` + tap/hold support), `100dvh` safe-area layout sizing, and full-width (`100vw`) mobile sidebar drawer ergonomics
+- [x] **MOB-01**: Responsive RSVP reader stage & typography auto-scaling so 1–4 word chunks and context lines never clip horizontally on 360–412px phone viewports while preserving the three-column anti-jitter ORP grid invariant
+- [x] **MOB-02**: Hybrid thumb-friendly mobile bottom HUD (`<= 640px`) with clean progress/time readout, WPM slider + ±10 steppers & tap-to-type readout, Chunk/ORP quick-pills, and `>=44px` transport buttons (`|< << ▶ >> >|`)
+- [x] **MOB-03**: On-stage pause/resume cue (`Paused` / `Resume` + tap/hold support), `100dvh` safe-area layout sizing, and full-width (`100vw`) mobile sidebar drawer ergonomics
 
 ### Future
 
@@ -227,9 +227,9 @@
 | FONT-01 | Phase 17 | Complete |
 | PLAT-09 | Phase 21 (21-01) | Complete |
 | UI-06 | Phase 21 (21-02) | Complete |
-| MOB-01 | Phase 22 | Pending |
-| MOB-02 | Phase 22 | Pending |
-| MOB-03 | Phase 22 | Pending |
+| MOB-01 | Phase 22 (22-01) | Complete |
+| MOB-02 | Phase 22 (22-02) | Complete |
+| MOB-03 | Phase 22 (22-03) | Complete |
 
 **Coverage:**
 - Requirements: 75 total

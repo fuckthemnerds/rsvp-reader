@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: quality-and-platform-hardening
-status: planning-complete
-stopped_at: "2026-11-16T20:45:00+01:00"
-last_updated: "2026-11-16T20:45:00+01:00"
-last_activity: "2026-11-16 -- Phase 22 planned (3 plans across 3 waves, verified by plan-checker)."
+status: complete
+stopped_at: "2026-11-16T21:30:00+01:00"
+last_updated: "2026-11-16T21:30:00+01:00"
+last_activity: "2026-11-16 -- Phase 22 complete and verified (17/17 must-haves). All 22 phases complete (48/48 plans verified)."
 progress:
   total_phases: 22
-  completed_phases: 21
+  completed_phases: 22
   total_plans: 48
-  completed_plans: 45
-  percent: 95
+  completed_plans: 48
+  percent: 100
 ---
 
 # Project State
@@ -21,19 +21,22 @@ progress:
 See: .planning/PROJECT.md (updated: 2026-11-08)
 
 **Core value:** If everything else fails, the RSVP viewport must keep the pivot glyph pinned to a fixed pixel column with zero horizontal jitter while chunks advance.
-**Current focus:** Phase 22 — Mobile Responsive Reader UI & Touch HUD (3 plans ready for execution).
+**Current focus:** All 22 roadmap phases completed and verified.
 
 ## Current Position
 
 - **Phase**: 22 of 22 (Mobile Responsive Reader UI & Touch HUD)
-- **Task**: Planning complete (3 plans across 3 waves)
-- **Status**: Ready for execution
-- **Last activity**: 2026-11-16 -- Phase 22 researched and planned (`22-01-PLAN.md`, `22-02-PLAN.md`, `22-03-PLAN.md`).
+- **Task**: All tasks complete
+- **Status**: Complete (all 3 plans verified)
+- **Last activity**: 2026-11-16 -- Phase 22 verified (17/17 must-haves passed): 651 Vitest tests passing, `npm run test:jitter` (`0.0078px`), `npm run test:mobile` (`390x844` & `360x800` zero overflow, `>=44px` hit targets, `<0.05px` ORP variance).
+
+## Last Session Summary
+Phase 22 executed successfully. 3 plans, 6 tasks completed and verified.
 
 ## Next Steps
-1. `/execute 22`
+1. Test the updated mobile UI on your phone over Wi-Fi (`npm run dev -- --host`) or run `npm run test:mobile`.
 
-Progress: [█████████░] 95% (21/22 phases complete)
+Progress: [██████████] 100% (22/22 phases complete)
 
 ## Performance Metrics
 
@@ -68,7 +71,7 @@ Progress: [█████████░] 95% (21/22 phases complete)
 | 19 | 2 | Complete (Tauri Native Packaging & Platform Hardening) |
 | 20 | 2 | Complete (Sync Conflict UI & Reading Precision) |
 | 21 | 2 | Complete (Linux File Chooser Schema Fix & In-App Native Dialogs) |
-| 22 | 3 | Planned (Mobile Responsive Reader UI & Touch HUD) |
+| 22 | 3 | Complete (Mobile Responsive Reader UI & Touch HUD) |
 
 ## Accumulated Context
 

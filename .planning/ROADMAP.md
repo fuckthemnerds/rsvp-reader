@@ -26,7 +26,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 19: Tauri Native Packaging & Platform Hardening** — Linux Wayland bundle build via nix-shell, GPU/Wayland diagnostics telemetry (PLAT-06), and Android target setup with storage permissions & ACTION_SEND intent filter (PLAT-08)
 - [x] **Phase 20: Sync Conflict UI & Reading Precision** — Interactive visual sync conflict resolution UI (SYNC-04), deep Foliate CFI round-trip positioning (ING-08), and CI coverage enforcement (QA-04)
 - [x] **Phase 21: Linux File Chooser Schema Fix & In-App Native Dialogs** — Fix GSettings schema 'org.gtk.Settings.FileChooser' crash in Linux Tauri runtime and replace all browser dialogs with native Carbon in-app modals
-- [ ] **Phase 22: Mobile Responsive Reader UI & Touch HUD** — Hybrid mobile bottom transport/WPM deck, on-stage pause/resume cue, responsive chunk & context font scaling without horizontal clipping, `100dvh` safe-area layout, and full-width Carbon mobile drawer ergonomics
+- [x] **Phase 22: Mobile Responsive Reader UI & Touch HUD** — Hybrid mobile bottom transport/WPM deck, on-stage pause/resume cue, responsive chunk & context font scaling without horizontal clipping, `100dvh` safe-area layout, and full-width Carbon mobile drawer ergonomics
 
 ## Phase Details
 
@@ -309,12 +309,12 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
   3. When paused on mobile (with Pause View off), a subtle on-stage pause/resume indicator (`Paused` / `Resume`) guides tap/hold reading without blocking touch gestures (`touch.ts`).
   4. `#app` uses `100dvh` (with `100vh` fallback) and `env(safe-area-inset-*)`, and `.rsvp-sidebar` expands cleanly (`100vw`) with stacked Sync Folder controls on `<= 640px`, while desktop (`> 640px`) remains unchanged and clean.
   5. Vitest UI tests and a Playwright mobile viewport check (`390×844`) verify layout bounds, zero horizontal overflow, zero ORP jitter, and transport/WPM controls.
-**Plans**: 3 created (3 pending: `22-01-PLAN.md`, `22-02-PLAN.md`, `22-03-PLAN.md`)
-**Status**: Ready for execution
+**Plans**: 3 created (3 complete, verified)
+**Status**: ✅ Complete
 
 ## Progress
 
 **Execution Order:**
 Phases execute in numeric order: 1 → ... → 21 → 22
 
-[█████████░] 95% (21/22 phases complete)
+[██████████] 100% (22/22 phases complete)
