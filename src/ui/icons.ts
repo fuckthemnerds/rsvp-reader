@@ -153,6 +153,16 @@ export function iconArrowLeft(): SVGSVGElement {
 	);
 }
 
+/** Carbon Arrow Right 16px */
+export function iconArrowRight(): SVGSVGElement {
+	return createSvg(
+		16,
+		16,
+		"0 0 32 32",
+		"M18 6l-1.4 1.4 7.6 7.6H4v2h20.2l-7.6 7.6L18 26l10-10z",
+	);
+}
+
 /** Carbon Checkmark 16px */
 export function iconCheckmark(): SVGSVGElement {
 	return createSvg(

@@ -90,48 +90,38 @@ const { chromium } = require('playwright');
       }
       console.log('Pre/Post viewport cell bounds: OK');
 
-      // 4. Assert all 5 transport buttons exist with computed width >= 44 and height >= 44
-      const transportButtons = await page.evaluate(() => {
-        const btns = Array.from(document.querySelectorAll('.rsvp-transport-btn'));
-        return btns.map((b) => {
-          const rect = b.getBoundingClientRect();
-          return {
-            action: b.getAttribute('data-action') || '',
-            width: rect.width,
-            height: rect.height,
-          };
+      // 4. Transport: exactly prev, next, full-text; all inline in ONE row with the other controls
+      const rowInfo = await page.evaluate(() => {
+        const sel = ['.wpm-control-group', '.rsvp-chunk-btn', '.rsvp-mode-pill', '[data-action="prev-chunk"]', '[data-action="next-chunk"]', '[data-action="open-context"]'];
+        const rects = sel.map((q) => {
+          const el = document.querySelector(q);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return { q, top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height };
         });
-      });
-      console.log(`Found ${transportButtons.length} transport buttons`);
-      if (transportButtons.length !== 5) {
-        throw new Error(`Expected 5 transport buttons, got ${transportButtons.length}`);
-      }
-      for (const btn of transportButtons) {
-        console.log(`  Button [${btn.action}]: ${btn.width.toFixed(1)}px x ${btn.height.toFixed(1)}px`);
-        if (btn.width < 44 || btn.height < 44) {
-          throw new Error(
-            `Transport button [${btn.action}] hit target below 44px: ${btn.width}px x ${btn.height}px`
-          );
-        }
-      }
-
-      // 5. Assert WPM slider exists (min="50", max="1500", step="10")
-      const sliderAttrs = await page.evaluate(() => {
-        const slider = document.querySelector('.wpm-slider');
-        if (!slider) return null;
         return {
-          min: slider.getAttribute('min'),
-          max: slider.getAttribute('max'),
-          step: slider.getAttribute('step'),
+          rects,
+          slider: !!document.querySelector('.wpm-slider'),
+          play: !!document.querySelector('.rsvp-transport-play'),
+          extra: document.querySelectorAll('.rsvp-transport-btn').length,
+          innerWidth: window.innerWidth,
         };
       });
-      if (!sliderAttrs) throw new Error('WPM slider (.wpm-slider) not found');
-      if (sliderAttrs.min !== '50' || sliderAttrs.max !== '1500' || sliderAttrs.step !== '10') {
-        throw new Error(
-          `WPM slider attributes invalid: min=${sliderAttrs.min}, max=${sliderAttrs.max}, step=${sliderAttrs.step}`
-        );
+      if (rowInfo.slider) throw new Error('WPM slider should be removed');
+      if (rowInfo.play) throw new Error('Play transport button should be removed');
+      if (rowInfo.extra !== 3) throw new Error('Expected 3 transport buttons, got ' + rowInfo.extra);
+      for (const r of rowInfo.rects) {
+        if (!r) throw new Error('A control is missing from the bar');
+        if (r.right > rowInfo.innerWidth + 0.5 || r.left < -0.5) {
+          throw new Error('Control ' + r.q + ' overflows viewport horizontally: ' + r.left + '..' + r.right);
+        }
+        if (r.h < 40) throw new Error('Control ' + r.q + ' shorter than 40px: ' + r.h);
       }
-      console.log('WPM slider verified: min 50, max 1500, step 10');
+      const tops = rowInfo.rects.map((r) => r.top);
+      if (Math.max(...tops) - Math.min(...tops) > 8) {
+        throw new Error('Controls are not on a single inline row: tops=' + tops.join(','));
+      }
+      console.log('Compact single-row bar: OK');
 
       // 6. Assert .rsvp-pause-cue exists and is visible when paused
       const initialCue = await page.evaluate(() => {
@@ -149,26 +139,32 @@ const { chromium } = require('playwright');
       console.log('Pause cue visible when paused: OK');
 
       // 7. Tap Play transport button: assert body.is-reading becomes true and play button changes to pause
-      await page.click('.rsvp-transport-play');
+      await page.keyboard.press('Space');
       await page.waitForTimeout(300);
 
       const playingState = await page.evaluate(() => {
         const isReading = document.body.classList.contains('is-reading');
-        const playBtn = document.querySelector('.rsvp-transport-play');
-        const ariaLabel = playBtn ? playBtn.getAttribute('aria-label') : null;
-        const cue = document.querySelector('.rsvp-pause-cue');
+                const cue = document.querySelector('.rsvp-pause-cue');
         const cueDisplay = cue ? window.getComputedStyle(cue).display : 'none';
-        return { isReading, ariaLabel, cueDisplay };
+        return { isReading, cueDisplay };
       });
       console.log('Playing state:', playingState);
       if (!playingState.isReading) {
         throw new Error('Expected body.is-reading to be true after clicking play button');
       }
-      if (playingState.ariaLabel !== 'Pause') {
-        throw new Error(`Expected play button aria-label to be 'Pause', got '${playingState.ariaLabel}'`);
-      }
       if (playingState.cueDisplay !== 'none') {
         throw new Error(`.rsvp-pause-cue expected to be hidden when playing, got display: ${playingState.cueDisplay}`);
+      }
+
+      // 7b. While reading, everything except the word is hidden
+      await page.waitForTimeout(400);
+      const hidden = await page.evaluate(() => {
+        const op = (q) => { const e = document.querySelector(q); return e ? parseFloat(getComputedStyle(e).opacity) : 0; };
+        return { top: op('.top-bar'), controls: op('.controls-wrapper'), above: op('.rsvp-context-lines--above'), below: op('.rsvp-context-lines--below') };
+      });
+      console.log('Opacity while reading:', hidden);
+      for (const [k, v] of Object.entries(hidden)) {
+        if (v > 0.01) throw new Error('Element ' + k + ' should be hidden while reading, opacity=' + v);
       }
 
       // 8. Advance frames and sample pivot cell center x across 10 samples (assert variance <= 0.05px)
@@ -191,22 +187,17 @@ const { chromium } = require('playwright');
       }
 
       // 9. Tap Pause transport button: assert playback pauses
-      await page.click('.rsvp-transport-play');
+      await page.keyboard.press('Space');
       await page.waitForTimeout(300);
       const pausedState = await page.evaluate(() => {
         const isReading = document.body.classList.contains('is-reading');
-        const playBtn = document.querySelector('.rsvp-transport-play');
-        const ariaLabel = playBtn ? playBtn.getAttribute('aria-label') : null;
-        const cue = document.querySelector('.rsvp-pause-cue');
+                const cue = document.querySelector('.rsvp-pause-cue');
         const cueDisplay = cue ? window.getComputedStyle(cue).display : 'none';
-        return { isReading, ariaLabel, cueDisplay };
+        return { isReading, cueDisplay };
       });
       console.log('Paused state:', pausedState);
       if (pausedState.isReading) {
         throw new Error('Expected playback to pause after clicking pause button');
-      }
-      if (pausedState.ariaLabel !== 'Play') {
-        throw new Error(`Expected button aria-label to be 'Play' when paused, got '${pausedState.ariaLabel}'`);
       }
       if (pausedState.cueDisplay === 'none') {
         throw new Error('.rsvp-pause-cue expected to be visible after pausing');

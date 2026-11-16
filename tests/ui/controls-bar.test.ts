@@ -2,8 +2,8 @@
 /**
  * Tests for ControlsBar Component.
  *
- * Verifies WPM range slider synchronization, 5-button transport deck,
- * player state syncing (setPlaying), progress updates, and steppers.
+ * Verifies the compact inline bar: WPM steppers, prev/next arrows,
+ * one full-text button, playing state class, and progress updates.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -31,72 +31,14 @@ describe("createControlsBar", () => {
 		const readout = bar.element.querySelector(".wpm-readout");
 		expect(readout?.textContent).toBe("350 WPM");
 
-		const slider = bar.element.querySelector<HTMLInputElement>(".wpm-slider");
-		expect(slider).not.toBeNull();
-		expect(slider?.value).toBe("350");
-		expect(slider?.min).toBe("50");
-		expect(slider?.max).toBe("1500");
-		expect(slider?.step).toBe("10");
+		expect(bar.element.querySelector(".wpm-slider")).toBeNull();
 
 		const transportBar = bar.element.querySelector(".transport-bar");
 		expect(transportBar).not.toBeNull();
-		expect(transportBar?.children.length).toBe(5);
+		expect(transportBar?.children.length).toBe(3);
 	});
 
-	it("synchronizes WPM slider dragging with readout and calls onSetWpm", () => {
-		const onSetWpm = vi.fn();
-		const bar = createControlsBar(document, {
-			initialWpm: 300,
-			initialChunkSize: 3,
-			initialHighlightMode: "orp",
-			onStepWpm: vi.fn(),
-			onSetWpm,
-			onChunkSizeChange: vi.fn(),
-			onHighlightModeChange: vi.fn(),
-		});
-
-		const slider = bar.element.querySelector<HTMLInputElement>(".wpm-slider");
-		const readout = bar.element.querySelector(".wpm-readout");
-
-		if (!slider) throw new Error("Slider not found");
-
-		// Simulate slider change
-		slider.value = "520";
-		slider.dispatchEvent(new Event("input", { bubbles: true }));
-
-		expect(onSetWpm).toHaveBeenCalledWith(520);
-		expect(readout?.textContent).toBe("520 WPM");
-	});
-
-	it("clamps out-of-range slider input between 50 and 1500", () => {
-		const onSetWpm = vi.fn();
-		const bar = createControlsBar(document, {
-			initialWpm: 300,
-			initialChunkSize: 3,
-			initialHighlightMode: "orp",
-			onStepWpm: vi.fn(),
-			onSetWpm,
-			onChunkSizeChange: vi.fn(),
-			onHighlightModeChange: vi.fn(),
-		});
-
-		const slider = bar.element.querySelector<HTMLInputElement>(".wpm-slider");
-		const readout = bar.element.querySelector(".wpm-readout");
-
-		if (!slider) throw new Error("Slider not found");
-
-		slider.value = "2000";
-		slider.dispatchEvent(new Event("input", { bubbles: true }));
-		expect(onSetWpm).toHaveBeenCalledWith(1500);
-		expect(readout?.textContent).toBe("1500 WPM");
-
-		slider.value = "20";
-		slider.dispatchEvent(new Event("input", { bubbles: true }));
-		expect(onSetWpm).toHaveBeenCalledWith(50);
-		expect(readout?.textContent).toBe("50 WPM");
-	});
-
-	it("updates both readout and slider when calling setWpm programmatically", () => {
+	it("updates the readout when calling setWpm programmatically", () => {
 		const bar = createControlsBar(document, {
 			initialWpm: 300,
 			initialChunkSize: 3,
@@ -108,20 +50,15 @@ describe("createControlsBar", () => {
 		});
 
 		bar.setWpm(480);
-
-		const readout = bar.element.querySelector(".wpm-readout");
-		const slider = bar.element.querySelector<HTMLInputElement>(".wpm-slider");
-
-		expect(readout?.textContent).toBe("480 WPM");
-		expect(slider?.value).toBe("480");
+		expect(bar.element.querySelector(".wpm-readout")?.textContent).toBe(
+			"480 WPM",
+		);
 	});
 
-	it("triggers transport callbacks on transport button clicks", () => {
-		const onRestartParagraph = vi.fn();
+	it("triggers prev, next and full-text callbacks", () => {
 		const onPrevChunk = vi.fn();
-		const onTogglePlay = vi.fn();
 		const onNextChunk = vi.fn();
-		const onNextParagraph = vi.fn();
+		const onOpenContext = vi.fn();
 
 		const bar = createControlsBar(document, {
 			initialWpm: 300,
@@ -131,46 +68,28 @@ describe("createControlsBar", () => {
 			onSetWpm: vi.fn(),
 			onChunkSizeChange: vi.fn(),
 			onHighlightModeChange: vi.fn(),
-			onRestartParagraph,
 			onPrevChunk,
-			onTogglePlay,
 			onNextChunk,
-			onNextParagraph,
+			onOpenContext,
 		});
 
-		const restartBtn = bar.element.querySelector<HTMLButtonElement>(
-			'[data-action="restart-paragraph"]',
-		);
-		const prevBtn = bar.element.querySelector<HTMLButtonElement>(
-			'[data-action="prev-chunk"]',
-		);
-		const playBtn = bar.element.querySelector<HTMLButtonElement>(
-			'[data-action="toggle-play"]',
-		);
-		const nextBtn = bar.element.querySelector<HTMLButtonElement>(
-			'[data-action="next-chunk"]',
-		);
-		const nextParaBtn = bar.element.querySelector<HTMLButtonElement>(
-			'[data-action="next-paragraph"]',
-		);
+		const q = (a: string) =>
+			bar.element.querySelector<HTMLButtonElement>(`[data-action="${a}"]`);
 
-		restartBtn?.click();
-		expect(onRestartParagraph).toHaveBeenCalledTimes(1);
-
-		prevBtn?.click();
+		q("prev-chunk")?.click();
 		expect(onPrevChunk).toHaveBeenCalledTimes(1);
-
-		playBtn?.click();
-		expect(onTogglePlay).toHaveBeenCalledTimes(1);
-
-		nextBtn?.click();
+		q("next-chunk")?.click();
 		expect(onNextChunk).toHaveBeenCalledTimes(1);
+		q("open-context")?.click();
+		expect(onOpenContext).toHaveBeenCalledTimes(1);
 
-		nextParaBtn?.click();
-		expect(onNextParagraph).toHaveBeenCalledTimes(1);
+		// Removed redundant controls
+		expect(q("restart-paragraph")).toBeNull();
+		expect(q("next-paragraph")).toBeNull();
+		expect(q("toggle-play")).toBeNull();
 	});
 
-	it("updates play button icon, aria-label, and styling via setPlaying", () => {
+	it("toggles is-playing class via setPlaying", () => {
 		const bar = createControlsBar(document, {
 			initialWpm: 300,
 			initialChunkSize: 3,
@@ -181,22 +100,11 @@ describe("createControlsBar", () => {
 			onHighlightModeChange: vi.fn(),
 		});
 
-		const playBtn = bar.element.querySelector<HTMLButtonElement>(
-			".rsvp-transport-play",
-		);
-		expect(playBtn?.getAttribute("aria-label")).toBe("Play");
-		expect(playBtn?.classList.contains("is-playing")).toBe(false);
-
-		// Switch to playing
+		expect(bar.element.classList.contains("is-playing")).toBe(false);
 		bar.setPlaying(true);
-		expect(playBtn?.getAttribute("aria-label")).toBe("Pause");
-		expect(playBtn?.classList.contains("is-playing")).toBe(true);
-		expect(playBtn?.querySelector("svg")).not.toBeNull();
-
-		// Switch back to paused
+		expect(bar.element.classList.contains("is-playing")).toBe(true);
 		bar.setPlaying(false);
-		expect(playBtn?.getAttribute("aria-label")).toBe("Play");
-		expect(playBtn?.classList.contains("is-playing")).toBe(false);
+		expect(bar.element.classList.contains("is-playing")).toBe(false);
 	});
 
 	it("formats progress correctly on updateProgress", () => {
@@ -252,7 +160,7 @@ describe("createControlsBar", () => {
 		expect(onStepWpm).toHaveBeenCalledWith(1);
 	});
 
-	it("allows inline editing of WPM and syncs with slider", () => {
+	it("allows inline editing of WPM", () => {
 		const onSetWpm = vi.fn();
 		const bar = createControlsBar(document, {
 			initialWpm: 300,
@@ -281,7 +189,5 @@ describe("createControlsBar", () => {
 		const updatedReadout = bar.element.querySelector(".wpm-readout");
 		expect(updatedReadout?.textContent).toBe("600 WPM");
 
-		const slider = bar.element.querySelector<HTMLInputElement>(".wpm-slider");
-		expect(slider?.value).toBe("600");
 	});
 });

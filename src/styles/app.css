@@ -137,15 +137,22 @@ body.font-smoothing-auto,
 	text-rendering: optimizeLegibility;
 }
 
-/* Auto-hide cursor and dim UI Shell during active playback */
+/* While reading (Space held / tap-to-play) hide every element except the word.
+   Opacity (not display) keeps layout stable so the ORP pivot never moves. */
 body.is-reading {
 	cursor: none;
 }
 body.is-reading .top-bar,
-body.is-reading .controls-wrapper {
-	opacity: 0.12;
-	transition: opacity var(--cds-motion-moderate);
+body.is-reading .controls-wrapper,
+body.is-reading .rsvp-pause-cue {
+	opacity: 0;
 	pointer-events: none;
+	transition: opacity var(--cds-motion-moderate);
+}
+/* Context lines carry an inline opacity, so override with !important */
+body.is-reading .rsvp-context-lines {
+	opacity: 0 !important;
+	transition: opacity var(--cds-motion-moderate);
 }
 body.is-reading .top-bar:hover,
 body.is-reading .controls-wrapper:hover {
@@ -154,17 +161,11 @@ body.is-reading .controls-wrapper:hover {
 	cursor: default;
 }
 
-@media (max-width: 640px) {
-	body.is-reading .controls-wrapper {
-		opacity: 0.85;
-		pointer-events: auto;
-	}
-}
-
-@media (hover: none) {
-	body.is-reading .controls-wrapper {
-		opacity: 0.85;
-		pointer-events: auto;
+@media (hover: none), (max-width: 640px) {
+	body.is-reading .top-bar:hover,
+	body.is-reading .controls-wrapper:hover {
+		opacity: 0;
+		pointer-events: none;
 	}
 }
 
@@ -393,10 +394,6 @@ body.is-reading .controls-wrapper:hover {
 	display: flex;
 	align-items: center;
 	gap: var(--cds-spacing-03);
-}
-
-.wpm-slider-wrap {
-	display: none;
 }
 
 .transport-bar {
@@ -2070,102 +2067,93 @@ body.is-reading .controls-wrapper:hover {
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* One compact inline row: [- WPM +] [N WORDS] [ORP] [<] [>] [full text] */
+	.controls-wrapper {
+		position: relative;
+	}
 	.controls {
 		height: auto;
-		flex-direction: column;
-		align-items: stretch;
-		gap: var(--cds-spacing-03);
-		padding: var(--cds-spacing-03) var(--cds-spacing-04);
+		flex-direction: row;
+		flex-wrap: nowrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--cds-spacing-02);
+		padding: var(--cds-spacing-03) var(--cds-spacing-03);
 	}
 
 	.controls-left {
-		display: contents;
+		display: flex;
+		flex: 1 1 auto;
+		min-width: 0;
+		gap: var(--cds-spacing-02);
 	}
 
+	/* Progress becomes a thin line along the top edge; no text */
 	.progress-section {
-		order: 1;
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
 		width: 100%;
+		margin: 0;
 	}
-
 	.progress {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		text-align: left;
-		font-size: 13px;
-		margin-bottom: var(--cds-spacing-02);
+		display: none;
+	}
+	.progress-track {
+		height: 2px;
 	}
 
 	.controls-wpm-row {
-		order: 2;
 		display: flex;
 		align-items: center;
-		gap: var(--cds-spacing-02);
-		width: 100%;
+		flex: 0 0 auto;
 	}
-
-	.wpm-slider-wrap {
-		display: flex;
-		flex: 1;
-		min-height: 44px;
-		align-items: center;
-	}
-
-	.wpm-slider {
-		width: 100%;
-		height: 6px;
-		accent-color: var(--cds-interactive, #0f62fe);
-		cursor: pointer;
-	}
-
 	.wpm-control-group {
-		min-height: 44px;
-		height: 44px;
+		height: 40px;
 	}
-
 	.wpm-step-btn {
-		min-width: 44px;
-		width: 44px;
+		min-width: 28px;
+		width: 28px;
 		height: 100%;
 	}
-
 	.wpm-readout {
-		min-height: 44px;
 		height: 100%;
+		padding: 0 var(--cds-spacing-02);
+		font-size: 11px;
 	}
-
 	.wpm-inline-input {
 		font-size: 16px;
-		height: 44px;
+		height: 40px;
+		width: 72px;
 	}
 
 	.badge-group {
-		order: 3;
 		display: flex;
-		justify-content: center;
-		gap: var(--cds-spacing-03);
-		width: 100%;
+		gap: var(--cds-spacing-02);
+		flex: 0 1 auto;
+		min-width: 0;
 	}
-
 	.rsvp-chunk-btn,
 	.rsvp-mode-pill {
-		min-height: 44px;
-		padding: 0 var(--cds-spacing-04);
+		height: 40px;
+		min-height: 40px;
+		padding: 0 var(--cds-spacing-02);
+		font-size: 11px;
+		white-space: nowrap;
 	}
 
 	.transport-bar {
-		order: 4;
 		display: flex;
-		justify-content: space-between;
 		align-items: center;
 		gap: var(--cds-spacing-02);
-		width: 100%;
+		flex: 0 0 auto;
 	}
-
 	.rsvp-transport-btn {
-		flex: 1;
-		min-width: 44px;
-		min-height: 44px;
+		width: 40px;
+		min-width: 40px;
+		height: 40px;
+		min-height: 40px;
 		display: inline-flex;
 		justify-content: center;
 		align-items: center;
@@ -2175,19 +2163,13 @@ body.is-reading .controls-wrapper:hover {
 		cursor: pointer;
 		transition: background-color var(--cds-motion-fast);
 	}
-
 	.rsvp-transport-btn:active {
 		background: var(--cds-layer-active, #525252);
 	}
-
-	.rsvp-transport-play {
+	.rsvp-transport-context {
 		background: var(--cds-interactive, #0f62fe);
-		color: #ffffff;
 		border-color: var(--cds-interactive, #0f62fe);
-	}
-
-	.rsvp-transport-play:active {
-		background: var(--cds-interactive-active, #0043ce);
+		color: #ffffff;
 	}
 
 	.rsvp-highlight-menu {

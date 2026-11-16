@@ -3,12 +3,9 @@ import { DEFAULT_WPM } from "../engine/wpm";
 import { createBadgeControls } from "./controls";
 import {
 	iconAdd,
-	iconFastForward,
-	iconPause,
-	iconPlay,
-	iconRewind,
-	iconSkipBack,
-	iconSkipForward,
+	iconArrowLeft,
+	iconArrowRight,
+	iconContext,
 	iconSubtract,
 } from "./icons";
 
@@ -21,11 +18,9 @@ export interface ControlsBarOptions {
 	onChunkSizeChange: (chunkSize: number) => void;
 	onHighlightModeChange: (mode: HighlightMode) => void;
 	getCurrentWpm?: () => number;
-	onTogglePlay?: () => void;
 	onPrevChunk?: () => void;
 	onNextChunk?: () => void;
-	onRestartParagraph?: () => void;
-	onNextParagraph?: () => void;
+	onOpenContext?: () => void;
 }
 
 export interface ControlsBar {
@@ -94,31 +89,7 @@ export function createControlsBar(
 
 	wpmControlGroup.append(wpmMinusBtn, wpmLabel, wpmPlusBtn);
 
-	// WPM Range Slider (50-1500)
-	const wpmSliderWrap = doc.createElement("div");
-	wpmSliderWrap.className = "wpm-slider-wrap";
-
-	const wpmSlider = doc.createElement("input");
-	wpmSlider.type = "range";
-	wpmSlider.className = "wpm-slider";
-	wpmSlider.min = "50";
-	wpmSlider.max = "1500";
-	wpmSlider.step = "10";
-	wpmSlider.value = String(currentWpm);
-	wpmSlider.setAttribute("aria-label", "Reading speed in words per minute");
-
-	wpmSlider.addEventListener("input", () => {
-		const parsed = Number.parseInt(wpmSlider.value, 10);
-		if (!Number.isNaN(parsed)) {
-			const clamped = Math.max(50, Math.min(1500, parsed));
-			currentWpm = clamped;
-			wpmLabel.textContent = `${clamped} WPM`;
-			options.onSetWpm(clamped);
-		}
-	});
-
-	wpmSliderWrap.append(wpmSlider);
-	controlsWpmRow.append(wpmControlGroup, wpmSliderWrap);
+	controlsWpmRow.append(wpmControlGroup);
 
 	// Badge controls (Chunk size numeric input & Highlight mode popover)
 	const badgeControls = createBadgeControls(doc, {
@@ -144,82 +115,47 @@ export function createControlsBar(
 	progressTrack.append(progressFill);
 	progressSection.append(progressLabel, progressTrack);
 
-	// Transport Bar (5 action buttons)
+	// Transport Bar: previous / next chunk arrows + one full-text button
 	const transportBar = doc.createElement("div");
 	transportBar.className = "transport-bar";
 
-	// 1: Restart paragraph (|<)
-	const restartBtn = doc.createElement("button");
-	restartBtn.type = "button";
-	restartBtn.className = "rsvp-transport-btn";
-	restartBtn.dataset.action = "restart-paragraph";
-	restartBtn.title = "Restart Paragraph (R)";
-	restartBtn.setAttribute("aria-label", "Restart Paragraph");
-	restartBtn.append(iconSkipBack());
-	restartBtn.addEventListener("click", (e) => {
-		e.stopPropagation();
-		options.onRestartParagraph?.();
-	});
-
-	// 2: Previous chunk (<<)
 	const prevChunkBtn = doc.createElement("button");
 	prevChunkBtn.type = "button";
 	prevChunkBtn.className = "rsvp-transport-btn";
 	prevChunkBtn.dataset.action = "prev-chunk";
 	prevChunkBtn.title = "Previous Chunk (Left Arrow / H)";
 	prevChunkBtn.setAttribute("aria-label", "Previous Chunk");
-	prevChunkBtn.append(iconRewind());
+	prevChunkBtn.append(iconArrowLeft());
 	prevChunkBtn.addEventListener("click", (e) => {
 		e.stopPropagation();
 		options.onPrevChunk?.();
 	});
 
-	// 3: Play/Pause (▶/⏸)
-	const playBtn = doc.createElement("button");
-	playBtn.type = "button";
-	playBtn.className = "rsvp-transport-btn rsvp-transport-play";
-	playBtn.dataset.action = "toggle-play";
-	playBtn.title = "Play/Pause (Space)";
-	playBtn.setAttribute("aria-label", "Play");
-	playBtn.append(iconPlay());
-	playBtn.addEventListener("click", (e) => {
-		e.stopPropagation();
-		options.onTogglePlay?.();
-	});
-
-	// 4: Next chunk (>>)
 	const nextChunkBtn = doc.createElement("button");
 	nextChunkBtn.type = "button";
 	nextChunkBtn.className = "rsvp-transport-btn";
 	nextChunkBtn.dataset.action = "next-chunk";
 	nextChunkBtn.title = "Next Chunk (Right Arrow / L)";
 	nextChunkBtn.setAttribute("aria-label", "Next Chunk");
-	nextChunkBtn.append(iconFastForward());
+	nextChunkBtn.append(iconArrowRight());
 	nextChunkBtn.addEventListener("click", (e) => {
 		e.stopPropagation();
 		options.onNextChunk?.();
 	});
 
-	// 5: Next paragraph (>|)
-	const nextParagraphBtn = doc.createElement("button");
-	nextParagraphBtn.type = "button";
-	nextParagraphBtn.className = "rsvp-transport-btn";
-	nextParagraphBtn.dataset.action = "next-paragraph";
-	nextParagraphBtn.title = "Next Paragraph";
-	nextParagraphBtn.setAttribute("aria-label", "Next Paragraph");
-	nextParagraphBtn.append(iconSkipForward());
-	nextParagraphBtn.addEventListener("click", (e) => {
+	const contextBtn = doc.createElement("button");
+	contextBtn.type = "button";
+	contextBtn.className = "rsvp-transport-btn rsvp-transport-context";
+	contextBtn.dataset.action = "open-context";
+	contextBtn.title = "Show full text (V)";
+	contextBtn.setAttribute("aria-label", "Show full text");
+	contextBtn.append(iconContext());
+	contextBtn.addEventListener("click", (e) => {
 		e.stopPropagation();
-		options.onNextParagraph?.();
+		options.onOpenContext?.();
 	});
 
-	transportBar.append(
-		restartBtn,
-		prevChunkBtn,
-		playBtn,
-		nextChunkBtn,
-		nextParagraphBtn,
-	);
+	transportBar.append(prevChunkBtn, nextChunkBtn, contextBtn);
 
 	controls.append(controlsLeft, progressSection, transportBar);
 	controlsWrapper.append(controls);
@@ -259,7 +195,6 @@ export function createControlsBar(
 			isEditingWpm = false;
 			if (clamped !== undefined) {
 				wpmLabel.textContent = `${clamped} WPM`;
-				wpmSlider.value = String(clamped);
 				options.onSetWpm(clamped);
 			}
 		};
@@ -288,7 +223,6 @@ export function createControlsBar(
 		setWpm(wpm: number): void {
 			currentWpm = wpm;
 			wpmLabel.textContent = `${wpm} WPM`;
-			wpmSlider.value = String(wpm);
 		},
 		setWordsPerChunk(wordsPerChunk: number): void {
 			badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
@@ -297,10 +231,7 @@ export function createControlsBar(
 			badgeControls.highlightControl.setMode(mode);
 		},
 		setPlaying(playing: boolean): void {
-			playBtn.textContent = "";
-			playBtn.append(playing ? iconPause() : iconPlay());
-			playBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
-			playBtn.classList.toggle("is-playing", playing);
+			controlsWrapper.classList.toggle("is-playing", playing);
 		},
 		updateProgress(
 			chunkIndex: number,
