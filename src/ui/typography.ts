@@ -1,7 +1,7 @@
 import type { Chunk } from "../engine/types";
 import { getAppSetting, setAppSetting } from "../storage/db";
-import { iconClose, iconUpload } from "./icons";
 import { showAlertDialog } from "./dialog";
+import { iconClose, iconUpload } from "./icons";
 import type { ViewportHandle } from "./viewport";
 
 export type TextClarityMode = "subpixel" | "antialiased" | "auto";
@@ -414,7 +414,9 @@ export function createTypographyStudio(
 		if (!Number.isFinite(px)) return;
 		const size = Math.min(120, Math.max(12, px));
 		fontSizeInput.value = String(size);
-		root.style.fontSize = `${size}px`;
+		root.style.setProperty("--rsvp-user-font-size", `${size}px`);
+		root.style.setProperty("--rsvp-font-size", `${size}px`);
+		doc.documentElement.style.setProperty("--rsvp-font-size", `${size}px`);
 	}
 
 	function setLetterSpacing(em: number): void {

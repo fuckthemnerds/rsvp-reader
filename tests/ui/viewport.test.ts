@@ -209,3 +209,94 @@ describe("typography text clarity & font smoothing", () => {
 		handle.destroy();
 	});
 });
+
+describe("dynamic fit auto-scaling & typography custom properties", () => {
+	it("sets typography font size via CSS custom properties without inline root.style.fontSize lock", () => {
+		const handle = createViewport(document);
+		const studio = createTypographyStudio(handle);
+
+		studio.setFontSize(36);
+		expect(handle.element.style.fontSize).toBe("");
+		expect(handle.element.style.getPropertyValue("--rsvp-user-font-size")).toBe(
+			"36px",
+		);
+		expect(handle.element.style.getPropertyValue("--rsvp-font-size")).toBe(
+			"36px",
+		);
+		expect(
+			document.documentElement.style.getPropertyValue("--rsvp-font-size"),
+		).toBe("36px");
+
+		studio.destroy();
+		handle.destroy();
+	});
+
+	it("handles layout checks and dynamic font auto-scaling cleanly", () => {
+		const handle = createViewport(document);
+		const chunk = makeChunk(["extremelylongwordthatneedsfitting", "extra"]);
+
+		// In default jsdom environment clientWidth is 0, so render() runs cleanly with no scaling
+		handle.render(chunk, "orp");
+		const grid = handle.element.querySelector(
+			".rsvp-viewport__grid",
+		) as HTMLElement;
+		expect(grid.style.fontSize).toBe("");
+
+		const preCell = handle.element.querySelector(
+			".rsvp-viewport__cell--pre",
+		) as HTMLElement;
+		const postCell = handle.element.querySelector(
+			".rsvp-viewport__cell--post",
+		) as HTMLElement;
+
+		// Mock clientWidth and scrollWidth where preCell overflows by 1.5x
+		Object.defineProperty(preCell, "clientWidth", {
+			configurable: true,
+			value: 100,
+		});
+		Object.defineProperty(preCell, "scrollWidth", {
+			configurable: true,
+			value: 150,
+		});
+		Object.defineProperty(postCell, "clientWidth", {
+			configurable: true,
+			value: 100,
+		});
+		Object.defineProperty(postCell, "scrollWidth", {
+			configurable: true,
+			value: 80,
+		});
+
+		// Mock computed font size on root
+		const win = document.defaultView ?? window;
+		const origGetComputedStyle = win.getComputedStyle;
+		win.getComputedStyle = (el: Element) => {
+			const style = origGetComputedStyle.call(win, el);
+			return new Proxy(style, {
+				get(target, prop: string) {
+					if (prop === "fontSize") return "48px";
+					return Reflect.get(target, prop);
+				},
+			});
+		};
+
+		try {
+			handle.render(chunk, "orp");
+			// maxRatio = 150 / 100 = 1.5
+			// basePx = 48
+			// scaled = Math.max(12, Math.floor((48 / 1.5) * 0.96 * 10) / 10) = 30.7px
+			expect(grid.style.fontSize).toBe("30.7px");
+
+			// Now mock fitting content
+			Object.defineProperty(preCell, "scrollWidth", {
+				configurable: true,
+				value: 90,
+			});
+			handle.render(chunk, "orp");
+			expect(grid.style.fontSize).toBe("");
+		} finally {
+			win.getComputedStyle = origGetComputedStyle;
+			handle.destroy();
+		}
+	});
+});

@@ -296,6 +296,7 @@ body.is-reading .controls-wrapper:hover {
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
+	font-size: var(--rsvp-user-font-size, 48px);
 }
 
 .rsvp-viewport__char--bionic,
@@ -307,12 +308,16 @@ body.is-reading .controls-wrapper:hover {
 /* Dimmed Context Lines (Carbon 0.22 opacity) */
 .rsvp-context-lines {
 	font-family: inherit;
+	font-size: clamp(14px, 0.35em, 20px);
+	line-height: 1.4;
 	color: var(--cds-text-secondary);
 	opacity: 0.22;
 	text-align: center;
 	width: 100%;
 	margin: var(--cds-spacing-02) 0;
 	white-space: pre-wrap;
+	word-break: normal;
+	overflow-wrap: break-word;
 	pointer-events: none;
 	font-variant-numeric: tabular-nums;
 }
@@ -1989,6 +1994,15 @@ body.is-reading .controls-wrapper:hover {
 		padding: 0;
 		padding-top: env(safe-area-inset-top, 0px);
 	}
+	.viewport-host {
+		padding: var(--cds-spacing-04) var(--cds-spacing-03);
+		font-size: min(var(--rsvp-user-font-size, 48px), clamp(22px, 7.5vw, 32px));
+	}
+	.rsvp-context-lines {
+		font-size: clamp(12px, 3.4vw, 15px);
+		line-height: 1.35;
+		padding: 0 var(--cds-spacing-02);
+	}
 	.header-book-title {
 		max-width: 160px;
 	}
@@ -2493,7 +2507,9 @@ body.is-reading .controls-wrapper:hover {
 	border-radius: 0;
 	outline: none;
 	box-sizing: border-box;
-	transition: border-color var(--cds-motion-fast, 0.15s), outline var(--cds-motion-fast, 0.15s);
+	transition:
+		border-color var(--cds-motion-fast, 0.15s),
+		outline var(--cds-motion-fast, 0.15s);
 }
 
 .rsvp-dialog__input:focus {

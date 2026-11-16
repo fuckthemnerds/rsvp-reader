@@ -368,6 +368,27 @@ export function createViewport(
 			bionicFlags.slice(pivotIndex + 1),
 			INITIAL_SPAN_POOL,
 		);
+
+		if (grid.style.fontSize) {
+			grid.style.fontSize = "";
+		}
+		if (preCell.clientWidth > 0 && postCell.clientWidth > 0) {
+			const preRatio = preCell.scrollWidth / preCell.clientWidth;
+			const postRatio = postCell.scrollWidth / postCell.clientWidth;
+			const maxRatio = Math.max(1, preRatio, postRatio);
+			if (maxRatio > 1.01) {
+				const win =
+					doc.defaultView ??
+					(typeof window !== "undefined" ? window : undefined);
+				const basePx = win
+					? Number.parseFloat(win.getComputedStyle(root).fontSize) || 32
+					: 32;
+				grid.style.fontSize = `${Math.max(
+					12,
+					Math.floor((basePx / maxRatio) * 0.96 * 10) / 10,
+				)}px`;
+			}
+		}
 	};
 
 	const destroy = (): void => {
