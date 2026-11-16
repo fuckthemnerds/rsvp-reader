@@ -124,6 +124,12 @@ const controlsBar = createControlsBar(doc, {
 		player?.setHighlightMode(nextMode);
 	},
 	getCurrentWpm: () => player?.getState().wpm ?? currentWpm ?? DEFAULT_WPM,
+	onTogglePlay: () =>
+		player?.getState().playing ? player.pause() : player?.play(),
+	onPrevChunk: () => player?.prev(),
+	onNextChunk: () => player?.next(),
+	onRestartParagraph: () => player?.restartParagraph(),
+	onNextParagraph: () => player?.nextParagraph(),
 });
 
 function render(state: PlayerState): void {
@@ -148,6 +154,7 @@ function render(state: PlayerState): void {
 	controlsBar.updateProgress(idx, chunks.length, wordsPerChunk, state.wpm);
 	controlsBar.setWordsPerChunk(wordsPerChunk);
 	controlsBar.setHighlightMode(state.highlightMode);
+	controlsBar.setPlaying(state.playing);
 
 	if (idx >= 0 && state.chunk) {
 		const tok = state.chunk.tokens[0];

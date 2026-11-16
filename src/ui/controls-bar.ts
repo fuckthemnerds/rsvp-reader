@@ -1,7 +1,16 @@
 import type { HighlightMode } from "../engine/types";
 import { DEFAULT_WPM } from "../engine/wpm";
 import { createBadgeControls } from "./controls";
-import { iconAdd, iconSubtract } from "./icons";
+import {
+	iconAdd,
+	iconFastForward,
+	iconPause,
+	iconPlay,
+	iconRewind,
+	iconSkipBack,
+	iconSkipForward,
+	iconSubtract,
+} from "./icons";
 
 export interface ControlsBarOptions {
 	initialWpm: number;
@@ -12,6 +21,11 @@ export interface ControlsBarOptions {
 	onChunkSizeChange: (chunkSize: number) => void;
 	onHighlightModeChange: (mode: HighlightMode) => void;
 	getCurrentWpm?: () => number;
+	onTogglePlay?: () => void;
+	onPrevChunk?: () => void;
+	onNextChunk?: () => void;
+	onRestartParagraph?: () => void;
+	onNextParagraph?: () => void;
 }
 
 export interface ControlsBar {
@@ -19,6 +33,7 @@ export interface ControlsBar {
 	setWpm(wpm: number): void;
 	setWordsPerChunk(wordsPerChunk: number): void;
 	setHighlightMode(mode: HighlightMode): void;
+	setPlaying(playing: boolean): void;
 	updateProgress(
 		chunkIndex: number,
 		totalChunks: number,
@@ -43,6 +58,9 @@ export function createControlsBar(
 
 	const controlsLeft = doc.createElement("div");
 	controlsLeft.className = "controls-left";
+
+	const controlsWpmRow = doc.createElement("div");
+	controlsWpmRow.className = "controls-wpm-row";
 
 	// Speed Stepper Group (±10 WPM)
 	const wpmControlGroup = doc.createElement("div");
@@ -76,6 +94,32 @@ export function createControlsBar(
 
 	wpmControlGroup.append(wpmMinusBtn, wpmLabel, wpmPlusBtn);
 
+	// WPM Range Slider (50-1500)
+	const wpmSliderWrap = doc.createElement("div");
+	wpmSliderWrap.className = "wpm-slider-wrap";
+
+	const wpmSlider = doc.createElement("input");
+	wpmSlider.type = "range";
+	wpmSlider.className = "wpm-slider";
+	wpmSlider.min = "50";
+	wpmSlider.max = "1500";
+	wpmSlider.step = "10";
+	wpmSlider.value = String(currentWpm);
+	wpmSlider.setAttribute("aria-label", "Reading speed in words per minute");
+
+	wpmSlider.addEventListener("input", () => {
+		const parsed = Number.parseInt(wpmSlider.value, 10);
+		if (!Number.isNaN(parsed)) {
+			const clamped = Math.max(50, Math.min(1500, parsed));
+			currentWpm = clamped;
+			wpmLabel.textContent = `${clamped} WPM`;
+			options.onSetWpm(clamped);
+		}
+	});
+
+	wpmSliderWrap.append(wpmSlider);
+	controlsWpmRow.append(wpmControlGroup, wpmSliderWrap);
+
 	// Badge controls (Chunk size numeric input & Highlight mode popover)
 	const badgeControls = createBadgeControls(doc, {
 		initialChunkSize: options.initialChunkSize,
@@ -84,7 +128,7 @@ export function createControlsBar(
 		onHighlightModeChange: options.onHighlightModeChange,
 	});
 
-	controlsLeft.append(wpmControlGroup, badgeControls.element);
+	controlsLeft.append(controlsWpmRow, badgeControls.element);
 
 	// Progress section
 	const progressSection = doc.createElement("div");
@@ -100,7 +144,84 @@ export function createControlsBar(
 	progressTrack.append(progressFill);
 	progressSection.append(progressLabel, progressTrack);
 
-	controls.append(controlsLeft, progressSection);
+	// Transport Bar (5 action buttons)
+	const transportBar = doc.createElement("div");
+	transportBar.className = "transport-bar";
+
+	// 1: Restart paragraph (|<)
+	const restartBtn = doc.createElement("button");
+	restartBtn.type = "button";
+	restartBtn.className = "rsvp-transport-btn";
+	restartBtn.dataset.action = "restart-paragraph";
+	restartBtn.title = "Restart Paragraph (R)";
+	restartBtn.setAttribute("aria-label", "Restart Paragraph");
+	restartBtn.append(iconSkipBack());
+	restartBtn.addEventListener("click", (e) => {
+		e.stopPropagation();
+		options.onRestartParagraph?.();
+	});
+
+	// 2: Previous chunk (<<)
+	const prevChunkBtn = doc.createElement("button");
+	prevChunkBtn.type = "button";
+	prevChunkBtn.className = "rsvp-transport-btn";
+	prevChunkBtn.dataset.action = "prev-chunk";
+	prevChunkBtn.title = "Previous Chunk (Left Arrow / H)";
+	prevChunkBtn.setAttribute("aria-label", "Previous Chunk");
+	prevChunkBtn.append(iconRewind());
+	prevChunkBtn.addEventListener("click", (e) => {
+		e.stopPropagation();
+		options.onPrevChunk?.();
+	});
+
+	// 3: Play/Pause (▶/⏸)
+	const playBtn = doc.createElement("button");
+	playBtn.type = "button";
+	playBtn.className = "rsvp-transport-btn rsvp-transport-play";
+	playBtn.dataset.action = "toggle-play";
+	playBtn.title = "Play/Pause (Space)";
+	playBtn.setAttribute("aria-label", "Play");
+	playBtn.append(iconPlay());
+	playBtn.addEventListener("click", (e) => {
+		e.stopPropagation();
+		options.onTogglePlay?.();
+	});
+
+	// 4: Next chunk (>>)
+	const nextChunkBtn = doc.createElement("button");
+	nextChunkBtn.type = "button";
+	nextChunkBtn.className = "rsvp-transport-btn";
+	nextChunkBtn.dataset.action = "next-chunk";
+	nextChunkBtn.title = "Next Chunk (Right Arrow / L)";
+	nextChunkBtn.setAttribute("aria-label", "Next Chunk");
+	nextChunkBtn.append(iconFastForward());
+	nextChunkBtn.addEventListener("click", (e) => {
+		e.stopPropagation();
+		options.onNextChunk?.();
+	});
+
+	// 5: Next paragraph (>|)
+	const nextParagraphBtn = doc.createElement("button");
+	nextParagraphBtn.type = "button";
+	nextParagraphBtn.className = "rsvp-transport-btn";
+	nextParagraphBtn.dataset.action = "next-paragraph";
+	nextParagraphBtn.title = "Next Paragraph";
+	nextParagraphBtn.setAttribute("aria-label", "Next Paragraph");
+	nextParagraphBtn.append(iconSkipForward());
+	nextParagraphBtn.addEventListener("click", (e) => {
+		e.stopPropagation();
+		options.onNextParagraph?.();
+	});
+
+	transportBar.append(
+		restartBtn,
+		prevChunkBtn,
+		playBtn,
+		nextChunkBtn,
+		nextParagraphBtn,
+	);
+
+	controls.append(controlsLeft, progressSection, transportBar);
 	controlsWrapper.append(controls);
 
 	let isEditingWpm = false;
@@ -138,6 +259,7 @@ export function createControlsBar(
 			isEditingWpm = false;
 			if (clamped !== undefined) {
 				wpmLabel.textContent = `${clamped} WPM`;
+				wpmSlider.value = String(clamped);
 				options.onSetWpm(clamped);
 			}
 		};
@@ -166,12 +288,19 @@ export function createControlsBar(
 		setWpm(wpm: number): void {
 			currentWpm = wpm;
 			wpmLabel.textContent = `${wpm} WPM`;
+			wpmSlider.value = String(wpm);
 		},
 		setWordsPerChunk(wordsPerChunk: number): void {
 			badgeControls.chunkControl.setWordsPerChunk(wordsPerChunk);
 		},
 		setHighlightMode(mode: HighlightMode): void {
 			badgeControls.highlightControl.setMode(mode);
+		},
+		setPlaying(playing: boolean): void {
+			playBtn.textContent = "";
+			playBtn.append(playing ? iconPause() : iconPlay());
+			playBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
+			playBtn.classList.toggle("is-playing", playing);
 		},
 		updateProgress(
 			chunkIndex: number,
