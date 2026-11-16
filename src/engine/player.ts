@@ -109,6 +109,8 @@ export interface Player {
 	seekToProgress(fraction: number): void;
 	/** Jumps to the first chunk of the paragraph containing the active chunk. */
 	restartParagraph(): void;
+	/** Jumps to the start of the next paragraph. */
+	nextParagraph(): void;
 	/** Sets speed through `clampWpm`; reschedules the live frame when playing. */
 	setWpm(wpm: number): void;
 	setHighlightMode(mode: HighlightMode): void;
@@ -332,6 +334,20 @@ export function createPlayer(options: PlayerOptions): Player {
 		jumpTo(paragraphStartIndex(chunkIndex));
 	}
 
+	function nextParagraph(): void {
+		if (destroyed || isEmpty) return;
+		for (let j = chunkIndex; j <= chunks.length - 2; j += 1) {
+			const chunk = chunks[j];
+			if (chunk?.tokens.some((t) => t.paragraphEnd)) {
+				jumpTo(j + 1);
+				return;
+			}
+		}
+		if (chunkIndex < chunks.length - 1) {
+			jumpTo(chunks.length - 1);
+		}
+	}
+
 	function setWpm(value: number): void {
 		if (destroyed || isEmpty) return;
 		const nextWpm = clampWpm(value);
@@ -393,6 +409,7 @@ export function createPlayer(options: PlayerOptions): Player {
 		seek,
 		seekToProgress,
 		restartParagraph,
+		nextParagraph,
 		setWpm,
 		setHighlightMode,
 		getState,

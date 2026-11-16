@@ -556,6 +556,57 @@ describe("restartParagraph", () => {
 	});
 });
 
+describe("nextParagraph", () => {
+	it("finds the chunk start of the next paragraph", () => {
+		const chunks = makeChunks(TWO_PARAGRAPHS);
+		const firstParagraphLength = makeTokens([PARA_A]).length;
+		const player = createPlayer({ chunks, clock: createManualClock() });
+
+		// Jumping from paragraph 1 start lands on first chunk of paragraph 2
+		player.seek(0);
+		player.nextParagraph();
+		expect(player.getState().chunkIndex).toBe(firstParagraphLength);
+		expect(player.getState().frameIndex).toBe(1);
+
+		// Jumping from mid-paragraph 1 lands on first chunk of paragraph 2
+		player.seek(3);
+		player.nextParagraph();
+		expect(player.getState().chunkIndex).toBe(firstParagraphLength);
+
+		// Jumping inside the final paragraph seeks to the final chunk without out-of-bounds error
+		player.seek(firstParagraphLength + 2);
+		player.nextParagraph();
+		expect(player.getState().chunkIndex).toBe(chunks.length - 1);
+
+		// Already at the final chunk: remains at final chunk
+		player.seek(chunks.length - 1);
+		player.nextParagraph();
+		expect(player.getState().chunkIndex).toBe(chunks.length - 1);
+
+		player.destroy();
+	});
+
+	it("resets the ramp and reschedules when playing", () => {
+		const chunks = makeChunks(TWO_PARAGRAPHS);
+		const firstParagraphLength = makeTokens([PARA_A]).length;
+		const clock = createManualClock();
+		const player = createPlayer({ chunks, clock });
+
+		player.play();
+		clock.fireNext();
+		clock.fireNext();
+		clock.fireNext();
+		expect(player.getState().frameIndex).toBe(4);
+
+		player.seek(2);
+		player.nextParagraph();
+		expect(player.getState().chunkIndex).toBe(firstParagraphLength);
+		expect(player.getState().frameIndex).toBe(1);
+		expect(clock.pendingCount()).toBe(1);
+		player.destroy();
+	});
+});
+
 describe("speed control", () => {
 	it("clamps WPM through clampWpm on construction and on setWpm", () => {
 		const player = createPlayer({
