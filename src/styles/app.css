@@ -1620,6 +1620,7 @@ body.is-reading .controls-wrapper:hover {
 	display: none;
 	width: 100%;
 	height: 100%;
+	box-sizing: border-box;
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -1638,6 +1639,8 @@ body.is-reading .controls-wrapper:hover {
 .rsvp-hub-container {
 	max-width: 1200px;
 	width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
 	margin: 0 auto;
 	padding: var(--cds-spacing-07) var(--cds-spacing-06);
 	display: flex;
@@ -1894,6 +1897,8 @@ body.is-reading .controls-wrapper:hover {
 	justify-content: space-between;
 	gap: var(--cds-spacing-04);
 	transition: border-color var(--cds-motion-fast);
+	min-width: 0;
+	box-sizing: border-box;
 }
 
 .rsvp-hub-book-card:hover {
@@ -1941,6 +1946,9 @@ body.is-reading .controls-wrapper:hover {
 	justify-content: space-between;
 	font-size: 12px;
 	color: var(--cds-text-helper);
+	min-width: 0;
+	flex-wrap: wrap;
+	gap: 4px;
 }
 
 .rsvp-hub-book-actions {
@@ -1963,6 +1971,10 @@ body.is-reading .controls-wrapper:hover {
 	width: 100%;
 	border-collapse: collapse;
 	font-size: 13px;
+	text-align: left;
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
 	background: var(--cds-layer-01);
 	border: 1px solid var(--cds-border-subtle);
 }
@@ -2242,13 +2254,13 @@ body.is-reading .controls-wrapper:hover {
 		align-items: flex-start;
 	}
 	.rsvp-hub-kpis {
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 	}
 	.rsvp-hub-books-grid {
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 	}
 	.rsvp-hub-health-grid {
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 	}
 	.rsvp-hub-sync-folder-row {
 		flex-wrap: wrap;
