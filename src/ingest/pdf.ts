@@ -219,17 +219,24 @@ export async function ingestPdfSelectable(
 
 				if (isScannedPage(totalChars, hasImage)) {
 					try {
-						const canvas = await renderPageToCanvas(page, 300);
+						const OCR_DPI = 300;
+						const PDF_BASE_DPI = 72;
+						const ocrToPageScale = PDF_BASE_DPI / OCR_DPI;
+						const canvas = await renderPageToCanvas(page, OCR_DPI);
 						const ocrResult = await ingestScannedPage(md5Hex, pageNum, canvas);
 						if (ocrResult.text.trim().length > 0) {
-							const ocrItems: PdfTextItem[] = ocrResult.lines.map((l) => ({
-								text: l.text,
-								x: l.bbox.x0,
-								y: l.bbox.y0,
-								width: l.bbox.x1 - l.bbox.x0,
-								height: l.bbox.y1 - l.bbox.y0,
-								fontSize: Math.max(12, l.bbox.y1 - l.bbox.y0),
-							}));
+							const ocrItems: PdfTextItem[] = ocrResult.lines.map((l) => {
+								const boxW = Math.max(0, l.bbox.x1 - l.bbox.x0);
+								const boxH = Math.max(0, l.bbox.y1 - l.bbox.y0);
+								return {
+									text: l.text,
+									x: l.bbox.x0 * ocrToPageScale,
+									y: l.bbox.y0 * ocrToPageScale,
+									width: boxW * ocrToPageScale,
+									height: boxH * ocrToPageScale,
+									fontSize: Math.max(6, boxH * ocrToPageScale),
+								};
+							});
 							const ocrFiltered = dropHeadersFooters(ocrItems, viewport.height);
 							const { items: ocrOrdered } = assignColumns(
 								ocrFiltered,
