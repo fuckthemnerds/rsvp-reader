@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	DEFAULT_CADENCE_PARAMS,
+	frameDurationMs,
+} from "../src/engine/cadence";
+import {
 	buildChunks,
 	findChunkIndexForToken,
 	getTokenIndexForChunk,
@@ -574,5 +578,40 @@ describe("chunk index <-> token index mapping and stability", () => {
 				}
 			}
 		}
+	});
+});
+
+describe("buildChunks — paragraphEnd boundary", () => {
+	it("closes unpunctuated headings immediately at paragraphEnd and triggers gammaParagraph cadence", () => {
+		const tokens: Token[] = [
+			token({ text: "Chapter", index: 0 }),
+			token({
+				text: "One",
+				index: 1,
+				punctuation: "none",
+				endsLine: false,
+				paragraphEnd: true,
+			}),
+			token({ text: "Body", index: 2 }),
+			token({ text: "text", index: 3 }),
+		];
+
+		const chunks = buildChunks(tokens, 4);
+		expect(chunks.map((c) => c.text)).toEqual(["Chapter One", "Body text"]);
+		expect(chunks[0]?.truncated).toBe(true);
+
+		const headingChunk = chunks[0];
+		const bodyChunk = chunks[1];
+		if (!headingChunk || !bodyChunk) {
+			throw new Error("expected two chunks");
+		}
+		// At k=10 (steady state, R(10)=1.0), short words (<=6 chars) with no punctuation:
+		// headingChunk gets gammaParagraph = 1.50 -> 2.5x base duration
+		const headingMs = frameDurationMs(headingChunk, 300, 10);
+		const baseMs = (60_000 / 300) * headingChunk.wordCount;
+		expect(headingMs).toBeCloseTo(
+			baseMs * (1 + DEFAULT_CADENCE_PARAMS.gammaParagraph),
+			5,
+		);
 	});
 });
