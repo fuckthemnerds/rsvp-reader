@@ -11,6 +11,7 @@
  */
 
 import { isTauriEnvironment } from "../storage/driver";
+import { escapeHtml } from "./readability";
 import type { RawClip, WebClipResult } from "./types";
 import { processWebClip } from "./webview-clipper";
 
@@ -58,8 +59,8 @@ export async function ingestAndroidShare(input: {
 			.filter(Boolean);
 		const html =
 			lines.length > 1
-				? lines.map((p) => `<p>${p}</p>`).join("\n")
-				: `<p>${input.text.trim()}</p>`;
+				? lines.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n")
+				: `<p>${escapeHtml(input.text.trim())}</p>`;
 		// Direct text share — wrap as HTML paragraphs
 		const clip: RawClip = {
 			html: `<html><body>${html}</body></html>`,
@@ -120,7 +121,7 @@ export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
 			.split(/\n+/)
 			.map((l) => l.trim())
 			.filter(Boolean);
-		const html = lines.map((p) => `<p>${p}</p>`).join("\n");
+		const html = lines.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n");
 		return processWebClip({
 			html: `<html><body>${html}</body></html>`,
 			url: "pasted:text",

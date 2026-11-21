@@ -114,7 +114,7 @@ export async function runReadability(
 				for (const el of Array.from(pElements)) {
 					const t = el.textContent?.trim();
 					if (t && t.length > 0) {
-						blocks.push(`<p>${t}</p>`);
+						blocks.push(`<p>${escapeHtml(t)}</p>`);
 						texts.push(t);
 					}
 				}
@@ -125,7 +125,7 @@ export async function runReadability(
 			} else {
 				const raw = container.textContent?.trim() ?? "";
 				if (raw.length > 0) {
-					content = `<p>${raw}</p>`;
+					content = `<p>${escapeHtml(raw)}</p>`;
 					textContent = raw;
 				}
 			}
@@ -153,49 +153,88 @@ export async function runReadability(
  * @param content - Sanitized HTML from Readability
  * @returns Array of paragraph objects with text and character offsets
  */
+export function escapeHtml(text: string): string {
+	return text
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;");
+}
+
+function closestBlockElement(el: Element | null, body: Element): Element {
+	let cur: Element | null = el;
+	while (cur && cur !== body) {
+		if (isBlockElement(cur)) return cur;
+		cur = cur.parentElement;
+	}
+	return body;
+}
+
 export function splitIntoParagraphs(
 	content: string,
 ): { readonly text: string; readonly charOffset: number }[] {
 	const document = parseHtmlDoc(content);
 
-	// Walk text nodes in order, group by block elements
+	// Walk text & <br> nodes in order, grouping inline spans under their closest ancestor block.
 	const paragraphs: { text: string; charOffset: number }[] = [];
 	let charOffset = 0;
 
-	const showTextFilter =
-		typeof NodeFilter !== "undefined" ? NodeFilter.SHOW_TEXT : 4;
-	const walker = document.createTreeWalker(document.body, showTextFilter, null);
+	const walkerFilter =
+		typeof NodeFilter !== "undefined"
+			? NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT
+			: 5;
+	const walker = document.createTreeWalker(document.body, walkerFilter, null);
 
 	let currentText = "";
-	let currentOffset = charOffset;
+	let currentOffset = 0;
+	let currentBlock: Element | null = null;
 
 	while (walker.nextNode()) {
 		const node = walker.currentNode;
-		const text = node.textContent ?? "";
+		if (node.nodeType === 1) {
+			if ((node as Element).tagName.toLowerCase() === "br") {
+				if (currentText.length > 0 && !/\s$/.test(currentText)) {
+					currentText += " ";
+				}
+			}
+			continue;
+		}
+		if (node.nodeType !== 3) continue;
 
-		if (text.trim() === "") continue;
+		const raw = node.textContent ?? "";
+		const block = closestBlockElement(node.parentElement, document.body);
+
+		if (raw.trim() === "") {
+			if (
+				currentText.length > 0 &&
+				block === currentBlock &&
+				!/\s$/.test(currentText)
+			) {
+				currentText += " ";
+			}
+			continue;
+		}
+
+		if (
+			currentBlock !== null &&
+			block !== currentBlock &&
+			currentText.trim() !== ""
+		) {
+			const normalized = currentText.replace(/\s+/g, " ").trim();
+			paragraphs.push({ text: normalized, charOffset: currentOffset });
+			charOffset += normalized.length + 1;
+			currentText = "";
+		}
 
 		if (currentText === "") {
 			currentOffset = charOffset;
+			currentBlock = block;
 		}
-		currentText += `${text} `;
-		charOffset += text.length + 1;
-
-		// Check if we're at a block boundary
-		const parent = node.parentElement;
-		if (parent && isBlockElement(parent)) {
-			if (currentText.trim()) {
-				paragraphs.push({
-					text: currentText.trim(),
-					charOffset: currentOffset,
-				});
-				currentText = "";
-			}
-		}
+		currentText += raw;
 	}
 
-	if (currentText.trim()) {
-		paragraphs.push({ text: currentText.trim(), charOffset: currentOffset });
+	if (currentText.trim() !== "") {
+		const normalized = currentText.replace(/\s+/g, " ").trim();
+		paragraphs.push({ text: normalized, charOffset: currentOffset });
 	}
 
 	return paragraphs;

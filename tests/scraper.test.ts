@@ -293,4 +293,41 @@ describe("Android Share and Intent routing", () => {
 		const text = await getInitialSharedText();
 		expect(text).toBeNull();
 	});
+
+	it("keeps inline elements inside one paragraph and preserves literal < > & in plain text", async () => {
+		const { splitIntoParagraphs } = await import("../src/scraper/readability");
+		const paras = splitIntoParagraphs(
+			'<p>Hello <em>world</em> and <a href="https://x.test">friends</a>, today.</p><p>Second <strong>block</strong>.</p>',
+		);
+		expect(paras.map((p) => p.text)).toEqual([
+			"Hello world and friends, today.",
+			"Second block.",
+		]);
+		expect(paras[0]?.charOffset).toBe(0);
+
+		const inlineSpaceParas = splitIntoParagraphs(
+			"<p><em>Hello</em> <strong>world</strong></p>",
+		);
+		expect(inlineSpaceParas.map((p) => p.text)).toEqual(["Hello world"]);
+
+		const specialText = "Check 1 < 2 && 3 > 1 and <note>tag</note> literally.";
+		const clipRes = await clipText(specialText);
+		expect(clipRes.ok).toBe(true);
+		if (clipRes.ok) {
+			expect(clipRes.book.paragraphs[0]?.text).toContain("1 < 2 && 3 > 1");
+			expect(clipRes.book.paragraphs[0]?.text).toContain("<note>tag</note>");
+		}
+
+		const shareRes = await ingestAndroidShare({ text: specialText });
+		expect(shareRes.ok).toBe(true);
+		if (shareRes.ok) {
+			expect(shareRes.book.paragraphs[0]?.text).toContain("<note>tag</note>");
+		}
+
+		const pasteRes = await fetchAndIngestUrl(specialText);
+		expect(pasteRes.ok).toBe(true);
+		if (pasteRes.ok) {
+			expect(pasteRes.book.paragraphs[0]?.text).toContain("<note>tag</note>");
+		}
+	});
 });
