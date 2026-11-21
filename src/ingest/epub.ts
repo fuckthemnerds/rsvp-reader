@@ -26,9 +26,10 @@ export interface EpubLoader {
 	getSize(uri: string): number | null;
 }
 
-/** Create an in-memory EpubLoader using fflate. */
-export function createFflateEpubLoader(bytes: Uint8Array): EpubLoader {
-	const files = unzipSync(bytes);
+/** Create an in-memory EpubLoader from an already-unzipped file map. */
+export function createEpubLoaderFromFiles(
+	files: Record<string, Uint8Array>,
+): EpubLoader {
 	const fileMap = new Map<string, Uint8Array>();
 	for (const [key, val] of Object.entries(files)) {
 		fileMap.set(key, val);
@@ -59,6 +60,11 @@ export function createFflateEpubLoader(bytes: Uint8Array): EpubLoader {
 			return data ? data.length : null;
 		},
 	};
+}
+
+/** Create an in-memory EpubLoader using fflate. */
+export function createFflateEpubLoader(bytes: Uint8Array): EpubLoader {
+	return createEpubLoaderFromFiles(unzipSync(bytes));
 }
 
 export interface EpubIngestOptions {
@@ -383,16 +389,38 @@ export function findTokenIndexForCfi(
 	return bestIndex;
 }
 
+const BLOCK_SELECTOR = "p, h1, h2, h3, h4, h5, h6, li, blockquote, pre";
+
+function extractOwnTextOutsideBlocks(
+	node: Element,
+	blockSelector: string,
+): string {
+	let out = "";
+	for (const child of Array.from(node.childNodes)) {
+		if (child.nodeType === 3) {
+			out += child.textContent ?? "";
+		} else if (child.nodeType === 1) {
+			const el = child as Element;
+			if (!el.matches(blockSelector)) {
+				out += extractOwnTextOutsideBlocks(el, blockSelector);
+			}
+		}
+	}
+	return out;
+}
+
 export function extractParagraphs(
 	doc: Document,
 	chapterId: string,
 ): Paragraph[] {
 	const out: Paragraph[] = [];
-	const blocks = doc.querySelectorAll(
-		"p, h1, h2, h3, h4, h5, h6, li, blockquote, pre",
-	);
+	const blocks = doc.querySelectorAll(BLOCK_SELECTOR);
 	blocks.forEach((node, index) => {
-		const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+		const rawText =
+			node.querySelector(BLOCK_SELECTOR) !== null
+				? extractOwnTextOutsideBlocks(node, BLOCK_SELECTOR)
+				: (node.textContent ?? "");
+		const text = rawText.replace(/\s+/g, " ").trim();
 		if (text.length === 0) return;
 
 		let cfi = "";

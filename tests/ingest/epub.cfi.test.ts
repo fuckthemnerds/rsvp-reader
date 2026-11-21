@@ -262,4 +262,22 @@ describe("ING-08: Granular Foliate CFI generation and round-trip", () => {
 			expect(loc2.cfi).toContain(":0");
 		}
 	});
+
+	it("deduplicates nested block elements without losing mixed lead text", () => {
+		const quoteDoc = createXhtmlDoc(
+			"<blockquote><p>First</p><p>Second</p></blockquote>",
+		);
+		const quoteParagraphs = extractParagraphs(quoteDoc, "/6/2");
+		expect(quoteParagraphs.map((p) => p.text)).toEqual(["First", "Second"]);
+
+		const listDoc = createXhtmlDoc(
+			"<ul><li><p>Alpha</p></li><li>Outer<ul><li>Inner</li></ul></li></ul>",
+		);
+		const listParagraphs = extractParagraphs(listDoc, "/6/4");
+		expect(listParagraphs.map((p) => p.text)).toEqual([
+			"Alpha",
+			"Outer",
+			"Inner",
+		]);
+	});
 });
