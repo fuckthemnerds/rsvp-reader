@@ -8,7 +8,14 @@
 import type { EpubLoader } from "./epub";
 import { createFflateEpubLoader, ingestEpub } from "./epub";
 import { ingestPdfSelectable } from "./pdf";
-import type { DocumentBook, IngestError, IngestResult } from "./types";
+import {
+	type DocumentBook,
+	type IngestError,
+	type IngestResult,
+	type Paragraph,
+	bookIdFromMd5,
+	virtualLocationCount,
+} from "./types";
 
 export interface IngestInput {
 	readonly bytes: Uint8Array;
@@ -42,6 +49,58 @@ export async function ingest(input: IngestInput): Promise<IngestResult> {
 	}
 	if (lower.endsWith(".pdf") || input.mime === "application/pdf") {
 		return ingestPdfSelectable(input.bytes, input.md5Hex);
+	}
+	if (
+		lower.endsWith(".txt") ||
+		input.mime === "text/plain" ||
+		input.mime.startsWith("text/plain;")
+	) {
+		const decoded = new TextDecoder("utf-8")
+			.decode(input.bytes)
+			.replace(/^\uFEFF/, "");
+		const segments = decoded
+			.split(/\r?\n\s*\r?\n/)
+			.map((chunk) => chunk.replace(/\s+/g, " ").trim())
+			.filter((text) => text.length > 0);
+		const paragraphs: Paragraph[] = segments.map((text, index) => ({
+			text,
+			locator: {
+				kind: "cfi",
+				cfi: `epubcfi(/6/2!/4/${(index + 1) * 2}/1:0)`,
+			},
+		}));
+		const firstParagraph = paragraphs[0];
+		if (!firstParagraph) {
+			return {
+				ok: false,
+				error: {
+					kind: "empty-document",
+					reason: "plain text document is empty",
+				},
+			};
+		}
+		const title =
+			input.filename.replace(/\.txt$/i, "").trim() || "Plain Text Document";
+		return {
+			ok: true,
+			book: {
+				id: bookIdFromMd5(input.md5Hex),
+				title,
+				author: "Unknown",
+				chapters: [
+					{
+						id: "txt-1",
+						title,
+						paragraphs,
+						locator: firstParagraph.locator,
+					},
+				],
+				paragraphs,
+				format: "text",
+				byteSize: input.bytes.byteLength,
+				virtualLocations: virtualLocationCount(input.bytes.byteLength) || 1,
+			},
+		};
 	}
 	return { ok: false, error: { kind: "unsupported-format", mime: input.mime } };
 }
