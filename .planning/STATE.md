@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: quality-and-platform-hardening
-status: complete
-stopped_at: "2026-11-16T21:30:00+01:00"
-last_updated: "2026-11-16T21:30:00+01:00"
-last_activity: "2026-11-16 -- Phase 22 complete and verified (17/17 must-haves). All 22 phases complete (48/48 plans verified)."
+status: planning_complete
+stopped_at: "2026-11-22T00:42:00+01:00"
+last_updated: "2026-11-22T00:42:00+01:00"
+last_activity: "2026-11-22 -- Roadmap extended with Phases 23–26; Phase 23 planned (8 atomic plans across 2 waves, plan-checker passed)."
 progress:
-  total_phases: 22
+  total_phases: 26
   completed_phases: 22
-  total_plans: 48
+  total_plans: 56
   completed_plans: 48
-  percent: 100
+  percent: 85
 ---
 
 # Project State
@@ -21,22 +21,24 @@ progress:
 See: .planning/PROJECT.md (updated: 2026-11-08)
 
 **Core value:** If everything else fails, the RSVP viewport must keep the pivot glyph pinned to a fixed pixel column with zero horizontal jitter while chunks advance.
-**Current focus:** All 22 roadmap phases completed and verified.
+**Current focus:** Phase 23 — Critical Runtime Bug Fixes (ready for execution).
 
 ## Current Position
 
-- **Phase**: 22 of 22 (Mobile Responsive Reader UI & Touch HUD)
-- **Task**: All tasks complete
-- **Status**: Complete (all 3 plans verified)
-- **Last activity**: 2026-11-16 -- Phase 22 verified (17/17 must-haves passed): 651 Vitest tests passing, `npm run test:jitter` (`0.0078px`), `npm run test:mobile` (`390x844` & `360x800` zero overflow, `>=44px` hit targets, `<0.05px` ORP variance).
+- **Phase**: 23 of 26 (Critical Runtime Bug Fixes)
+- **Task**: Planning complete (8 plans across 2 waves)
+- **Status**: Ready for execution
+- **Last activity**: 2026-11-22 -- Added Phases 23–26 to ROADMAP.md and REQUIREMENTS.md; planned Phase 23 (`23-01` through `23-08`, plan-checker passed after 2 iterations).
 
 ## Last Session Summary
-Phase 22 executed successfully. 3 plans, 6 tasks completed and verified.
+Empirical codebase audit surfaced P0 runtime bugs, P1 performance/settings/security gaps, P2 cleanup items, and Android target gaps. Roadmap updated with Phases 23–26; Phase 23 decomposed into 8 atomic plans (7 parallel Wave 1 plans + 1 Wave 2 integration plan).
 
 ## Next Steps
-1. Test the updated mobile UI on your phone over Wi-Fi (`npm run dev -- --host`) or run `npm run test:mobile`.
+1. `/execute 23` — execute all 8 plans for Phase 23 across 2 waves.
+2. `/verify 23` — empirically verify Phase 23 against all 6 success criteria.
+3. `/plan 24` — plan Phase 24 (Performance, Settings Persistence & Security Hardening) once Phase 23 is verified.
 
-Progress: [██████████] 100% (22/22 phases complete)
+Progress: [████████░░] 85% (22/26 phases complete)
 
 ## Performance Metrics
 
@@ -92,12 +94,13 @@ Progress: [██████████] 100% (22/22 phases complete)
 - Phase 14: Top bar horizontal padding removed (0px) so sidebar hamburger button sits completely flush on the left; fullscreen button redesigned as flat 48x48 borderless icon button matching hamburger; 'Show on Pause' redesigned as authentic Carbon v11 toggle switch (role="switch", 32x16 pill track, 12x12 sliding white thumb); HUD buttons and steppers calibrated with subtle `var(--cds-border-subtle)` borders; chunk size control simplified to single popover picker button (1-4 words) with no + or - steppers; viewport container enforces overflow hidden and box-sizing to prevent chunk clipping; highlight modes streamlined to ORP and Bionic+ORP using phrase-center pivot; keyboard 'H'/'h' mapped to toggle Reading Hub & Dashboard.
 - Phase 15: Chunk resizing and progress saving are anchored to token index (`findChunkIndexForToken`), preventing position drift when cycling chunk sizes 1↔7; annotations stored locally in IndexedDB `annotations` object store and synced across transports via dedicated `<md5>.notes.json` with LWW merge and tombstones (keeping `<md5>.json` state file under 15 KB); pause-view word spans tagged with `data-token-index` with floating 5-color swatch toolbar and note input; viewport renders active chunk highlight via background tint without moving ORP reticle coordinates; sidebar provides hierarchical drill-down Notes panel with Jump, Edit, Delete, and Markdown export.
 - Phase 16: Browser and PWA targets dropped; storage migrated to SQLite (`tauri-plugin-sql`) with typed repository and schema migrations; Syncthing is sole sync transport with atomic writes, conflict file resolution, and pull-on-open/push-on-pause sync; subpixel jitter tolerance calibrated to 0.05px accommodating Blink LayoutUnit fixed-point math; arrow key controls locked to spec (Up/Down for WPM, Left/Right for scrub).
+- Phases 23–26 scope (user, 2026-11-22): Keep streamlined Phase 14 UI (1–4 words, ORP & Bionic+ORP, hide context lines while reading) and update `AGENTS.md` to match; trim typography dropdown to bundled `iA Writer Quattro` + system stacks and drop blocked Google Fonts CDN `@import`; remove unwired iframe WebView clipper, browser extension scaffolding, and unused npm/Rust deps/plugins/commands/icons/aliases; keep GSD meta-harness files untouched; leave existing uncommitted mobile UI edits untouched until explicitly committed.
 
 ### Blockers/Concerns
 
-- Host machine lacks `cargo`/`rustc`/`tauri` — Rust unit tests and native Tauri builds verified through static review and documented for build server/toolchain machines per AGENTS.md.
+- None for Linux/TS/Rust verification (complete Rust/Cargo + Node toolchain available via `nix-shell shell.nix`). Android APK compilation requires Android SDK/NDK setup (tracked in Phase 26).
 
 ---
 
-*Phase 16 Plan 05 complete and verified. All 541 Vitest tests passing. Playwright jitter test passing (0 jitter). Strict TypeScript and build clean.*
+*Phase 23 planned (8 plans across 2 waves). Phases 24–26 added to roadmap.*
 

@@ -134,6 +134,36 @@
 - [x] **MOB-02**: Hybrid thumb-friendly mobile bottom HUD (`<= 640px`) with clean progress/time readout, WPM slider + ±10 steppers & tap-to-type readout, Chunk/ORP quick-pills, and `>=44px` transport buttons (`|< << ▶ >> >|`)
 - [x] **MOB-03**: On-stage pause/resume cue (`Paused` / `Resume` + tap/hold support), `100dvh` safe-area layout sizing, and full-width (`100vw`) mobile sidebar drawer ergonomics
 
+### Critical Runtime Bug Fixes (Phase 23)
+
+- [ ] **FIX-01**: EPUB ingestion runs without `DOMParser`/`XMLSerializer` worker crashes, avoids duplicating nested block elements (`<blockquote><p>`, `<li><p>`), and `.txt`/`text/plain` file imports succeed end-to-end
+- [ ] **FIX-02**: Multi-column PDF normalization preserves column order through `groupLines` using span-based gutter detection, and scanned-PDF OCR scales 300-DPI bboxes to 72-DPI page geometry before header/footer filtering
+- [ ] **FIX-03**: Chunker closes chunks at `token.paragraphEnd` so unpunctuated headings never merge into the next paragraph and `γ_para` fires; Readability `splitIntoParagraphs` preserves inline tags inside `<p>` and plain-text clipping HTML-escapes `<`/`>`
+- [ ] **FIX-04**: Syncthing notes sync passes soft-deleted tombstones (`getAllAnnotationsForBookIncludingDeleted`); conflict resolution writes winning state/notes before deleting conflict copies and compares against local SQLite state; `chapters` persist in SQLite; deleting the active book resets reader state cleanly
+- [ ] **FIX-05**: `pause-view` isolates `pointerdown`/`wheel` events from `stage` touch/wheel controls and guards `chunkSpan` clicks on text selection; `key-bindings.ts` ignores `Ctrl`/`Meta`/`Alt` combos and open modals; 1-arg `showConflictDialog` works; Dashboard escapes `errorSummary`; reading hover-reveal CSS works
+- [ ] **FIX-06**: Linux `.deb` depends on `libgtk-3-0`; `flake.nix` fixes `shellHook` + `gtk3` + `gsettings-desktop-schemas`; `fetch_via_curl` passes `-f` and `fetch_url` enforces a timeout; NVIDIA explicit-sync guard only activates on Wayland
+
+### Performance, Settings Persistence & Security Hardening (Phase 24)
+
+- [ ] **PERF-01**: Direct `worker-client` import splits parsers out of the main bundle (<500 KB), `tesseract.js` is lazy-loaded, worker transfers `ArrayBuffer`, and file MD5 hashing runs off the main thread
+- [ ] **PERF-02**: `viewport.ts` eliminates per-frame forced reflows; `pause-view.ts` uses O(1) indexing, delegated events, and windowed/chapter rendering; Dashboard eliminates N+1 book JSON parses via stored `paragraph_count`/`token_count`; paused state no longer triggers write/sync storms; tokens are cached per book
+- [ ] **PERF-03**: "Default Starting WPM" (300) and all reader/typography settings persist in SQLite `app_settings`; Sync Folder UI is deduplicated across Sidebar & Dashboard; progress bar estimates remaining time from actual remaining tokens
+- [ ] **PERF-04**: Markdown note export and JSON backup export use native Tauri save dialogs; `importBackup` is transactional; SQLite enables WAL mode; app exit flushes sync via Tauri `onCloseRequested`
+- [ ] **PERF-05**: EPUB chapter HTML uses real `DOMPurify`; Rust `sync_*` commands enforce canonicalized sync-root scoping; `discover_gsettings_schema_paths` short-circuits `/nix/store`; `get_platform_diagnostics` caches probes; release CSP strips `localhost:5173`
+
+### Codebase Pruning, Offline Fonts, Spec Sync & CI (Phase 25)
+
+- [ ] **CLEAN-01**: Remove broken/unwired iframe `createWebViewClipper`, `browser-extension.ts` scaffolding, and obsolete browser-PWA fallbacks
+- [ ] **CLEAN-02**: Prune unused npm deps (`eslint`, `prettier`), unused Rust crates/plugins/commands, dead UI icons/aliases/presets, unreferenced static bold fonts, and exclude `sql-wasm.wasm` from Tauri release bundles
+- [ ] **CLEAN-03**: Trim typography dropdown to bundled `iA Writer Quattro` + system stacks, remove blocked Google Fonts CDN `@import`, and sync `AGENTS.md` + docs to streamlined Phase 14 UI and Nix toolchain reality
+- [ ] **CLEAN-04**: Unify lint/format on Biome with 0 warnings across `src/` and `tests/`, extract test-only hooks from production code, and modularize `app.css`
+- [ ] **CLEAN-05**: Move `verify-rsvp.cjs` to `scripts/`, remove hardcoded user paths, fix false-positive Hub assertion, and add GitHub Actions CI + expanded coverage gates
+
+### Real Android Tauri v2 Target & Share Intent Plugin (Phase 26)
+
+- [ ] **ANDR-01**: Gate `open_devtools()` with `#[cfg(all(debug_assertions, desktop))]` and replace nonexistent `AndroidActivity` with a valid Tauri v2 Android JNI/Kotlin bridge
+- [ ] **ANDR-02**: Wire Android Tauri v2 target scaffolding and `ACTION_SEND` / `ACTION_VIEW` intent delivery end-to-end with verified build/test documentation
+
 ### Future
 
 - **SYNC-04**: Configurable sync conflict resolution UI (manual merge)
@@ -230,12 +260,30 @@
 | MOB-01 | Phase 22 (22-01) | Complete |
 | MOB-02 | Phase 22 (22-02) | Complete |
 | MOB-03 | Phase 22 (22-03) | Complete |
+| FIX-01 | Phase 23 | Pending |
+| FIX-02 | Phase 23 | Pending |
+| FIX-03 | Phase 23 | Pending |
+| FIX-04 | Phase 23 | Pending |
+| FIX-05 | Phase 23 | Pending |
+| FIX-06 | Phase 23 | Pending |
+| PERF-01 | Phase 24 | Pending |
+| PERF-02 | Phase 24 | Pending |
+| PERF-03 | Phase 24 | Pending |
+| PERF-04 | Phase 24 | Pending |
+| PERF-05 | Phase 24 | Pending |
+| CLEAN-01 | Phase 25 | Pending |
+| CLEAN-02 | Phase 25 | Pending |
+| CLEAN-03 | Phase 25 | Pending |
+| CLEAN-04 | Phase 25 | Pending |
+| CLEAN-05 | Phase 25 | Pending |
+| ANDR-01 | Phase 26 | Pending |
+| ANDR-02 | Phase 26 | Pending |
 
 **Coverage:**
-- Requirements: 75 total
-- Mapped to phases: 75
+- Requirements: 93 total
+- Mapped to phases: 93
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-11-16 with Phase 22 mobile responsive UI and touch reader requirements*
+*Last updated: 2026-11-22 with Phases 23–26 remediation, hardening, cleanup, and Android roadmap*

@@ -27,6 +27,10 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 20: Sync Conflict UI & Reading Precision** — Interactive visual sync conflict resolution UI (SYNC-04), deep Foliate CFI round-trip positioning (ING-08), and CI coverage enforcement (QA-04)
 - [x] **Phase 21: Linux File Chooser Schema Fix & In-App Native Dialogs** — Fix GSettings schema 'org.gtk.Settings.FileChooser' crash in Linux Tauri runtime and replace all browser dialogs with native Carbon in-app modals
 - [x] **Phase 22: Mobile Responsive Reader UI & Touch HUD** — Hybrid mobile bottom transport/WPM deck, on-stage pause/resume cue, responsive chunk & context font scaling without horizontal clipping, `100dvh` safe-area layout, and full-width Carbon mobile drawer ergonomics
+- [ ] **Phase 23: Critical Runtime Bug Fixes** — Fix EPUB worker `DOMParser` crash, PDF multi-column ordering & 300-DPI OCR scaling, chunk `paragraphEnd` boundaries, Readability inline-tag splitting, `.txt` import, annotation tombstone sync & safe conflict cleanup, pause-view touch/wheel isolation, keyboard modifier/modal guards, active-book deletion, XSS & dialog overload bugs, and Rust/Nix GTK3/NVIDIA/curl fixes
+- [ ] **Phase 24: Performance, Settings Persistence & Security Hardening** — Main-bundle code splitting (`worker-client`), `viewport.ts` reflow reduction, `pause-view` O(1)/windowed rendering, Dashboard N+1 & token-based progress fix, paused write-storm elimination, token caching, Default Starting WPM & full settings persistence, native Tauri exports, real DOMPurify for EPUB, Rust path scoping & `/nix/store` short-circuit, SQLite WAL + transactional backup import, and Sync Folder deduplication
+- [ ] **Phase 25: Codebase Pruning, Offline Fonts, Spec Sync & CI** — Remove unwired WebView iframe clipper & browser extension scaffolding, prune unused npm/Rust deps/plugins/commands/icons/aliases/browser fallbacks, trim typography dropdown to bundled fonts + remove blocked Google Fonts `@import`, sync `AGENTS.md` to streamlined Phase 14 UI, unify on Biome (0 warnings), fix `verify-rsvp.cjs` & move to `scripts/`, and add GitHub Actions CI + coverage gates
+- [ ] **Phase 26: Real Android Tauri v2 Target & Share Intent Plugin** — Initialize real Tauri v2 Android scaffolding (`src-tauri/gen/android/`), replace nonexistent `AndroidActivity` API with real JNI/Kotlin `ACTION_SEND` + `VIEW` intent bridge, gate `open_devtools()` with `#[cfg(desktop)]`, and document/verify Android APK build & Syncthing SAF/storage flow
 
 ## Phase Details
 
@@ -312,9 +316,51 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 **Plans**: 3 created (3 complete, verified)
 **Status**: ✅ Complete
 
+### Phase 23: Critical Runtime Bug Fixes
+**Goal**: Eliminate every P0 runtime bug uncovered by the empirical codebase review across ingestion, engine chunking, sync/storage integrity, pause-view/keyboard/dialog UI interactions, and Rust/Nix platform tooling.
+**Depends on**: Phase 22
+**Requirements**: FIX-01, FIX-02, FIX-03, FIX-04, FIX-05, FIX-06
+**Success Criteria** (what must be TRUE):
+  1. EPUB ingestion no longer crashes in a real Web Worker (DOM-dependent EPUB parsing runs cleanly without `ReferenceError: DOMParser is not defined`), nested blocks (`<blockquote><p>`, `<li><p>`) are not duplicated, and `.txt` / `text/plain` imports work end-to-end.
+  2. Multi-column PDF normalization preserves column reading order through `groupLines` (no horizontal re-interleaving), `assignColumns` detects real gutters using horizontal `[x, x+width]` spans without falsely splitting single-column indents, and scanned-PDF OCR scales 300-DPI bboxes into 72-DPI page coordinates before `dropHeadersFooters` / `assignColumns`.
+  3. `buildChunks` closes chunks at `token.paragraphEnd` so unpunctuated headings never merge with the next paragraph and `γ_para` cadence pauses always fire; `splitIntoParagraphs` preserves inline tags (`<em>`, `<a>`, `<strong>`) inside a single `<p>` and plain-text clipping HTML-escapes `<`/`>`.
+  4. Deleted annotations sync tombstones via `getAllAnnotationsForBookIncludingDeleted` so deleted notes never resurrect; conflict resolution writes and verifies the winning state/notes *before* deleting `*.sync-conflict-*` copies and uses local SQLite progress as `localState`; `saveBook`/`getBook` persist `chapters`; deleting the currently active book resets active reader state cleanly without FK errors.
+  5. `pause-view` stops `pointerdown`/`wheel` propagation so chapter scrolling and drag-to-select work inside `stage`, `chunkSpan` click guards non-collapsed selections, `attachKeyboardControls` ignores `Ctrl`/`Meta`/`Alt` shortcuts and suppresses keys behind open modals, `showConflictDialog(options)` 1-arg overload works, Dashboard `errorSummary` is safely rendered via `textContent`, and `body.is-reading` hover-reveal CSS works without `pointer-events: none` blocking hover.
+  6. `src-tauri/tauri.conf.json` depends on `libgtk-3-0`, `flake.nix` uses `shellHook` + `gtk3` + `gsettings-desktop-schemas`, `fetch_via_curl` passes `-f`/`--fail` and `fetch_url` sets a timeout, and `detect_nvidia` / `apply_nvidia_guard` only apply `__NV_DISABLE_EXPLICIT_SYNC=1` when `WAYLAND_DISPLAY` is active.
+
+### Phase 24: Performance, Settings Persistence & Security Hardening
+**Goal**: Eliminate main-bundle bloat, per-frame reflows, quadratic pause-view/Dashboard bottlenecks, and paused write storms; persist Default Starting WPM and all reader/typography settings in SQLite; wire native Tauri file exports; and harden EPUB sanitization, Rust filesystem scoping, SQLite WAL/transactions, and close-time sync flush.
+**Depends on**: Phase 23
+**Requirements**: PERF-01, PERF-02, PERF-03, PERF-04, PERF-05
+**Success Criteria** (what must be TRUE):
+  1. `book-loader.ts` imports `ingestInWorker` directly from `../ingest/worker-client`, `tesseract.js` is lazy-loaded, worker transfers `[bytes.buffer]`, and `vite build` produces a main chunk well under 500 KB; MD5 hashing runs off the main thread.
+  2. `viewport.ts` avoids per-frame forced synchronous reflows via `ResizeObserver` + threshold check; `pause-view.ts` uses `O(1)` paragraph/chunk indexing, delegated click listeners, and windowed/chapter rendering (no PDF page duplication); Dashboard stores/reads `paragraph_count` + `token_count` columns (no N+1 full-book JSON parses); `main.ts` caches tokenized book and debounces progress writes without firing undebounced notes sync on every paused keypress.
+  3. "Default Starting WPM" (default 300) and all reader/typography preferences (font family, weight, size, letter spacing, reticle offset, context lines, Irlen tint, chunk size, highlight mode, Show on Pause) persist in SQLite `app_settings` and restore on launch; Sync Folder UI is deduplicated into one shared component synced across Sidebar and Dashboard; time-remaining uses actual remaining token count.
+  4. Markdown note export and JSON backup export use `@tauri-apps/plugin-dialog` `save()` + native file write in Tauri; `importBackup` runs in a SQLite transaction; SQLite enables `PRAGMA journal_mode = WAL;`; app exit flushes sync via Tauri `onCloseRequested`.
+  5. EPUB chapter HTML uses real `DOMPurify`; Rust `sync_*` commands enforce canonicalized sync-root path scoping against traversal; `discover_gsettings_schema_paths` short-circuits before scanning `/nix/store`; `get_platform_diagnostics` caches static probes; release CSP drops `localhost:5173`.
+
+### Phase 25: Codebase Pruning, Offline Fonts, Spec Sync & CI
+**Goal**: Remove unwired/obsolete code and dependencies, align typography dropdown and `AGENTS.md` to user-locked decisions (bundled `iA Writer Quattro` + system stacks, streamlined Phase 14 UI), unify on Biome with 0 warnings, fix Playwright E2E gates, and add GitHub Actions CI.
+**Depends on**: Phase 24
+**Requirements**: CLEAN-01, CLEAN-02, CLEAN-03, CLEAN-04, CLEAN-05
+**Success Criteria** (what must be TRUE):
+  1. Broken/unwired iframe `createWebViewClipper` and `browser-extension.ts` scaffolding, plus dropped browser-PWA fallbacks (`fetch()` CORS branch, `showDirectoryPicker`/`webkitdirectory`, `navigator.storage.estimate()`, multi-transport duck-typing), are removed.
+  2. Unused npm deps (`eslint`, `prettier`, `.prettierrc`), unused Rust crates/plugins/commands (`anyhow`, `url`, `tauri-plugin-http`, `tauri-plugin-shell`, `tauri-plugin-opener`, `tauri-plugin-clipboard-manager`, `greet`, duplicate `check_android_intent`), unused icons (`iconPlay`..`iconSkipForward`), dead `PRESETS`/`createTypographyContent`/method aliases, and unreferenced static bold font files are removed; `sql-wasm.wasm` is excluded from Tauri production bundles.
+  3. Typography dropdown lists only bundled `iA Writer Quattro` + honest system stacks, blocked Google Fonts CDN `@import` is removed from `app.css`, and `AGENTS.md` + stale docs are updated to reflect the streamlined Phase 14 UI (1–4 words, ORP / Bionic+ORP, chrome/context hidden during playback) and current Nix toolchain reality.
+  4. Biome handles both lint and format with 0 errors and 0 warnings across `src/` and `tests/`; test-only global hooks are moved out of production code; `src/styles/app.css` is modularized.
+  5. `verify-rsvp.cjs` is moved to `scripts/`, removes hardcoded user paths, fixes the false-positive `H` Hub assertion, and GitHub Actions CI runs typecheck, Biome, Vitest + coverage thresholds, and `cargo test`.
+
+### Phase 26: Real Android Tauri v2 Target & Share Intent Plugin
+**Goal**: Make the Android Tauri v2 target genuinely buildable with a real JNI/Kotlin `ACTION_SEND` & `VIEW` intent bridge and properly gated desktop-only calls.
+**Depends on**: Phase 25
+**Requirements**: ANDR-01, ANDR-02
+**Success Criteria** (what must be TRUE):
+  1. `src-tauri/src/lib.rs` gates `window.open_devtools()` with `#[cfg(all(debug_assertions, desktop))]` and replaces the nonexistent `tauri::plugin::android::activity::AndroidActivity` import with a valid Tauri v2 Android plugin/JNI bridge (or clean `android` module) that compiles under Android targets.
+  2. Android project scaffolding (`src-tauri/gen/android/` or documented repeatable init/patch script + manifest/Kotlin intent receiver) wires `ACTION_SEND` (`text/plain`) and `ACTION_VIEW` (EPUB/PDF) into `get_initial_shared_text` / runtime event delivery and passes Rust checks cleanly.
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → ... → 21 → 22
+Phases execute in numeric order: 1 → ... → 22 → 23 → 24 → 25 → 26
 
-[██████████] 100% (22/22 phases complete)
+[████████░░] 85% (22/26 phases complete)
