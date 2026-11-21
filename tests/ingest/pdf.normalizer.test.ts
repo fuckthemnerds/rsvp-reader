@@ -109,6 +109,68 @@ describe("pdf spatial normalizer", () => {
 		const paras = linesToParagraphs(lines, 14);
 		expect(paras).toEqual(["foo - bar baz"]);
 	});
+
+	it("assignColumns keeps single-column indented paragraphs as 1 column", () => {
+		const items = [
+			{
+				text: "Paragraph one body line.",
+				x: 50,
+				y: 100,
+				width: 490,
+				height: 12,
+				fontSize: 12,
+			},
+			{
+				text: "Indented paragraph two start.",
+				x: 86,
+				y: 130,
+				width: 454,
+				height: 12,
+				fontSize: 12,
+			},
+		];
+		const res = assignColumns(items, 612);
+		expect(res.columns).toBe(1);
+	});
+
+	it("preserves 2-column and 3-column order through groupLines and linesToParagraphs", () => {
+		const twoCol = [
+			{ text: "R1", x: 340, y: 100, width: 120, height: 12, fontSize: 12 },
+			{ text: "L1", x: 50, y: 100, width: 120, height: 12, fontSize: 12 },
+			{ text: "R2", x: 340, y: 116, width: 120, height: 12, fontSize: 12 },
+			{ text: "L2", x: 50, y: 116, width: 120, height: 12, fontSize: 12 },
+		];
+		const twoColAssigned = assignColumns(twoCol, 612);
+		expect(twoColAssigned.columns).toBe(2);
+		const twoColLines = groupLines(twoColAssigned.items, 14);
+		expect(twoColLines.map((l) => l.text)).toEqual(["L1", "L2", "R1", "R2"]);
+		expect(linesToParagraphs(twoColLines, 14)).toEqual(["L1 L2", "R1 R2"]);
+
+		const threeCol = [
+			{ text: "C3R1", x: 420, y: 100, width: 100, height: 12, fontSize: 12 },
+			{ text: "C1R1", x: 40, y: 100, width: 100, height: 12, fontSize: 12 },
+			{ text: "C2R1", x: 230, y: 100, width: 100, height: 12, fontSize: 12 },
+			{ text: "C3R2", x: 420, y: 116, width: 100, height: 12, fontSize: 12 },
+			{ text: "C1R2", x: 40, y: 116, width: 100, height: 12, fontSize: 12 },
+			{ text: "C2R2", x: 230, y: 116, width: 100, height: 12, fontSize: 12 },
+		];
+		const threeColAssigned = assignColumns(threeCol, 612);
+		expect(threeColAssigned.columns).toBe(3);
+		const threeColLines = groupLines(threeColAssigned.items, 14);
+		expect(threeColLines.map((l) => l.text)).toEqual([
+			"C1R1",
+			"C1R2",
+			"C2R1",
+			"C2R2",
+			"C3R1",
+			"C3R2",
+		]);
+		expect(linesToParagraphs(threeColLines, 14)).toEqual([
+			"C1R1 C1R2",
+			"C2R1 C2R2",
+			"C3R1 C3R2",
+		]);
+	});
 });
 
 describe("scanned page detector", () => {

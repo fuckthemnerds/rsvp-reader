@@ -28,6 +28,7 @@ export interface PdfTextItem {
 	readonly width: number;
 	readonly height: number;
 	readonly fontSize: number;
+	readonly column?: number;
 }
 
 export interface PdfPageGeometry {
@@ -51,34 +52,57 @@ export function dropHeadersFooters(
 	return items.filter((it) => it.y >= topCut && it.y <= bottomCut);
 }
 
-/** Detect column gutters and assign each item a column index (up to 3 columns). */
+/** Detect column gutters using merged horizontal spans and assign each item a column index (up to 3 columns). */
 export function assignColumns(
 	items: readonly PdfTextItem[],
 	pageWidth: number,
-): { items: PdfTextItem[]; columns: number } {
-	if (items.length === 0) return { items: [], columns: 1 };
+): { items: PdfTextItem[]; columns: number; columnGroups: PdfTextItem[][] } {
+	if (items.length === 0) return { items: [], columns: 1, columnGroups: [] };
 	const threshold = pageWidth * 0.05;
-	const xs = [...items].map((i) => i.x).sort((a, b) => a - b);
-	// Collect every gutter boundary where adjacent x-positions jump by more
-	// than the threshold. Boundaries are midpoints, sorted ascending.
-	const boundaries: number[] = [];
-	for (let i = 1; i < xs.length; i += 1) {
-		const curr = xs[i];
-		const prev = xs[i - 1];
-		if (curr === undefined || prev === undefined) continue;
-		const gap = curr - prev;
-		if (gap > threshold) {
-			const mid = (curr + prev) / 2;
-			const lastBoundary = boundaries[boundaries.length - 1];
-			if (lastBoundary === undefined || mid - lastBoundary > threshold) {
-				boundaries.push(mid);
-			}
+
+	const intervals = items
+		.map((it) => {
+			const spanWidth =
+				it.width > 0 ? it.width : Math.max(it.fontSize * 0.5, 1);
+			return { x0: it.x, x1: it.x + spanWidth };
+		})
+		.sort((a, b) => a.x0 - b.x0);
+
+	const merged: { x0: number; x1: number }[] = [];
+	for (const iv of intervals) {
+		const last = merged[merged.length - 1];
+		if (last === undefined || iv.x0 - last.x1 > threshold) {
+			merged.push({ x0: iv.x0, x1: iv.x1 });
+		} else if (iv.x1 > last.x1) {
+			last.x1 = iv.x1;
 		}
 	}
-	const columns = boundaries.length + 1;
-	if (columns === 1) {
-		return { items: [...items], columns: 1 };
+
+	if (merged.length <= 1) {
+		const singleGroup = items.map((it) => ({ ...it, column: 0 }));
+		return { items: singleGroup, columns: 1, columnGroups: [singleGroup] };
 	}
+
+	const candidateGaps: { mid: number; gap: number }[] = [];
+	for (let i = 1; i < merged.length; i += 1) {
+		const prev = merged[i - 1];
+		const curr = merged[i];
+		if (prev === undefined || curr === undefined) continue;
+		candidateGaps.push({
+			mid: (prev.x1 + curr.x0) / 2,
+			gap: curr.x0 - prev.x1,
+		});
+	}
+
+	const boundaries = (
+		candidateGaps.length > 2
+			? [...candidateGaps].sort((a, b) => b.gap - a.gap).slice(0, 2)
+			: candidateGaps
+	)
+		.map((g) => g.mid)
+		.sort((a, b) => a - b);
+
+	const columns = boundaries.length + 1;
 	const groups: PdfTextItem[][] = Array.from({ length: columns }, () => []);
 	for (const it of items) {
 		let col = 0;
@@ -86,12 +110,16 @@ export function assignColumns(
 			if (it.x >= b) col += 1;
 			else break;
 		}
-		groups[col]?.push(it);
+		groups[col]?.push({ ...it, column: col });
 	}
-	const ordered = groups.flatMap((g) =>
+	const sortedGroups = groups.map((g) =>
 		[...g].sort((a, b) => a.y - b.y || a.x - b.x),
 	);
-	return { items: ordered, columns };
+	return {
+		items: sortedGroups.flat(),
+		columns,
+		columnGroups: sortedGroups,
+	};
 }
 
 /** Rejoin line-end hyphen splits within a list of text fragments. */
@@ -276,13 +304,14 @@ function medianFontSize(items: readonly PdfTextItem[]): number {
 interface Line {
 	text: string;
 	y: number;
+	readonly column?: number;
 }
 
-export function groupLines(
-	items: readonly PdfTextItem[],
+function mergeBucketLines(
+	sorted: readonly PdfTextItem[],
 	lineHeight: number,
+	column?: number,
 ): Line[] {
-	const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
 	const lines: Line[] = [];
 	let current = "";
 	let currentY = 0;
@@ -295,15 +324,51 @@ export function groupLines(
 			continue;
 		}
 		if (Math.abs(it.y - currentY) > lineHeight * 0.5) {
-			lines.push({ text: current.trim(), y: currentY });
+			lines.push(
+				column !== undefined
+					? { text: current.trim(), y: currentY, column }
+					: { text: current.trim(), y: currentY },
+			);
 			current = it.text;
 			currentY = it.y;
 		} else {
 			current += (current.endsWith(" ") ? "" : " ") + it.text;
 		}
 	}
-	if (haveLine && current.trim().length > 0)
-		lines.push({ text: current.trim(), y: currentY });
+	if (haveLine && current.trim().length > 0) {
+		lines.push(
+			column !== undefined
+				? { text: current.trim(), y: currentY, column }
+				: { text: current.trim(), y: currentY },
+		);
+	}
+	return lines;
+}
+
+export function groupLines(
+	items: readonly PdfTextItem[],
+	lineHeight: number,
+): Line[] {
+	const hasColumns = items.some((it) => it.column !== undefined);
+	if (!hasColumns) {
+		const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+		return mergeBucketLines(sorted, lineHeight);
+	}
+	const buckets = new Map<number, PdfTextItem[]>();
+	for (const it of items) {
+		const col = it.column ?? 0;
+		const bucket = buckets.get(col);
+		if (bucket) bucket.push(it);
+		else buckets.set(col, [it]);
+	}
+	const cols = [...buckets.keys()].sort((a, b) => a - b);
+	const lines: Line[] = [];
+	for (const col of cols) {
+		const bucket = buckets.get(col);
+		if (!bucket) continue;
+		const sorted = [...bucket].sort((a, b) => a.y - b.y || a.x - b.x);
+		lines.push(...mergeBucketLines(sorted, lineHeight, col));
+	}
 	return lines;
 }
 
@@ -314,16 +379,26 @@ export function linesToParagraphs(
 	const paragraphs: string[] = [];
 	let current = "";
 	let prevY = lines[0]?.y ?? 0;
+	let prevCol = lines[0]?.column;
 	for (let i = 0; i < lines.length; i += 1) {
 		const line = lines[i];
 		if (line === undefined) continue;
-		if (i > 0 && line.y - prevY > lineHeight * 1.5 && current.length > 0) {
+		const colChanged =
+			line.column !== undefined &&
+			prevCol !== undefined &&
+			line.column !== prevCol;
+		if (
+			i > 0 &&
+			(line.y - prevY > lineHeight * 1.5 || colChanged) &&
+			current.length > 0
+		) {
 			paragraphs.push(current.trim());
 			current = line.text;
 		} else {
 			current += (current.length > 0 ? " " : "") + line.text;
 		}
 		prevY = line.y;
+		prevCol = line.column;
 	}
 	if (current.trim().length > 0) paragraphs.push(current.trim());
 	// Rejoin hyphenated line breaks: drop the hyphen + following whitespace only
