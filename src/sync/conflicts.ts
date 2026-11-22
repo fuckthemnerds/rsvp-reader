@@ -229,18 +229,25 @@ export async function resolveStateConflicts(
 				}
 			}
 		} catch {
-			// If parsing fails, still remove corrupted conflict file below
+			// Ignore malformed conflict file; cleanup happens after write succeeds
 		}
+	}
 
+	if (winner !== currentState) {
+		const writeRes = await transport.write(winner);
+		if (!writeRes.ok) {
+			throw new Error(
+				`Failed to write resolved sync state: ${writeRes.error.kind}`,
+			);
+		}
+	}
+
+	for (const filename of conflictFilenames) {
 		try {
 			await deleteConflictFile(filename, transport);
 		} catch {
 			// Ignore deletion errors
 		}
-	}
-
-	if (winner !== currentState) {
-		await transport.write(winner);
 	}
 
 	return winner;
@@ -289,13 +296,7 @@ export async function resolveNotesConflicts(
 				}
 			}
 		} catch {
-			// If parsing fails, still remove corrupted conflict file below
-		}
-
-		try {
-			await deleteConflictFile(filename, transport);
-		} catch {
-			// Ignore deletion errors
+			// Ignore malformed conflict file; cleanup happens after write succeeds
 		}
 	}
 
@@ -307,6 +308,15 @@ export async function resolveNotesConflicts(
 	};
 
 	await writeBookNotes(updatedState, transport);
+
+	for (const filename of conflictFilenames) {
+		try {
+			await deleteConflictFile(filename, transport);
+		} catch {
+			// Ignore deletion errors
+		}
+	}
+
 	return winnerAnnotations;
 }
 
@@ -328,7 +338,12 @@ export async function resolveInteractiveConflict(
 		case "keep-local": {
 			winnerState = conflict.localState;
 			winnerAnnotations = [...conflict.localAnnotations];
-			await transport.write(winnerState);
+			const stateWrite = await transport.write(winnerState);
+			if (!stateWrite.ok) {
+				throw new Error(
+					`Failed to write resolved sync state: ${stateWrite.error.kind}`,
+				);
+			}
 			const updatedNotes: BookNotesSyncState = {
 				bookId: conflict.bookId,
 				version: 1,
@@ -356,7 +371,12 @@ export async function resolveInteractiveConflict(
 				conflict.remoteConflictAnnotations.length > 0
 					? [...conflict.remoteConflictAnnotations]
 					: [...conflict.localAnnotations];
-			await transport.write(winnerState);
+			const stateWrite = await transport.write(winnerState);
+			if (!stateWrite.ok) {
+				throw new Error(
+					`Failed to write resolved sync state: ${stateWrite.error.kind}`,
+				);
+			}
 			const updatedNotes: BookNotesSyncState = {
 				bookId: conflict.bookId,
 				version: 1,

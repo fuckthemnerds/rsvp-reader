@@ -655,6 +655,99 @@ describe("Syncthing Conflict Detection & Resolution", () => {
 				expect(res.state.tokenIndex).toBe(120);
 				expect(deleted).toContain(stateConflictName);
 			});
+
+			it("preserves conflict files when transport.write fails or writeRaw rejects", async () => {
+				const remoteNotesSample: Annotation[] = [
+					{
+						id: "remote-note-1",
+						bookId: `foliate:${md5}`,
+						startToken: 30,
+						endToken: 35,
+						locator: { kind: "cfi", cfi: "/6/6" },
+						color: "green",
+						selectedText: "Remote note",
+						createdAt: 3000,
+						updatedAt: 3000,
+					},
+				];
+				const { transport: failStateTransport, deleted: stateDeleted, writtenFiles: stateFiles } =
+					createMockTransport({
+						[stateConflictName]: JSON.stringify(remoteConflictState),
+					});
+				failStateTransport.write = async () => ({
+					ok: false,
+					error: { kind: "io-error", reason: "disk full" },
+				});
+
+				await expect(
+					resolveStateConflicts(
+						`foliate:${md5}`,
+						localState,
+						[stateConflictName],
+						failStateTransport,
+					),
+				).rejects.toThrow("io-error");
+				expect(stateDeleted).toEqual([]);
+				expect(stateFiles[stateConflictName]).toBeDefined();
+
+				const { transport: failNotesTransport, deleted: notesDeleted, writtenFiles: notesFiles } =
+					createMockTransport({
+						[notesConflictName]: JSON.stringify({
+							bookId: `foliate:${md5}`,
+							version: 1,
+							lastModified: 3000,
+							annotations: remoteNotesSample,
+						}),
+					});
+				failNotesTransport.writeRaw = async () => {
+					throw new Error("disk full");
+				};
+
+				await expect(
+					resolveNotesConflicts(
+						`foliate:${md5}`,
+						localAnnotations,
+						[notesConflictName],
+						failNotesTransport,
+					),
+				).rejects.toThrow("disk full");
+				expect(notesDeleted).toEqual([]);
+				expect(notesFiles[notesConflictName]).toBeDefined();
+
+				const { transport: failInteractiveTransport, deleted: interactiveDeleted, writtenFiles: interactiveFiles } =
+					createMockTransport({
+						[stateConflictName]: JSON.stringify(remoteConflictState),
+						[notesConflictName]: JSON.stringify({
+							bookId: `foliate:${md5}`,
+							version: 1,
+							lastModified: 3000,
+							annotations: remoteNotesSample,
+						}),
+					});
+				failInteractiveTransport.write = async () => ({
+					ok: false,
+					error: { kind: "io-error", reason: "disk full" },
+				});
+
+				await expect(
+					resolveInteractiveConflict(
+						"use-remote",
+						{
+							bookId: `foliate:${md5}`,
+							stateConflicts: [stateConflictName],
+							notesConflicts: [notesConflictName],
+							localState,
+							remoteConflictState,
+							localAnnotations,
+							remoteConflictAnnotations: remoteNotesSample,
+						},
+						failInteractiveTransport,
+					),
+				).rejects.toThrow("io-error");
+				expect(interactiveDeleted).toEqual([]);
+				expect(interactiveFiles[stateConflictName]).toBeDefined();
+				expect(interactiveFiles[notesConflictName]).toBeDefined();
+			});
 		});
 	});
 });
