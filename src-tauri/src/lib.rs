@@ -25,6 +25,7 @@ pub fn run() {
             sync_delete,
             sync_list,
             sync_list_all,
+            set_sync_root,
             get_platform_diagnostics
         ])
         .setup(|_app| {
@@ -226,21 +227,76 @@ fn check_android_intent() -> Result<Option<String>, String> {
 use std::fs;
 use md5;
 use reqwest;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+
+pub static SYNC_ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
+static NVIDIA_DETECTED: OnceLock<bool> = OnceLock::new();
+
+pub fn canonical_sync_path(path: &str) -> Result<PathBuf, String> {
+    // Best-effort canonicalization that works for not-yet-existing files.
+    let requested = Path::new(path);
+    let canonical_requested = if let Ok(c) = requested.canonicalize() {
+        c
+    } else if let Some(parent) = requested.parent() {
+        if let Ok(pc) = parent.canonicalize() {
+            if let Some(name) = requested.file_name() {
+                pc.join(name)
+            } else {
+                pc
+            }
+        } else {
+            requested.to_path_buf()
+        }
+    } else {
+        requested.to_path_buf()
+    };
+
+    let guard = SYNC_ROOT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(root) = guard.as_ref() {
+        let canonical_root = root.canonicalize().unwrap_or_else(|_| root.clone());
+        if !canonical_requested.starts_with(&canonical_root) {
+            return Err(format!(
+                "Path outside sync root: {}",
+                canonical_requested.display()
+            ));
+        }
+    }
+    drop(guard);
+    Ok(canonical_requested)
+}
+
+#[tauri::command]
+fn set_sync_root(path: String) -> Result<(), String> {
+    if path.trim().is_empty() {
+        let mut guard = SYNC_ROOT.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = None;
+        return Ok(());
+    }
+    let canonical = Path::new(&path)
+        .canonicalize()
+        .map_err(|e| format!("Failed to canonicalize sync root: {}", e))?;
+    let mut guard = SYNC_ROOT.lock().unwrap_or_else(|e| e.into_inner());
+    *guard = Some(canonical);
+    Ok(())
+}
 
 #[tauri::command]
 fn sync_read(path: String) -> Result<String, String> {
+    let path = canonical_sync_path(&path)?;
     fs::read_to_string(&path).map_err(|e| format!("Failed to read sync file: {}", e))
 }
 
 #[tauri::command]
 fn sync_write(path: String, content: String) -> Result<(), String> {
+    let path = canonical_sync_path(&path)?;
     // Ensure parent directory exists
-    if let Some(parent) = std::path::Path::new(&path).parent() {
+    if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent).map_err(|e| format!("Failed to create dir: {}", e))?;
         }
     }
-    let tmp_path = format!("{}.tmp.{}", path, uuid::Uuid::new_v4());
+    let tmp_path = format!("{}.tmp.{}", path.display(), uuid::Uuid::new_v4());
     let write_res = (|| -> std::io::Result<()> {
         fs::write(&tmp_path, &content)?;
         let f = fs::File::open(&tmp_path)?;
@@ -259,11 +315,13 @@ fn sync_write(path: String, content: String) -> Result<(), String> {
 
 #[tauri::command]
 fn sync_delete(path: String) -> Result<(), String> {
+    let path = canonical_sync_path(&path)?;
     fs::remove_file(&path).map_err(|e| format!("Failed to delete sync file: {}", e))
 }
 
 #[tauri::command]
 fn sync_list(dir: String) -> Result<Vec<String>, String> {
+    let dir = canonical_sync_path(&dir)?;
     let entries = fs::read_dir(&dir).map_err(|e| format!("Failed to read dir: {}", e))?;
     let mut files = Vec::new();
     for entry in entries {
@@ -280,6 +338,7 @@ fn sync_list(dir: String) -> Result<Vec<String>, String> {
 
 #[tauri::command]
 fn sync_list_all(dir: String) -> Result<Vec<String>, String> {
+    let dir = canonical_sync_path(&dir)?;
     let entries = fs::read_dir(&dir).map_err(|e| format!("Failed to read dir: {}", e))?;
     let mut files = Vec::new();
     for entry in entries {
@@ -367,7 +426,7 @@ fn get_platform_diagnostics() -> PlatformDiagnostics {
     let wayland_active = std::env::var("WAYLAND_DISPLAY")
         .map(|v| !v.trim().is_empty())
         .unwrap_or(false);
-    let nvidia_detected = detect_nvidia();
+    let nvidia_detected = *NVIDIA_DETECTED.get_or_init(detect_nvidia);
     let dmabuf_disabled = std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").as_deref() == Ok("1");
     let explicit_sync_disabled = std::env::var("__NV_DISABLE_EXPLICIT_SYNC").as_deref() == Ok("1");
 
@@ -383,17 +442,30 @@ fn get_platform_diagnostics() -> PlatformDiagnostics {
 pub fn discover_gsettings_schema_paths() -> Vec<std::path::PathBuf> {
     let mut results: Vec<std::path::PathBuf> = Vec::new();
 
-    let mut add_if_valid = |path: std::path::PathBuf| {
-        if path.join("gschemas.compiled").exists() && !results.contains(&path) {
-            results.push(path);
+    macro_rules! add_if_valid {
+        ($p:expr) => {
+            let p = $p;
+            if p.join("gschemas.compiled").exists() && !results.contains(&p) {
+                results.push(p);
+            }
+        };
+    }
+
+    // Check GSETTINGS_SCHEMA_DIR first
+    if let Ok(schema_dir) = std::env::var("GSETTINGS_SCHEMA_DIR") {
+        for dir in std::env::split_paths(&schema_dir) {
+            add_if_valid!(dir.clone());
+            if dir.file_name().and_then(|s| s.to_str()) != Some("schemas") {
+                add_if_valid!(dir.join("glib-2.0/schemas"));
+            }
         }
-    };
+    }
 
     // Check existing XDG_DATA_DIRS entries
     if let Ok(xdg) = std::env::var("XDG_DATA_DIRS") {
         for dir in std::env::split_paths(&xdg) {
-            add_if_valid(dir.join("glib-2.0/schemas"));
-            add_if_valid(dir);
+            add_if_valid!(dir.join("glib-2.0/schemas"));
+            add_if_valid!(dir);
         }
     }
 
@@ -401,14 +473,19 @@ pub fn discover_gsettings_schema_paths() -> Vec<std::path::PathBuf> {
     let current_system_schemas = std::path::Path::new("/run/current-system/sw/share/gsettings-schemas");
     if let Ok(entries) = std::fs::read_dir(current_system_schemas) {
         for entry in entries.flatten() {
-            add_if_valid(entry.path().join("glib-2.0/schemas"));
+            add_if_valid!(entry.path().join("glib-2.0/schemas"));
         }
     }
-    add_if_valid(std::path::PathBuf::from("/run/current-system/sw/share/glib-2.0/schemas"));
+    add_if_valid!(std::path::PathBuf::from("/run/current-system/sw/share/glib-2.0/schemas"));
 
     // 2. Check standard Linux paths: /usr/share/glib-2.0/schemas, /usr/local/share/glib-2.0/schemas
-    add_if_valid(std::path::PathBuf::from("/usr/share/glib-2.0/schemas"));
-    add_if_valid(std::path::PathBuf::from("/usr/local/share/glib-2.0/schemas"));
+    add_if_valid!(std::path::PathBuf::from("/usr/share/glib-2.0/schemas"));
+    add_if_valid!(std::path::PathBuf::from("/usr/local/share/glib-2.0/schemas"));
+
+    // Short-circuit before scanning /nix/store if we already have valid schema paths
+    if !results.is_empty() {
+        return results;
+    }
 
     // 3. Scan /nix/store for gtk+3-* and gsettings-desktop-schemas-*
     let nix_store = std::path::Path::new("/nix/store");
@@ -421,7 +498,7 @@ pub fn discover_gsettings_schema_paths() -> Vec<std::path::PathBuf> {
                     let share_schemas = entry.path().join("share/gsettings-schemas");
                     if let Ok(sub_entries) = std::fs::read_dir(&share_schemas) {
                         for sub in sub_entries.flatten() {
-                            add_if_valid(sub.path().join("glib-2.0/schemas"));
+                            add_if_valid!(sub.path().join("glib-2.0/schemas"));
                         }
                     }
                 }
