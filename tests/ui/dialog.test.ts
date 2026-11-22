@@ -368,5 +368,27 @@ describe("In-App Carbon Dialog System", () => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 			await p2;
 		});
+
+		it("calls stopPropagation on Escape in showConfirmDialog", async () => {
+			const promise = showConfirmDialog({
+				title: "Stop Prop",
+				message: "Escape should not reach window",
+			});
+			const windowListener = vi.fn();
+			window.addEventListener("keydown", windowListener);
+			try {
+				const ev = new KeyboardEvent("keydown", {
+					key: "Escape",
+					bubbles: true,
+					cancelable: true,
+				});
+				document.dispatchEvent(ev);
+				const res = await promise;
+				expect(res).toBe(false);
+				expect(windowListener).not.toHaveBeenCalled();
+			} finally {
+				window.removeEventListener("keydown", windowListener);
+			}
+		});
 	});
 });

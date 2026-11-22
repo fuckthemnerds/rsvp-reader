@@ -188,6 +188,7 @@ export function showConfirmDialog(
 		function handleKey(ev: KeyboardEvent): void {
 			if (ev.key === "Escape") {
 				ev.preventDefault();
+				ev.stopPropagation();
 				closeDialog();
 				void options.onCancel?.();
 				resolve(false);
@@ -197,6 +198,7 @@ export function showConfirmDialog(
 					return;
 				}
 				ev.preventDefault();
+				ev.stopPropagation();
 				closeDialog();
 				void options.onConfirm?.();
 				resolve(true);
@@ -329,6 +331,7 @@ export function showAlertDialog(
 		function handleKey(ev: KeyboardEvent): void {
 			if (ev.key === "Escape" || ev.key === "Enter") {
 				ev.preventDefault();
+				ev.stopPropagation();
 				closeDialog();
 				void options.onOk?.();
 				resolve();
@@ -458,6 +461,7 @@ export function showPromptDialog(
 		function handleKey(ev: KeyboardEvent): void {
 			if (ev.key === "Escape") {
 				ev.preventDefault();
+				ev.stopPropagation();
 				closeDialog();
 				void options.onCancel?.();
 				resolve(null);
@@ -466,6 +470,7 @@ export function showPromptDialog(
 					return;
 				}
 				ev.preventDefault();
+				ev.stopPropagation();
 				const val = inputEl.value;
 				closeDialog();
 				void options.onConfirm?.(val);

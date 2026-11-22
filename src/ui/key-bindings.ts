@@ -96,7 +96,22 @@ export function attachKeyboardControls(
 
 	const handleKeyDown = (event: Event) => {
 		const keyboardEvent = event as KeyboardEvent;
+		if (
+			keyboardEvent.ctrlKey ||
+			keyboardEvent.metaKey ||
+			keyboardEvent.altKey
+		) {
+			return;
+		}
 		if (isInteractiveInput(keyboardEvent.target)) {
+			return;
+		}
+		if (
+			typeof document !== "undefined" &&
+			document.querySelector(
+				".rsvp-confirm-dialog-backdrop, .rsvp-conflict-modal",
+			) !== null
+		) {
 			return;
 		}
 

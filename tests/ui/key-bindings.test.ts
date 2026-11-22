@@ -215,4 +215,44 @@ describe("attachKeyboardControls", () => {
 		fireKey(" ", {}, customTarget);
 		expect(actions.onTogglePlay).toHaveBeenCalledTimes(1);
 	});
+
+	it("ignores shortcuts with Ctrl, Meta, or Alt modifiers", () => {
+		handle = attachKeyboardControls(actions);
+
+		fireKey("r", { ctrlKey: true });
+		fireKey("f", { metaKey: true });
+		fireKey("ArrowLeft", { altKey: true });
+		fireKey(" ", { ctrlKey: true });
+
+		expect(actions.onRestartParagraph).not.toHaveBeenCalled();
+		expect(actions.onTogglePauseView).not.toHaveBeenCalled();
+		expect(actions.onPrev).not.toHaveBeenCalled();
+		expect(actions.onTogglePlay).not.toHaveBeenCalled();
+	});
+
+	it("suppresses reader shortcuts while a Carbon confirm or conflict modal is open", () => {
+		handle = attachKeyboardControls(actions);
+
+		const modal = document.createElement("div");
+		modal.className = "rsvp-confirm-dialog-backdrop";
+		document.body.append(modal);
+
+		fireKey(" ");
+		fireKey("ArrowUp");
+		fireKey("Escape");
+		fireKey("m");
+
+		expect(actions.onTogglePlay).not.toHaveBeenCalled();
+		expect(actions.onStepWpm).not.toHaveBeenCalled();
+		expect(actions.onEscape).not.toHaveBeenCalled();
+		expect(actions.onToggleSidebar).not.toHaveBeenCalled();
+
+		modal.className = "rsvp-conflict-modal";
+		fireKey(" ");
+		expect(actions.onTogglePlay).not.toHaveBeenCalled();
+
+		modal.remove();
+		fireKey(" ");
+		expect(actions.onTogglePlay).toHaveBeenCalledTimes(1);
+	});
 });

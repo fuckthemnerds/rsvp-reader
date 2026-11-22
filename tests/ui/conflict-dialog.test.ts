@@ -227,4 +227,17 @@ describe("Carbon Conflict Dialog", () => {
 
 		secondHandle.close();
 	});
+
+	it("supports 1-argument showConflictDialog(options) overload", async () => {
+		const promise = showConflictDialog(sampleOptions);
+		const useRemoteBtn = document.querySelector<HTMLButtonElement>(
+			'button[data-action="use-remote"]',
+		);
+		expect(useRemoteBtn).not.toBeNull();
+
+		useRemoteBtn?.click();
+
+		const choice = await promise;
+		expect(choice).toBe("use-remote");
+	});
 });

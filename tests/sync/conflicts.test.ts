@@ -734,6 +734,7 @@ describe("Syncthing Conflict Detection & Resolution", () => {
 						"use-remote",
 						{
 							bookId: `foliate:${md5}`,
+							bookMd5: md5,
 							stateConflicts: [stateConflictName],
 							notesConflicts: [notesConflictName],
 							localState,

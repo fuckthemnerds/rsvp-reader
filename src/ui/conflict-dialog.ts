@@ -296,6 +296,7 @@ export function createConflictDialog(
 	function handleKeyDown(ev: KeyboardEvent): void {
 		if (ev.key === "Escape") {
 			ev.preventDefault();
+			ev.stopPropagation();
 			close();
 			options.onCancel?.();
 		}
@@ -353,7 +354,7 @@ export function showConflictDialog(
 			});
 		} else {
 			const opts = targetOrOptions as Omit<ConflictDialogOptions, "onResolve">;
-			createConflictDialog(opts as unknown as ConflictDialogOptions, {
+			createConflictDialog({
 				...opts,
 				onResolve: (choice) => resolve(choice),
 				onCancel: () => {
