@@ -155,7 +155,7 @@ export function createControlsBar(
 		options.onOpenContext?.();
 	});
 
-	transportBar.append(prevChunkBtn, nextChunkBtn, contextBtn);
+	transportBar.append(prevChunkBtn, contextBtn, nextChunkBtn);
 
 	controls.append(controlsLeft, progressSection, transportBar);
 	controlsWrapper.append(controls);

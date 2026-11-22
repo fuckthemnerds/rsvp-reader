@@ -115,13 +115,44 @@ const { chromium } = require('playwright');
         if (r.right > rowInfo.innerWidth + 0.5 || r.left < -0.5) {
           throw new Error('Control ' + r.q + ' overflows viewport horizontally: ' + r.left + '..' + r.right);
         }
-        if (r.h < 40) throw new Error('Control ' + r.q + ' shorter than 40px: ' + r.h);
+        if (r.h < 44) throw new Error('Control ' + r.q + ' shorter than 44px: ' + r.h);
       }
-      const tops = rowInfo.rects.map((r) => r.top);
-      if (Math.max(...tops) - Math.min(...tops) > 8) {
-        throw new Error('Controls are not on a single inline row: tops=' + tops.join(','));
+      const byQ = Object.fromEntries(rowInfo.rects.map((r) => [r.q, r]));
+      const settingsTops = ['.wpm-control-group', '.rsvp-chunk-btn', '.rsvp-mode-pill'].map((q) => byQ[q].top);
+      if (Math.max(...settingsTops) - Math.min(...settingsTops) > 4) {
+        throw new Error('Settings controls are not on a single inline row: ' + settingsTops.join(','));
       }
-      console.log('Compact single-row bar: OK');
+      const prev = byQ['[data-action="prev-chunk"]'];
+      const ctx = byQ['[data-action="open-context"]'];
+      const next = byQ['[data-action="next-chunk"]'];
+      if (Math.abs(prev.top - ctx.top) > 2 || Math.abs(ctx.top - next.top) > 2) {
+        throw new Error('prev / full-text / next are not on one row');
+      }
+      if (!(prev.right <= ctx.left + 1 && ctx.right <= next.left + 1)) {
+        throw new Error('Full-text button must sit between the prev and next arrows');
+      }
+      if (!(settingsTops[0] < prev.top)) {
+        throw new Error('Settings row must be above the arrows row');
+      }
+      if (ctx.w < prev.w) throw new Error('Full-text button should be at least as wide as an arrow');
+      console.log('Two-row bar (settings above, arrows around full-text): OK');
+
+      // 5b. Cue is square, hamburger is large, word font is large and white
+      const looks = await page.evaluate(() => {
+        const cue = document.querySelector('.rsvp-pause-cue');
+        const menu = document.querySelector('.rsvp-menu-btn').getBoundingClientRect();
+        const host = document.querySelector('.viewport-host');
+        return {
+          cueRadius: cue ? getComputedStyle(cue).borderTopLeftRadius : null,
+          menuW: menu.width,
+          menuH: menu.height,
+          hostColor: getComputedStyle(host).color,
+        };
+      });
+      console.log('Look checks:', looks);
+      if (looks.cueRadius !== '0px') throw new Error('Pause cue must be square, radius=' + looks.cueRadius);
+      if (looks.menuW < 56 || looks.menuH < 56) throw new Error('Hamburger button too small');
+      if (looks.hostColor !== 'rgb(255, 255, 255)') throw new Error('RSVP text should be white, got ' + looks.hostColor);
 
       // 6. Assert .rsvp-pause-cue exists and is visible when paused
       const initialCue = await page.evaluate(() => {
