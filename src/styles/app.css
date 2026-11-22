@@ -1413,6 +1413,7 @@ body.is-reading .controls-wrapper:focus-within {
 	color: var(--rsvp-color-text, var(--cds-text-primary));
 	font-family: var(--rsvp-font-family, "IBM Plex Sans", system-ui, sans-serif);
 	padding: var(--cds-spacing-06) var(--cds-spacing-05);
+	touch-action: pan-y;
 	z-index: 10;
 }
 
@@ -1431,10 +1432,45 @@ body.is-reading .controls-wrapper:focus-within {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--cds-spacing-03);
 	flex-shrink: 0;
 	margin-bottom: var(--cds-spacing-05);
 	padding-bottom: var(--cds-spacing-03);
 	border-bottom: 1px solid var(--cds-border-subtle);
+}
+
+.rsvp-context-header-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--cds-spacing-02);
+	margin-left: auto;
+}
+
+.rsvp-context-action-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 32px;
+	padding: 0 10px;
+	background-color: var(--cds-layer-01);
+	color: var(--cds-text-primary);
+	border: 1px solid var(--cds-border-subtle);
+	border-radius: 0;
+	font-family: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background-color var(--cds-motion-fast);
+}
+
+.rsvp-context-action-btn:hover {
+	background-color: var(--cds-layer-hover);
+}
+
+.rsvp-context-action-btn:focus-visible {
+	outline: 2px solid var(--cds-focus);
+	outline-offset: -2px;
 }
 
 .rsvp-context-title-group,
@@ -1556,6 +1592,9 @@ body.is-reading .controls-wrapper:focus-within {
 	padding-right: var(--cds-spacing-03);
 	line-height: var(--rsvp-line-height, 1.7);
 	font-size: 16px;
+	user-select: text;
+	-webkit-user-select: text;
+	touch-action: pan-y;
 }
 
 .rsvp-context-heading {
@@ -2340,16 +2379,37 @@ body.is-reading .controls-wrapper:focus-within {
 	.rsvp-pause-title-group {
 		gap: 8px;
 	}
+	.rsvp-context-action-btn {
+		min-height: 40px;
+		height: 40px;
+		padding: 0 10px;
+	}
 	.rsvp-context-close,
 	.rsvp-pause-close {
 		min-width: 44px;
 		min-height: 44px;
 	}
+	.rsvp-selection-toolbar {
+		flex-wrap: wrap;
+		max-width: calc(100vw - 20px);
+		gap: 8px;
+		padding: 8px 10px;
+	}
 	.rsvp-color-btn {
-		width: 28px;
-		height: 28px;
-		min-width: 28px;
-		min-height: 28px;
+		width: 36px;
+		height: 36px;
+		min-width: 36px;
+		min-height: 36px;
+	}
+	.rsvp-note-btn,
+	.rsvp-selection-note-save {
+		min-height: 36px;
+		padding: 6px 12px;
+		font-size: 13px;
+	}
+	.rsvp-selection-note-input {
+		min-height: 36px;
+		font-size: 16px;
 	}
 
 	.rsvp-confirm-dialog {
@@ -2588,6 +2648,30 @@ body.is-reading .controls-wrapper:focus-within {
 		left: auto;
 		right: 0;
 		max-width: calc(100vw - 24px);
+	}
+	.rsvp-context-action-btn {
+		min-height: 40px;
+		height: 40px;
+	}
+	.rsvp-context-close,
+	.rsvp-pause-close {
+		min-width: 44px;
+		min-height: 44px;
+	}
+	.rsvp-color-btn {
+		width: 36px;
+		height: 36px;
+		min-width: 36px;
+		min-height: 36px;
+	}
+	.rsvp-note-btn,
+	.rsvp-selection-note-save {
+		min-height: 36px;
+		padding: 6px 12px;
+	}
+	.rsvp-selection-note-input {
+		min-height: 36px;
+		font-size: 16px;
 	}
 }
 

@@ -203,6 +203,16 @@ export function iconEdit(): SVGSVGElement {
 	);
 }
 
+/** Carbon Highlight Marker 16px */
+export function iconHighlight(): SVGSVGElement {
+	return createSvg(
+		16,
+		16,
+		"0 0 32 32",
+		"M2 27h28v2H2zM22.2 4.2l5.6 5.6-12.4 12.4H9.8v-5.6L22.2 4.2zm0 2.8l-10.4 10.4v2.8h2.8L25 9.8 22.2 7z",
+	);
+}
+
 /** Carbon Play 20px */
 export function iconPlay(): SVGSVGElement {
 	return createSvg(20, 20, "0 0 32 32", "M11 8l14 8-14 8V8z");

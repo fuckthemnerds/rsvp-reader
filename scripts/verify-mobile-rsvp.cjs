@@ -335,6 +335,69 @@ const { chromium } = require('playwright');
       if (!sidebarClosed) throw new Error('Sidebar did not close after clicking .rsvp-sidebar-close');
       console.log('Sidebar full-width and close flow: OK');
 
+      // 11b. Full Text touch selection & Highlight/Note controls
+      await page.click('[data-action="open-context"]');
+      await page.waitForTimeout(250);
+      const ctxTouch = await page.evaluate(() => {
+        const scroll = document.querySelector('.rsvp-context-scroll');
+        const hlBtn = document.querySelector('.rsvp-context-highlight-btn');
+        const noteBtn = document.querySelector('.rsvp-context-note-btn');
+        if (!scroll || !hlBtn || !noteBtn) return { error: 'Missing context touch controls' };
+        const cs = getComputedStyle(scroll);
+        return {
+          userSelect: cs.userSelect || cs.webkitUserSelect,
+          touchAction: cs.touchAction,
+          hlH: hlBtn.getBoundingClientRect().height,
+          noteH: noteBtn.getBoundingClientRect().height,
+          docScroll: document.documentElement.scrollWidth,
+          innerW: window.innerWidth,
+        };
+      });
+      if (ctxTouch.error) throw new Error(ctxTouch.error);
+      if (ctxTouch.userSelect !== 'text') throw new Error('Expected user-select: text on .rsvp-context-scroll, got ' + ctxTouch.userSelect);
+      if (ctxTouch.touchAction !== 'pan-y') throw new Error('Expected touch-action: pan-y on .rsvp-context-scroll, got ' + ctxTouch.touchAction);
+      if (ctxTouch.hlH < 40 || ctxTouch.noteH < 40) throw new Error('Context Highlight/Note buttons shorter than 40px');
+      if (ctxTouch.docScroll > ctxTouch.innerW) throw new Error('Context header caused horizontal overflow');
+
+      // Simulate text selection via selectionchange and check toolbar swatch size >= 36px
+      await page.evaluate(() => {
+        const word = document.querySelector('.rsvp-context-word');
+        if (!word) throw new Error('No word span found');
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      await page.waitForTimeout(100);
+      const toolbarMetrics = await page.evaluate(() => {
+        const tb = document.querySelector('.rsvp-selection-toolbar');
+        const swatch = document.querySelector('.rsvp-color-btn');
+        if (!tb || !swatch) return null;
+        const sr = swatch.getBoundingClientRect();
+        return {
+          display: getComputedStyle(tb).display,
+          swatchW: sr.width,
+          swatchH: sr.height,
+        };
+      });
+      if (!toolbarMetrics || toolbarMetrics.display === 'none') {
+        throw new Error('Selection toolbar did not appear on selectionchange');
+      }
+      if (toolbarMetrics.swatchW < 36 || toolbarMetrics.swatchH < 36) {
+        throw new Error(`Touch color swatch too small: ${toolbarMetrics.swatchW}x${toolbarMetrics.swatchH}`);
+      }
+
+      // Tap yellow highlight swatch and verify highlight persists
+      await page.click('.rsvp-color-yellow');
+      await page.waitForTimeout(250);
+      const hlCount = await page.evaluate(() => document.querySelectorAll('.rsvp-context-word.rsvp-highlight').length);
+      if (hlCount < 1) throw new Error('Expected highlighted word span after tapping yellow swatch');
+      await page.click('.rsvp-context-close');
+      await page.waitForTimeout(200);
+      console.log('Full Text touch selection & highlight controls: OK');
+
       // 12. Open Dashboard: assert .rsvp-hub-view displays with scrollWidth <= innerWidth
       await page.keyboard.press('H');
       await page.waitForTimeout(100);

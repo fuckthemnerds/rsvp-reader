@@ -463,4 +463,98 @@ describe("createPauseView", () => {
 			handle.destroy();
 		}
 	});
+
+	it("shows selection toolbar on selectionchange and hides it when collapsed", async () => {
+		vi.useFakeTimers();
+		const { player } = createMockPlayer();
+		const handle = createPauseView(player, mockViewport);
+		handle.setParagraphs(sampleParagraphs);
+		handle.setChunks(chunks);
+		handle.open();
+
+		const word =
+			handle.element.querySelector<HTMLElement>(".rsvp-context-word");
+		expect(word).not.toBeNull();
+		const toolbar = handle.element.querySelector<HTMLElement>(
+			".rsvp-selection-toolbar",
+		);
+		expect(toolbar?.style.display).toBe("none");
+
+		const mockRange = {
+			intersectsNode: (node: Node) => node === word,
+			getBoundingClientRect: () => ({
+				left: 20,
+				top: 80,
+				bottom: 100,
+				width: 50,
+				height: 20,
+			}),
+		};
+		const getSelectionSpy = vi.spyOn(document, "getSelection").mockReturnValue({
+			isCollapsed: false,
+			rangeCount: 1,
+			getRangeAt: () => mockRange,
+			toString: () => word?.textContent ?? "",
+		} as unknown as Selection);
+
+		try {
+			document.dispatchEvent(new Event("selectionchange"));
+			vi.advanceTimersByTime(40);
+			expect(toolbar?.style.display).toBe("flex");
+
+			getSelectionSpy.mockReturnValue({
+				isCollapsed: true,
+				rangeCount: 0,
+				toString: () => "",
+			} as unknown as Selection);
+			document.dispatchEvent(new Event("selectionchange"));
+			vi.advanceTimersByTime(40);
+			expect(toolbar?.style.display).toBe("none");
+		} finally {
+			getSelectionSpy.mockRestore();
+			vi.useRealTimers();
+			handle.destroy();
+		}
+	});
+
+	it("supports header Highlight and Note buttons for active chunk on touch", () => {
+		const { player } = createMockPlayer();
+		const handle = createPauseView(player, mockViewport);
+		handle.setParagraphs(sampleParagraphs);
+		handle.setChunks(chunks);
+
+		const onAdd = vi.fn();
+		const onNote = vi.fn();
+		handle.setOnAddAnnotation(onAdd);
+		handle.setOnOpenNoteInSidebar?.(onNote);
+		handle.open();
+
+		const hlBtn = handle.element.querySelector<HTMLButtonElement>(
+			".rsvp-context-highlight-btn",
+		);
+		const noteBtn = handle.element.querySelector<HTMLButtonElement>(
+			".rsvp-context-note-btn",
+		);
+		expect(hlBtn).not.toBeNull();
+		expect(noteBtn).not.toBeNull();
+
+		hlBtn?.click();
+		expect(onAdd).toHaveBeenCalledTimes(1);
+		expect(onAdd).toHaveBeenCalledWith(
+			expect.objectContaining({
+				startToken: chunks[0]?.startIndex ?? 0,
+				color: "yellow",
+			}),
+		);
+
+		noteBtn?.click();
+		expect(onNote).toHaveBeenCalledTimes(1);
+		expect(onNote).toHaveBeenCalledWith(
+			expect.objectContaining({
+				startToken: chunks[0]?.startIndex ?? 0,
+			}),
+		);
+
+		handle.destroy();
+	});
 });

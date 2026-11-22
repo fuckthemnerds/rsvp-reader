@@ -1,7 +1,7 @@
 import type { Player, PlayerState } from "../engine/player";
 import type { Chunk, SourceLocator } from "../engine/types";
 import type { Annotation, HighlightColor } from "../storage/db";
-import { iconClose } from "./icons";
+import { iconClose, iconHighlight, iconNote } from "./icons";
 import type { ViewportHandle } from "./viewport";
 
 export interface StructuredParagraphInput {
@@ -210,6 +210,39 @@ export function createPauseView(
 
 	titleGroup.append(heading, switchBtn);
 
+	const headerActions = doc.createElement("div");
+	headerActions.className = "rsvp-context-header-actions";
+
+	const quickHighlightBtn = doc.createElement("button");
+	quickHighlightBtn.type = "button";
+	quickHighlightBtn.className =
+		"rsvp-context-action-btn rsvp-context-highlight-btn";
+	quickHighlightBtn.title = "Highlight selection or current chunk (B)";
+	quickHighlightBtn.setAttribute(
+		"aria-label",
+		"Highlight selection or current chunk",
+	);
+	quickHighlightBtn.append(iconHighlight());
+	const quickHighlightLabel = doc.createElement("span");
+	quickHighlightLabel.textContent = "Highlight";
+	quickHighlightBtn.append(quickHighlightLabel);
+
+	const quickNoteBtn = doc.createElement("button");
+	quickNoteBtn.type = "button";
+	quickNoteBtn.className = "rsvp-context-action-btn rsvp-context-note-btn";
+	quickNoteBtn.title = "Add note to selection or current chunk (N)";
+	quickNoteBtn.setAttribute(
+		"aria-label",
+		"Add note to selection or current chunk",
+	);
+	const quickNoteIcon = iconNote();
+	quickNoteIcon.setAttribute("width", "16");
+	quickNoteIcon.setAttribute("height", "16");
+	quickNoteBtn.append(quickNoteIcon);
+	const quickNoteLabel = doc.createElement("span");
+	quickNoteLabel.textContent = "Note";
+	quickNoteBtn.append(quickNoteLabel);
+
 	const closeButton = doc.createElement("button");
 	closeButton.className = "rsvp-context-close rsvp-pause-close";
 	closeButton.type = "button";
@@ -218,11 +251,97 @@ export function createPauseView(
 	closeButton.append(iconClose());
 	closeButton.addEventListener("click", () => closeView());
 
-	header.append(titleGroup, closeButton);
+	headerActions.append(quickHighlightBtn, quickNoteBtn, closeButton);
+	header.append(titleGroup, headerActions);
 
 	const content = doc.createElement("div");
 	content.className = "rsvp-context-scroll rsvp-pause-content";
 	element.append(header, content);
+
+	let suppressNextClick = false;
+
+	function getActiveChunkDraft(): {
+		startToken: number;
+		endToken: number;
+		selectedText: string;
+		locator: SourceLocator;
+	} | null {
+		const state = currentPlayer.getState();
+		const activeChunk = state.chunk ?? chunks[state.chunkIndex];
+		if (!activeChunk || activeChunk.tokens.length === 0) return null;
+		const startToken = activeChunk.startIndex;
+		const endToken =
+			activeChunk.tokens[activeChunk.tokens.length - 1]?.index ?? startToken;
+		const locator = activeChunk.tokens[0]?.locator ?? {
+			kind: "cfi" as const,
+			cfi: "",
+		};
+		return {
+			startToken,
+			endToken,
+			selectedText: activeChunk.text,
+			locator,
+		};
+	}
+
+	quickHighlightBtn.addEventListener("click", async (e) => {
+		e.stopPropagation();
+		const target = currentSelectionRange
+			? {
+					startToken: currentSelectionRange.startToken,
+					endToken: currentSelectionRange.endToken,
+					selectedText: currentSelectionRange.selectedText,
+					locator: (currentSelectionRange.locator as SourceLocator) ?? {
+						kind: "cfi" as const,
+						cfi: "",
+					},
+				}
+			: getActiveChunkDraft();
+		if (!target) return;
+		try {
+			await onAddAnnotationCallback?.({
+				bookId: "",
+				startToken: target.startToken,
+				endToken: target.endToken,
+				locator: target.locator,
+				color: "yellow",
+				selectedText: target.selectedText,
+			});
+		} catch (err) {
+			console.error("Failed to add highlight from context header:", err);
+		}
+		hideToolbar();
+		doc.getSelection()?.removeAllRanges();
+	});
+
+	quickNoteBtn.addEventListener("click", (e) => {
+		e.stopPropagation();
+		const target = currentSelectionRange
+			? {
+					startToken: currentSelectionRange.startToken,
+					endToken: currentSelectionRange.endToken,
+					selectedText: currentSelectionRange.selectedText,
+					locator: (currentSelectionRange.locator as SourceLocator) ?? {
+						kind: "cfi" as const,
+						cfi: "",
+					},
+				}
+			: getActiveChunkDraft();
+		if (!target) return;
+		if (onOpenNoteInSidebarCallback) {
+			onOpenNoteInSidebarCallback(target);
+			hideToolbar();
+			doc.getSelection()?.removeAllRanges();
+		} else {
+			currentSelectionRange = target;
+			toolbar.style.display = "flex";
+			toolbar.style.position = "absolute";
+			toolbar.style.left = "10px";
+			toolbar.style.top = "56px";
+			noteInputContainer.style.display = "flex";
+			noteInput.focus();
+		}
+	});
 
 	function chunksForParagraph(paragraph: {
 		text: string;
@@ -295,7 +414,13 @@ export function createPauseView(
 
 					wordSpan.addEventListener("click", (e) => {
 						const sel = doc.getSelection();
+						if (suppressNextClick) {
+							suppressNextClick = false;
+							e.stopPropagation();
+							return;
+						}
 						if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+							e.stopPropagation();
 							return;
 						}
 						e.stopPropagation();
@@ -308,7 +433,13 @@ export function createPauseView(
 
 				chunkSpan.addEventListener("click", (e) => {
 					const sel = doc.getSelection();
+					if (suppressNextClick) {
+						suppressNextClick = false;
+						e.stopPropagation();
+						return;
+					}
 					if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+						e.stopPropagation();
 						return;
 					}
 					e.stopPropagation();
@@ -520,9 +651,12 @@ export function createPauseView(
 	}
 
 	function updateSelection(): void {
+		if (!open) return;
 		const sel = doc.getSelection();
 		if (!sel || sel.isCollapsed) {
-			hideToolbar();
+			if (doc.activeElement !== noteInput) {
+				hideToolbar();
+			}
 			return;
 		}
 		const wordSpans = Array.from(
@@ -583,15 +717,43 @@ export function createPauseView(
 		toolbar.style.display = "flex";
 		toolbar.style.position = "absolute";
 		const rawLeft = rect.left - elemRect.left;
-		const toolbarWidth = toolbar.offsetWidth || 220;
+		const toolbarWidth = toolbar.offsetWidth || 240;
+		const toolbarHeight = toolbar.offsetHeight || 48;
 		const maxLeft = Math.max(10, elemRect.width - toolbarWidth - 10);
 		const clampedLeft = Math.min(maxLeft, Math.max(10, rawLeft));
 		toolbar.style.left = `${clampedLeft}px`;
-		toolbar.style.top = `${Math.max(10, rect.top - elemRect.top - 46)}px`;
+		const belowTop = rect.bottom - elemRect.top + 10;
+		const aboveTop = Math.max(10, rect.top - elemRect.top - toolbarHeight - 10);
+		const topPos =
+			belowTop + toolbarHeight + 10 <= elemRect.height ? belowTop : aboveTop;
+		toolbar.style.top = `${Math.max(10, topPos)}px`;
 	}
 
-	content.addEventListener("mouseup", () => setTimeout(updateSelection, 10));
-	content.addEventListener("touchend", () => setTimeout(updateSelection, 50));
+	let selectionTimer: ReturnType<typeof setTimeout> | null = null;
+	const scheduleSelectionUpdate = (delay = 25): void => {
+		if (selectionTimer !== null) clearTimeout(selectionTimer);
+		selectionTimer = setTimeout(() => {
+			selectionTimer = null;
+			updateSelection();
+		}, delay);
+	};
+
+	const onContentPointerDown = (): void => {
+		const sel = doc.getSelection();
+		suppressNextClick = Boolean(
+			currentSelectionRange !== null ||
+				(sel && !sel.isCollapsed && sel.toString().trim().length > 0),
+		);
+	};
+
+	const onDocSelectionChange = (): void => {
+		if (open) scheduleSelectionUpdate(25);
+	};
+
+	content.addEventListener("pointerdown", onContentPointerDown);
+	content.addEventListener("mouseup", () => scheduleSelectionUpdate(10));
+	content.addEventListener("touchend", () => scheduleSelectionUpdate(50));
+	doc.addEventListener("selectionchange", onDocSelectionChange);
 
 	const stopIfOpen = (e: Event): void => {
 		if (open) e.stopPropagation();
@@ -650,6 +812,9 @@ export function createPauseView(
 		setPlayer,
 		destroy: () => {
 			if (unsubscribe !== null) unsubscribe();
+			if (selectionTimer !== null) clearTimeout(selectionTimer);
+			content.removeEventListener("pointerdown", onContentPointerDown);
+			doc.removeEventListener("selectionchange", onDocSelectionChange);
 			element.removeEventListener("pointerdown", stopIfOpen);
 			element.removeEventListener("pointermove", stopIfOpen);
 			element.removeEventListener("pointerup", stopIfOpen);
