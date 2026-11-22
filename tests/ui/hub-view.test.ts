@@ -517,4 +517,27 @@ describe("createHubView", () => {
 
 		handle.destroy();
 	});
+
+	it("renders sync errorSummary safely via textContent without HTML injection", async () => {
+		const payload = '<img src=x onerror="window.__xss=1"> <script>bad()</script>';
+		const xssData: DashboardData = {
+			...mockData,
+			sync: {
+				status: "error",
+				transportKind: "local",
+				errorSummary: payload,
+			},
+		};
+		const { handle } = setup({ fetchData: async () => xssData });
+		await handle.render();
+
+		const syncCard = handle.element.querySelector(".rsvp-hub-sync-card");
+		expect(syncCard).not.toBeNull();
+		const errEl = syncCard?.querySelector(".rsvp-hub-error-text");
+		expect(errEl?.textContent).toBe(payload);
+		expect(syncCard?.querySelector("img")).toBeNull();
+		expect(syncCard?.querySelector("script")).toBeNull();
+
+		handle.destroy();
+	});
 });

@@ -531,11 +531,33 @@ export function createHubView(
 
 			const syncMeta = doc.createElement("div");
 			syncMeta.className = "rsvp-hub-health-meta";
-			syncMeta.innerHTML = `
-        <div><strong>Transport:</strong> <span class="rsvp-hub-badge">${data.sync.transportKind.toUpperCase()}</span></div>
-        <div><strong>Status:</strong> <span class="rsvp-hub-status-text status-${data.sync.status}">${data.sync.status}</span></div>
-        ${data.sync.errorSummary ? `<div class="rsvp-hub-error-text">${data.sync.errorSummary}</div>` : ""}
-      `;
+
+			const transportRow = doc.createElement("div");
+			const transportLabel = doc.createElement("strong");
+			transportLabel.textContent = "Transport:";
+			const transportBadge = doc.createElement("span");
+			transportBadge.className = "rsvp-hub-badge";
+			transportBadge.textContent = data.sync.transportKind.toUpperCase();
+			transportRow.append(transportLabel, doc.createTextNode(" "), transportBadge);
+
+			const statusRow = doc.createElement("div");
+			const statusLabel = doc.createElement("strong");
+			statusLabel.textContent = "Status:";
+			const statusSpan = doc.createElement("span");
+			statusSpan.classList.add(
+				"rsvp-hub-status-text",
+				`status-${data.sync.status}`,
+			);
+			statusSpan.textContent = data.sync.status;
+			statusRow.append(statusLabel, doc.createTextNode(" "), statusSpan);
+
+			syncMeta.append(transportRow, statusRow);
+			if (data.sync.errorSummary) {
+				const errDiv = doc.createElement("div");
+				errDiv.className = "rsvp-hub-error-text";
+				errDiv.textContent = data.sync.errorSummary;
+				syncMeta.append(errDiv);
+			}
 
 			const syncBtn = doc.createElement("button");
 			syncBtn.type = "button";
