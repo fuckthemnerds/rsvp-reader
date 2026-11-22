@@ -9,8 +9,16 @@
  * scanned PDF.
  */
 
-import Tesseract from "tesseract.js";
 import type { IngestResult } from "./types";
+
+let tesseractModulePromise: Promise<typeof import("tesseract.js")> | undefined;
+
+function loadTesseract(): Promise<typeof import("tesseract.js")> {
+	if (tesseractModulePromise === undefined) {
+		tesseractModulePromise = import("tesseract.js");
+	}
+	return tesseractModulePromise;
+}
 
 export interface OcrPageInput {
 	readonly canvas: HTMLCanvasElement | OffscreenCanvas;
@@ -38,6 +46,7 @@ export function getCachedOcr(key: string): OcrResult | undefined {
 }
 
 export async function runOcr(input: OcrPageInput): Promise<OcrResult> {
+	const Tesseract = await loadTesseract();
 	const worker = await Tesseract.createWorker(input.language ?? "eng");
 	try {
 		const { data } = await worker.recognize(input.canvas as never);
