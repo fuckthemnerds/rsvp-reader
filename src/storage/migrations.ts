@@ -63,6 +63,13 @@ export const MIGRATIONS: readonly Migration[] = [
       );`,
 		],
 	},
+	{
+		version: 2,
+		name: "add_book_chapters",
+		statements: [
+			"ALTER TABLE books ADD COLUMN chapters TEXT NOT NULL DEFAULT '[]';",
+		],
+	},
 ];
 
 /**

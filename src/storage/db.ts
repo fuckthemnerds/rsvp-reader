@@ -78,6 +78,20 @@ export function resetDbForTesting(customDriver?: SqlDriver): void {
 	setSqlDriverForTesting(driver);
 }
 
+function parseChaptersJson(
+	raw: string | null | undefined,
+): DocumentBook["chapters"] {
+	if (!raw) return [];
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		return Array.isArray(parsed)
+			? (parsed as DocumentBook["chapters"])
+			: [];
+	} catch {
+		return [];
+	}
+}
+
 /** Save or update a book in SQLite. */
 export async function saveBook(book: DocumentBook): Promise<void> {
 	const driver = await getDbDriver();
@@ -91,14 +105,15 @@ export async function saveBook(book: DocumentBook): Promise<void> {
 
 	await driver.execute(
 		`INSERT INTO books (
-      id, title, author, format, byte_size, virtual_locations, paragraphs, added_at, last_read_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      id, title, author, format, byte_size, virtual_locations, chapters, paragraphs, added_at, last_read_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
       author = excluded.author,
       format = excluded.format,
       byte_size = excluded.byte_size,
       virtual_locations = excluded.virtual_locations,
+      chapters = excluded.chapters,
       paragraphs = excluded.paragraphs,
       last_read_at = excluded.last_read_at;`,
 		[
@@ -108,6 +123,7 @@ export async function saveBook(book: DocumentBook): Promise<void> {
 			book.format,
 			book.byteSize,
 			book.virtualLocations,
+			JSON.stringify(book.chapters ?? []),
 			JSON.stringify(book.paragraphs),
 			addedAt,
 			now,
@@ -126,6 +142,7 @@ export async function getBook(id: string): Promise<StoredBookRecord | null> {
 			format: DocumentBook["format"];
 			byte_size: number;
 			virtual_locations: number;
+			chapters?: string | null;
 			paragraphs: string;
 			added_at: number;
 			last_read_at: number;
@@ -142,7 +159,7 @@ export async function getBook(id: string): Promise<StoredBookRecord | null> {
 		format: row.format,
 		byteSize: row.byte_size,
 		virtualLocations: row.virtual_locations,
-		chapters: [],
+		chapters: parseChaptersJson(row.chapters),
 		paragraphs: JSON.parse(row.paragraphs) as DocumentBook["paragraphs"],
 		addedAt: row.added_at,
 		lastReadAt: row.last_read_at,
@@ -395,6 +412,7 @@ export async function exportBackup(): Promise<string> {
 			format: DocumentBook["format"];
 			byte_size: number;
 			virtual_locations: number;
+			chapters?: string | null;
 			paragraphs: string;
 			added_at: number;
 			last_read_at: number;
@@ -435,7 +453,7 @@ export async function exportBackup(): Promise<string> {
 		format: r.format,
 		byteSize: r.byte_size,
 		virtualLocations: r.virtual_locations,
-		chapters: [],
+		chapters: parseChaptersJson(r.chapters),
 		paragraphs: JSON.parse(r.paragraphs) as DocumentBook["paragraphs"],
 		addedAt: r.added_at,
 		lastReadAt: r.last_read_at,

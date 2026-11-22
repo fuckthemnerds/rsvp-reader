@@ -61,6 +61,7 @@ describe("SQLite Library Storage", () => {
 		expect(retrieved?.id).toBe(sampleBook.id);
 		expect(retrieved?.title).toBe(sampleBook.title);
 		expect(retrieved?.paragraphs).toHaveLength(1);
+		expect(retrieved?.chapters).toEqual(sampleBook.chapters);
 		expect(typeof (retrieved as StoredBookRecord).addedAt).toBe("number");
 	});
 
@@ -104,9 +105,13 @@ describe("SQLite Library Storage", () => {
 		const backupJson = await exportBackup();
 		expect(backupJson).toContain("The Art of Speed Reading");
 
+		resetDbForTesting();
 		const result = await importBackup(backupJson);
 		expect(result.importedBooks).toBe(1);
 		expect(result.importedProgress).toBe(1);
+
+		const restored = await getBook(sampleBook.id);
+		expect(restored?.chapters).toEqual(sampleBook.chapters);
 	});
 
 	it("rejects malformed backup entries", async () => {

@@ -36,10 +36,15 @@ describe("SQLite Storage with NodeSqliteDriver", () => {
 		await expect(runMigrations(driver)).resolves.not.toThrow();
 
 		const migrationRecords = await driver.select<Array<{ version: number }>>(
-			"SELECT version FROM _migrations;",
+			"SELECT version FROM _migrations ORDER BY version ASC;",
 		);
-		expect(migrationRecords).toHaveLength(1);
-		expect(migrationRecords[0]?.version).toBe(1);
+		expect(migrationRecords).toHaveLength(2);
+		expect(migrationRecords.map((m) => m.version)).toEqual([1, 2]);
+
+		const columns = await driver.select<Array<{ name: string }>>(
+			"PRAGMA table_info(books);",
+		);
+		expect(columns.map((c) => c.name)).toContain("chapters");
 	});
 
 	it("supports parameter binding for execute and select", async () => {
@@ -155,7 +160,9 @@ describe("SQLite Storage with NodeSqliteDriver", () => {
 
 	it("queries ordered books and annotations by indexed columns", async () => {
 		await driver.execute(
-			`INSERT INTO books VALUES
+			`INSERT INTO books (
+        id, title, author, format, byte_size, virtual_locations, paragraphs, added_at, last_read_at
+      ) VALUES
         ('b1', 'Older', 'A', 'epub', 1, 1, '[]', 10, 100),
         ('b2', 'Newer', 'B', 'epub', 1, 1, '[]', 20, 500),
         ('b3', 'Middle', 'C', 'epub', 1, 1, '[]', 15, 300);`,
