@@ -4,6 +4,7 @@ import { unzipSync } from "fflate";
 import * as pdfjsLib from "pdfjs-dist";
 import type { IngestInput, IngestResult } from "./index";
 import { ingest } from "./index";
+import { hashDocument } from "../utils/md5";
 
 // Configure PDF.js worker source inside this worker context.
 try {
@@ -19,6 +20,12 @@ type IngestRequest = {
 	readonly id: number;
 	readonly type: "ingest";
 	readonly input: IngestInput;
+};
+
+type Md5Request = {
+	readonly id: number;
+	readonly type: "md5";
+	readonly bytes: Uint8Array;
 };
 
 type IngestResponse =
@@ -41,8 +48,13 @@ function isEpubInput(input: IngestInput): boolean {
 	);
 }
 
-self.onmessage = async (event: MessageEvent<IngestRequest>) => {
+self.onmessage = async (event: MessageEvent<IngestRequest | Md5Request>) => {
 	const msg = event.data;
+	if (msg?.type === "md5") {
+		const hex = hashDocument(msg.bytes);
+		self.postMessage({ id: msg.id, type: "md5-result", hex });
+		return;
+	}
 	if (msg?.type !== "ingest") return;
 	try {
 		if (

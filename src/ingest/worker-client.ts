@@ -2,10 +2,11 @@ import type { IngestInput, IngestResult } from "./index";
 
 let worker: Worker | undefined;
 let nextId = 1;
-const pending = new Map<
+const pendingIngest = new Map<
 	number,
 	{ readonly input: IngestInput; readonly resolve: (r: IngestResult) => void }
 >();
+const pendingMd5 = new Map<number, (hex: string) => void>();
 
 function getWorker(): Worker {
 	if (worker === undefined) {
@@ -19,10 +20,17 @@ function getWorker(): Worker {
 				result?: IngestResult;
 				files?: Record<string, Uint8Array>;
 				reason?: string;
+				hex?: string;
 			};
-			const entry = pending.get(msg.id);
+			const md5Resolve = pendingMd5.get(msg.id);
+			if (md5Resolve !== undefined) {
+				pendingMd5.delete(msg.id);
+				md5Resolve(msg.type === "md5-result" && msg.hex !== undefined ? msg.hex : "");
+				return;
+			}
+			const entry = pendingIngest.get(msg.id);
 			if (entry === undefined) return;
-			pending.delete(msg.id);
+			pendingIngest.delete(msg.id);
 			if (msg.type === "result" && msg.result !== undefined) {
 				entry.resolve(msg.result);
 			} else if (msg.type === "epub-unzipped" && msg.files !== undefined) {
@@ -52,13 +60,17 @@ function getWorker(): Worker {
 			}
 		};
 		worker.onerror = (err: ErrorEvent) => {
-			for (const entry of pending.values()) {
+			for (const entry of pendingIngest.values()) {
 				entry.resolve({
 					ok: false,
 					error: { kind: "io-error", reason: err.message },
 				});
 			}
-			pending.clear();
+			pendingIngest.clear();
+			for (const resolve of pendingMd5.values()) {
+				resolve("");
+			}
+			pendingMd5.clear();
 		};
 	}
 	return worker;
@@ -74,13 +86,27 @@ export async function ingestInWorker(
 	return new Promise<IngestResult>((resolve) => {
 		const id = nextId;
 		nextId += 1;
-		pending.set(id, { input, resolve });
-		getWorker().postMessage({ id, type: "ingest", input });
+		pendingIngest.set(id, { input, resolve });
+		getWorker().postMessage({ id, type: "ingest", input }, [input.bytes.buffer]);
+	});
+}
+
+export async function hashDocumentInWorker(bytes: Uint8Array): Promise<string> {
+	if (typeof Worker === "undefined") {
+		const { hashDocument } = await import("../utils/md5");
+		return hashDocument(bytes);
+	}
+	return new Promise<string>((resolve) => {
+		const id = nextId;
+		nextId += 1;
+		pendingMd5.set(id, resolve);
+		getWorker().postMessage({ id, type: "md5", bytes }, [bytes.buffer]);
 	});
 }
 
 export function terminateIngestWorker(): void {
 	worker?.terminate();
 	worker = undefined;
-	pending.clear();
+	pendingIngest.clear();
+	pendingMd5.clear();
 }
