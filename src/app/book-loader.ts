@@ -3,8 +3,8 @@ import { buildChunks, findChunkIndexForToken } from "../engine/chunk";
 import type { PlayerState } from "../engine/player";
 import { tokenizeParagraphs } from "../engine/tokenize";
 import type { Chunk, SourceLocator } from "../engine/types";
-import { ingestInWorker } from "../ingest/index";
-import type { DocumentBook, Paragraph } from "../ingest/types";
+import { hashDocumentInWorker, ingestInWorker } from "../ingest/worker-client";
+import type { Paragraph } from "../ingest/types";
 import { fetchAndIngestUrl, handleSharedIntake } from "../scraper/index";
 import { recordReadingSession } from "../storage/analytics";
 import {
@@ -43,7 +43,7 @@ import { createHubView } from "../ui/hub-view";
 import { attachKeyboardControls } from "../ui/key-bindings";
 import { createNotesPanel, createSidebar } from "../ui/sidebar";
 import { attachTouchControls } from "../ui/touch";
-import { hashDocument } from "../utils/md5";
+import type { DocumentBook } from "../ingest/index";
 
 export interface BookLoadedPayload {
 	bookId: string;
@@ -206,7 +206,7 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 		try {
 			const buffer = await file.arrayBuffer();
 			const bytes = new Uint8Array(buffer);
-			const md5Hex = hashDocument(bytes);
+			const md5Hex = await hashDocumentInWorker(new Uint8Array(bytes));
 
 			const res = await ingestInWorker({
 				bytes,
