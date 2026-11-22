@@ -11,7 +11,6 @@ import {
 	type Annotation,
 	deleteAnnotation,
 	getAllAnnotationsForBookIncludingDeleted,
-	getAnnotationsForBook,
 	getAppSetting,
 	getBook,
 	getDbDriver,

@@ -23,7 +23,7 @@ import {
 	saveBook,
 	saveProgress,
 } from "../../src/storage/db";
-import { type SyncState, setMockInvoke } from "../../src/sync/index";
+import { type PendingConflict, type SyncState, setMockInvoke } from "../../src/sync/index";
 
 describe("Syncthing Integration Wiring", () => {
 	const syncDir = "/home/user/Sync/rsvp-reading";
@@ -415,9 +415,10 @@ describe("Syncthing Integration Wiring", () => {
 		);
 
 		const { createBookLoader } = await import("../../src/app/book-loader");
-		const promptSpy = vi.fn(async () => "keep-local" as const);
+		const promptSpy = vi.fn(
+			async (_c: PendingConflict) => "keep-local" as const,
+		);
 		const loader = createBookLoader({
-			doc: document,
 			syncEngine,
 			getCurrentWpm: () => 300,
 			getWordsPerChunk: () => 2,
