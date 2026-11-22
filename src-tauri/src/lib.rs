@@ -49,21 +49,26 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+pub fn curl_fetch_args(url: &str) -> Vec<String> {
+    vec![
+        "-fsL".to_string(),
+        "--max-time".to_string(),
+        "15".to_string(),
+        "-H".to_string(),
+        "User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0".to_string(),
+        "-H".to_string(),
+        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8".to_string(),
+        "-H".to_string(),
+        "Accept-Language: en-US,en;q=0.5".to_string(),
+        "--compressed".to_string(),
+        url.to_string(),
+    ]
+}
+
 async fn fetch_via_curl(url: &str) -> Result<String, String> {
+    let args = curl_fetch_args(url);
     let output = tokio::process::Command::new("curl")
-        .args([
-            "-sL",
-            "--max-time",
-            "15",
-            "-H",
-            "User-Agent: Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0",
-            "-H",
-            "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-            "-H",
-            "Accept-Language: en-US,en;q=0.5",
-            "--compressed",
-            url,
-        ])
+        .args(&args)
         .output()
         .await
         .map_err(|e| format!("curl execution error: {}", e))?;
@@ -77,6 +82,14 @@ async fn fetch_via_curl(url: &str) -> Result<String, String> {
     Err("curl returned empty or error response".to_string())
 }
 
+pub fn build_http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::limited(10))
+        .build()
+        .map_err(|e| format!("Failed to create HTTP client: {}", e))
+}
+
 #[tauri::command]
 async fn fetch_url(url: String) -> Result<String, String> {
     let mut normalized = url.trim().to_string();
@@ -84,10 +97,7 @@ async fn fetch_url(url: String) -> Result<String, String> {
         normalized = format!("https://{}", normalized);
     }
 
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::limited(10))
-        .build()
-        .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
+    let client = build_http_client()?;
 
     let req_res = client
         .get(&normalized)
@@ -307,13 +317,33 @@ pub struct PlatformDiagnostics {
     pub explicit_sync_disabled: bool,
 }
 
+pub fn is_wayland_display(wayland_display: Option<&str>) -> bool {
+    wayland_display
+        .map(|v| !v.trim().is_empty())
+        .unwrap_or(false)
+}
+
+pub fn should_apply_nvidia_wayland_guard(
+    wayland_display: Option<&str>,
+    nvidia_detected: bool,
+) -> bool {
+    is_wayland_display(wayland_display) && nvidia_detected
+}
+
+pub fn detect_nvidia_on_wayland() -> bool {
+    should_apply_nvidia_wayland_guard(
+        std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
+        detect_nvidia(),
+    )
+}
+
 pub fn detect_nvidia() -> bool {
     // Check /proc/driver/nvidia/version exists
     if std::path::Path::new("/proc/driver/nvidia/version").exists() {
         return true;
     }
     // Check EGL renderer reports NVIDIA while WAYLAND_DISPLAY is set
-    if std::env::var("WAYLAND_DISPLAY").is_ok() {
+    if is_wayland_display(std::env::var("WAYLAND_DISPLAY").ok().as_deref()) {
         if let Ok(output) = std::process::Command::new("glxinfo").arg("-B").output() {
             let stdout = String::from_utf8_lossy(&output.stdout);
             if stdout.to_lowercase().contains("nvidia") {
@@ -618,5 +648,53 @@ mod tests {
         } else {
             unsafe { std::env::remove_var("XDG_DATA_DIRS") };
         }
+    }
+
+    #[test]
+    fn test_nvidia_wayland_guard_requires_wayland() {
+        assert!(!should_apply_nvidia_wayland_guard(None, true));
+        assert!(!should_apply_nvidia_wayland_guard(Some(""), true));
+        assert!(!should_apply_nvidia_wayland_guard(Some("   "), true));
+        assert!(!should_apply_nvidia_wayland_guard(Some("wayland-0"), false));
+        assert!(should_apply_nvidia_wayland_guard(Some("wayland-0"), true));
+    }
+
+    #[test]
+    fn test_curl_args_include_fail_flag() {
+        let args = curl_fetch_args("https://example.com");
+        assert!(args.iter().any(|a| a == "-f" || a == "-fsL"));
+    }
+
+    #[test]
+    fn test_fetch_url_rejects_http_404_with_local_server() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
+        let addr = listener.local_addr().expect("local addr");
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let mut buf = [0u8; 1024];
+                    let _ = stream.read(&mut buf);
+                    let body = "<html><body><h1>404 Not Found</h1><p>The requested page does not exist on this server at all.</p></body></html>";
+                    let resp = format!(
+                        "HTTP/1.1 404 Not Found\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                }
+            }
+        });
+
+        let url = format!("http://{}/missing", addr);
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        let res = rt.block_on(fetch_url(url));
+        let _ = server.join();
+
+        assert!(res.is_err(), "expected 404 to return Err, got: {:?}", res);
+        let err = res.unwrap_err();
+        assert!(err.contains("404"), "expected error to contain 404, got: {}", err);
     }
 }

@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn detect_nvidia_on_wayland() -> bool {
-    app_lib::detect_nvidia()
+    app_lib::detect_nvidia_on_wayland()
 }
 
 fn apply_nvidia_guard() {
