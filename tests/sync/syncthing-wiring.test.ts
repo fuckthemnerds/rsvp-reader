@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deleteAndSyncAnnotation } from "../../src/app/book-loader";
 import type { DocumentBook } from "../../src/ingest/types";
 import { getCurrentWpm, loadDocumentBook, syncEngine } from "../../src/main";
 import {
 	type Annotation,
+	deleteAnnotation,
 	getAnnotationsForBook,
 	getProgress,
 	resetDbForTesting,
@@ -314,5 +316,108 @@ describe("Syncthing Integration Wiring", () => {
 		);
 		expect(written.tokenIndex).toBe(5);
 		expect(written.wpm).toBe(350);
+	});
+
+	it("preserves soft-deleted annotation tombstones across syncNotesWithRemote without resurrection", async () => {
+		syncEngine.setTransport({ kind: "local", path: syncDir });
+
+		const anno: Annotation = {
+			id: "anno-tombstone",
+			bookId: testBookId,
+			startToken: 1,
+			endToken: 3,
+			locator: { kind: "cfi", cfi: "/6/2" },
+			color: "yellow",
+			selectedText: "some words",
+			createdAt: 1000,
+			updatedAt: 1000,
+		};
+		await saveAnnotation(anno);
+		memFiles.set(
+			`${syncDir}/${testMd5}.notes.json`,
+			JSON.stringify({
+				bookId: testBookId,
+				version: 1,
+				lastModified: 1000,
+				annotations: [anno],
+			}),
+		);
+
+		await deleteAndSyncAnnotation(
+			testBookId,
+			anno.id,
+			syncEngine,
+			async () => {},
+		);
+		await new Promise((r) => setTimeout(r, 20));
+
+		// Re-open book: remote notes file still had undeleted copy if race occurred, or has tombstone
+		await loadDocumentBook(testBook);
+
+		const active = await getAnnotationsForBook(testBookId);
+		expect(active).toEqual([]);
+
+		const remoteNotes = JSON.parse(
+			memFiles.get(`${syncDir}/${testMd5}.notes.json`) ?? "{}",
+		) as { annotations: Annotation[] };
+		const syncedTombstone = remoteNotes.annotations.find(
+			(a) => a.id === "anno-tombstone",
+		);
+		expect(syncedTombstone?.deletedAt).toBeTypeOf("number");
+	});
+
+	it("passes local SQLite progress as localState to conflict prompter instead of remote state", async () => {
+		syncEngine.setTransport({ kind: "local", path: syncDir });
+
+		await saveProgress({
+			bookId: testBookId,
+			chunkIndex: 2,
+			tokenIndex: 8,
+			locator: { kind: "cfi", cfi: "/6/4" },
+			wpm: 380,
+			lastReadAt: 5000,
+		});
+
+		const remoteBase: SyncState = {
+			bookId: testBookId,
+			tokenIndex: 2,
+			locator: { kind: "cfi", cfi: "/6/2" },
+			wpm: 300,
+			bookmarks: [],
+			lastModified: 1000,
+			version: 1,
+		};
+		memFiles.set(`${syncDir}/${testMd5}.json`, JSON.stringify(remoteBase));
+
+		const conflictFilename = `${testMd5}.sync-conflict-20261105-140000-DEV2.json`;
+		const conflictState: SyncState = {
+			bookId: testBookId,
+			tokenIndex: 14,
+			locator: { kind: "cfi", cfi: "/6/6" },
+			wpm: 420,
+			bookmarks: [],
+			lastModified: 4000,
+			version: 1,
+		};
+		memFiles.set(
+			`${syncDir}/${conflictFilename}`,
+			JSON.stringify(conflictState),
+		);
+
+		const { createBookLoader } = await import("../../src/app/book-loader");
+		const promptSpy = vi.fn(async () => "keep-local" as const);
+		const loader = createBookLoader({
+			doc: document,
+			syncEngine,
+			getCurrentWpm: () => 300,
+			getWordsPerChunk: () => 2,
+			onConflictPrompt: promptSpy,
+			onBookLoaded: () => {},
+		});
+
+		await loader.loadDocumentBook(testBook);
+		expect(promptSpy).toHaveBeenCalledTimes(1);
+		const passedConflict = promptSpy.mock.calls[0]?.[0];
+		expect(passedConflict?.localState.tokenIndex).toBe(8);
 	});
 });

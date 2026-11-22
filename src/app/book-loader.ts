@@ -10,6 +10,7 @@ import { recordReadingSession } from "../storage/analytics";
 import {
 	type Annotation,
 	deleteAnnotation,
+	getAllAnnotationsForBookIncludingDeleted,
 	getAnnotationsForBook,
 	getAppSetting,
 	getBook,
@@ -87,7 +88,7 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 			console.error("Failed to ensure book is saved in SQLite:", err);
 		}
 
-		let bookAnnotations = await getAnnotationsForBook(book.id);
+		let allAnnotations = await getAllAnnotationsForBookIncludingDeleted(book.id);
 		let targetTokenIndex = resumeTokenIndex ?? 0;
 		let currentWpm = context.getCurrentWpm();
 		const wordsPerChunk = context.getWordsPerChunk();
@@ -104,23 +105,20 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 
 			// 1. Scan for and resolve any Syncthing conflict files for book.id
 			try {
-				const existingRemote = await syncEngine.load(book.id);
-				const baseState: SyncState = existingRemote.ok
-					? existingRemote.state
-					: {
-							bookId: book.id,
-							tokenIndex: targetTokenIndex,
-							locator: saved?.locator ?? { kind: "cfi", cfi: "" },
-							wpm: currentWpm,
-							bookmarks: [],
-							lastModified: saved?.lastReadAt ?? 0,
-							version: 1,
-						};
+				const baseState: SyncState = {
+					bookId: book.id,
+					tokenIndex: targetTokenIndex,
+					locator: saved?.locator ?? { kind: "cfi", cfi: "" },
+					wpm: currentWpm,
+					bookmarks: [],
+					lastModified: saved?.lastReadAt ?? 0,
+					version: 1,
+				};
 
 				const conflictResult = await checkAndPromptConflicts(
 					book.id,
 					baseState,
-					bookAnnotations,
+					allAnnotations,
 					transport,
 					context.onConflictPrompt,
 				);
@@ -128,8 +126,8 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 				if (conflictResult.hasConflict) {
 					targetTokenIndex = conflictResult.state.tokenIndex;
 					currentWpm = conflictResult.state.wpm;
-					bookAnnotations = conflictResult.annotations;
-					for (const anno of bookAnnotations) {
+					allAnnotations = conflictResult.annotations;
+					for (const anno of allAnnotations) {
 						await saveAnnotation(anno);
 					}
 					await saveProgress({
@@ -175,14 +173,14 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 				// ignore remote pull errors
 			}
 
-			// 3. Sync notes
+			// 3. Sync notes (including soft-deleted tombstones)
 			try {
 				const { merged } = await syncNotesWithRemote(
 					book.id,
-					bookAnnotations,
+					allAnnotations,
 					transport,
 				);
-				bookAnnotations = merged;
+				allAnnotations = merged;
 				for (const anno of merged) {
 					await saveAnnotation(anno);
 				}
@@ -190,6 +188,10 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 				// ignore notes sync errors
 			}
 		}
+
+		const bookAnnotations = allAnnotations.filter(
+			(a) => a.deletedAt === undefined,
+		);
 
 		context.onBookLoaded({
 			bookId: book.id,
@@ -335,11 +337,15 @@ export function persistReadingProgress(
 	};
 	syncEngine.queueSave(syncState);
 	if (syncEngine.isConfigured()) {
-		void syncNotesWithRemote(
-			bookId,
-			annotations,
-			syncEngine.getTransport(),
-		).catch(() => {});
+		void getAllAnnotationsForBookIncludingDeleted(bookId)
+			.then((allAnnos) =>
+				syncNotesWithRemote(
+					bookId,
+					allAnnos.length > 0 ? allAnnos : annotations,
+					syncEngine.getTransport(),
+				),
+			)
+			.catch(() => {});
 	}
 }
 
@@ -360,7 +366,7 @@ export async function createAndSyncAnnotation(
 	await saveAnnotation(fullAnno);
 	await onRefresh();
 	if (syncEngine.isConfigured()) {
-		const annotations = await getAnnotationsForBook(bookId);
+		const annotations = await getAllAnnotationsForBookIncludingDeleted(bookId);
 		void syncNotesWithRemote(
 			bookId,
 			annotations,
@@ -381,7 +387,7 @@ export async function editAndSyncAnnotation(
 	await saveAnnotation(anno);
 	await onRefresh();
 	if (syncEngine.isConfigured()) {
-		const annotations = await getAnnotationsForBook(bookId);
+		const annotations = await getAllAnnotationsForBookIncludingDeleted(bookId);
 		void syncNotesWithRemote(
 			bookId,
 			annotations,
@@ -399,7 +405,7 @@ export async function deleteAndSyncAnnotation(
 	await deleteAnnotation(annoId);
 	await onRefresh();
 	if (syncEngine.isConfigured()) {
-		const annotations = await getAnnotationsForBook(bookId);
+		const annotations = await getAllAnnotationsForBookIncludingDeleted(bookId);
 		void syncNotesWithRemote(
 			bookId,
 			annotations,
