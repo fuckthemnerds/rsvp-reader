@@ -25,6 +25,7 @@ import { showConfirmDialog } from "./dialog";
 export interface HubViewOptions {
 	readonly fetchData: () => Promise<DashboardData>;
 	readonly onSelectBook: (bookId: string) => Promise<void>;
+	readonly onDeleteBook?: (bookId: string) => Promise<void> | void;
 	readonly onImportFile: (file: File) => Promise<void>;
 	readonly onClipUrl?: (url: string) => Promise<void>;
 	readonly onSyncNow?: () => Promise<void>;
@@ -429,6 +430,7 @@ export function createHubView(
 						});
 						if (confirmed) {
 							await deleteBook(book.bookId);
+							await options.onDeleteBook?.(book.bookId);
 							await render();
 						}
 					});

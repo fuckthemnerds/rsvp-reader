@@ -33,6 +33,7 @@ export interface LibraryDrawerHandle {
 
 export interface LibraryDrawerOptions {
 	readonly onSelectBook: (book: StoredBookRecord) => void;
+	readonly onDeleteBook?: (bookId: string) => Promise<void> | void;
 	readonly onImportFile: (file: File) => Promise<void>;
 	readonly onClipUrl?: (url: string) => Promise<void>;
 }
@@ -263,6 +264,7 @@ export function createLibraryDrawer(
 					});
 					if (confirmed) {
 						await deleteBook(book.id);
+						await options.onDeleteBook?.(book.id);
 						await refreshList();
 					}
 				});

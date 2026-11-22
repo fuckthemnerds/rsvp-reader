@@ -547,6 +547,7 @@ export function createAppHubView(
 		bookLoader: BookLoader;
 		onOpenReader: () => void;
 		getActiveBookTitle: () => string;
+		onDeleteBook?: (bookId: string) => Promise<void> | void;
 	},
 ): ReturnType<typeof createHubView> {
 	return createHubView(doc, {
@@ -558,6 +559,7 @@ export function createAppHubView(
 				options.onOpenReader();
 			}
 		},
+		...(options.onDeleteBook ? { onDeleteBook: options.onDeleteBook } : {}),
 		onImportFile: async (f) => {
 			await options.bookLoader.handleFileImport(f);
 			options.onOpenReader();

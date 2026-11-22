@@ -21,7 +21,13 @@ import { tokenizeParagraphs } from "./engine/tokenize";
 import type { Chunk, HighlightMode, SourceLocator } from "./engine/types";
 import { DEFAULT_WPM, stepWpm } from "./engine/wpm";
 import type { DocumentBook, Paragraph } from "./ingest/types";
-import type { Annotation, StoredBookRecord } from "./storage/db";
+import {
+	type Annotation,
+	getBook,
+	listBooks,
+	type StoredBookRecord,
+	saveBook,
+} from "./storage/db";
 import {
 	type ConflictResolutionChoice,
 	checkAndPromptConflicts,
@@ -325,11 +331,34 @@ export const loadDocumentBook = (
 	resumeTokenIndex?: number,
 ): Promise<void> => bookLoader.loadDocumentBook(book, resumeTokenIndex);
 
+export const getCurrentBookId = (): string => currentBookId;
+
+export async function handleBookDeleted(deletedBookId: string): Promise<void> {
+	if (deletedBookId === currentBookId) {
+		if (player?.getState().playing) {
+			player.pause();
+		}
+		const remaining = await listBooks();
+		const firstRemaining = remaining[0];
+		if (firstRemaining) {
+			const nextBook = await getBook(firstRemaining.id);
+			if (nextBook) {
+				await loadDocumentBook(nextBook);
+			}
+		} else {
+			await saveBook(SAMPLE_BOOK);
+			await loadDocumentBook(SAMPLE_BOOK);
+		}
+	}
+	void hubView?.render().catch(() => {});
+}
+
 const libraryDrawer = createLibraryDrawer(doc, {
 	onSelectBook: (book) => {
 		void loadDocumentBook(book);
 		setView("reader");
 	},
+	onDeleteBook: handleBookDeleted,
 	onImportFile: bookLoader.handleFileImport,
 	onClipUrl: async (url) => {
 		if (await bookLoader.handleClipUrl(url)) {
@@ -430,6 +459,7 @@ hubView = createAppHubView(doc, {
 	bookLoader,
 	onOpenReader: () => setView("reader"),
 	getActiveBookTitle: () => currentBookTitle,
+	onDeleteBook: handleBookDeleted,
 });
 
 root.append(

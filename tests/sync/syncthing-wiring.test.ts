@@ -1,12 +1,22 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteAndSyncAnnotation } from "../../src/app/book-loader";
+import { SAMPLE_BOOK } from "../../src/data/sample-book";
 import type { DocumentBook } from "../../src/ingest/types";
-import { getCurrentWpm, loadDocumentBook, syncEngine } from "../../src/main";
+import {
+	getCurrentBookId,
+	getCurrentWpm,
+	getPlayer,
+	handleBookDeleted,
+	loadDocumentBook,
+	syncEngine,
+} from "../../src/main";
 import {
 	type Annotation,
 	deleteAnnotation,
+	deleteBook,
 	getAnnotationsForBook,
+	getBook,
 	getProgress,
 	resetDbForTesting,
 	saveAnnotation,
@@ -419,5 +429,35 @@ describe("Syncthing Integration Wiring", () => {
 		expect(promptSpy).toHaveBeenCalledTimes(1);
 		const passedConflict = promptSpy.mock.calls[0]?.[0];
 		expect(passedConflict?.localState.tokenIndex).toBe(8);
+	});
+
+	it("resets active reader state cleanly when the currently active book is deleted", async () => {
+		await saveBook(SAMPLE_BOOK);
+		await loadDocumentBook(testBook);
+		expect(getCurrentBookId()).toBe(testBookId);
+
+		getPlayer()?.play();
+		await deleteBook(testBookId);
+		await handleBookDeleted(testBookId);
+
+		expect(getCurrentBookId()).toBe(SAMPLE_BOOK.id);
+		expect(getPlayer()?.getState().playing).toBe(false);
+
+		await expect(
+			saveProgress({
+				bookId: getCurrentBookId(),
+				chunkIndex: 0,
+				tokenIndex: 0,
+				locator: { kind: "cfi", cfi: "" },
+				wpm: 300,
+				lastReadAt: Date.now(),
+			}),
+		).resolves.not.toThrow();
+
+		// Also verify fallback when the sole remaining book is deleted
+		await deleteBook(SAMPLE_BOOK.id);
+		await handleBookDeleted(SAMPLE_BOOK.id);
+		expect(getCurrentBookId()).toBe(SAMPLE_BOOK.id);
+		expect(await getBook(SAMPLE_BOOK.id)).not.toBeNull();
 	});
 });

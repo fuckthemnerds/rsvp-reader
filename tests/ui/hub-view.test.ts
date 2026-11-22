@@ -393,7 +393,8 @@ describe("createHubView", () => {
 	});
 
 	it("prompts with in-app confirmation modal before deleting a book", async () => {
-		const { handle } = setup();
+		const onDeleteBook = vi.fn();
+		const { handle } = setup({ onDeleteBook });
 
 		await handle.render();
 
@@ -420,7 +421,9 @@ describe("createHubView", () => {
 			'[data-action="dialog-cancel"]',
 		);
 		cancelBtn?.click();
+		await new Promise((r) => setTimeout(r, 0));
 		expect(handle.element.querySelector(".rsvp-confirm-dialog")).toBeNull();
+		expect(onDeleteBook).not.toHaveBeenCalled();
 
 		// Click delete again -> confirm with danger button
 		firstDeleteBtn?.click();
@@ -434,8 +437,9 @@ describe("createHubView", () => {
 		).toBe(true);
 
 		confirmBtn?.click();
-		await Promise.resolve();
-		await Promise.resolve();
+		await vi.waitFor(() => {
+			expect(onDeleteBook).toHaveBeenCalledWith("book-1");
+		});
 
 		expect(handle.element.querySelector(".rsvp-confirm-dialog")).toBeNull();
 
