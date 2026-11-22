@@ -15,6 +15,7 @@
  */
 
 import { strFromU8, unzipSync } from "fflate";
+import DOMPurify from "dompurify";
 import { EPUB } from "foliate-js/epub.js";
 import * as CFI from "foliate-js/epubcfi.js";
 import type { SourceLocator } from "../engine/types";
@@ -85,9 +86,50 @@ const PURIFY_CONFIG = {
 		"button",
 	],
 	FORBID_ATTR: ["onload", "onerror", "onclick", "onmouseover"],
+	// Preserve element ids so EPUB CFI locators remain addressable.
+	ADD_ATTR: ["id"],
+	// Disable DOM-clobbering protection so legitimate ids (e.g. "title") survive.
+	SANITIZE_DOM: false,
 };
 
-function sanitizeHtml(html: string): string {
+export function sanitizeHtml(html: string): string {
+	// Real DOMPurify with script execution disabled. EPUB HTML is untrusted.
+	if (typeof window !== "undefined" && window.document) {
+		try {
+			const purify = (
+				DOMPurify as unknown as (w: Window) => {
+					sanitize: (s: string, cfg: unknown) => string;
+				}
+			)(window);
+			return String(purify.sanitize(html, PURIFY_CONFIG));
+		} catch {
+			// fall through to manual fallback
+		}
+	}
+
+	// Worker / Node fallback: try jsdom dynamically.
+	try {
+		const req =
+			typeof require !== "undefined"
+				? require
+				: (globalThis as { require?: unknown }).require;
+		if (typeof req === "function") {
+			const { JSDOM } = (req as (m: string) => unknown)("jsdom") as {
+				JSDOM: new (h: string) => { window: Window };
+			};
+			const win = new JSDOM("").window;
+			const purify = (
+				DOMPurify as unknown as (w: Window) => {
+					sanitize: (s: string, cfg: unknown) => string;
+				}
+			)(win);
+			return String(purify.sanitize(html, PURIFY_CONFIG));
+		}
+	} catch {
+		// fall through to manual fallback
+	}
+
+	// Last-resort manual fallback (keeps prior behavior if DOMPurify unavailable).
 	const doc = new DOMParser().parseFromString(html, "text/html");
 	const forbiddenAttrs = new Set(
 		PURIFY_CONFIG.FORBID_ATTR.map((a) => a.toLowerCase()),
@@ -124,7 +166,6 @@ function sanitizeHtml(html: string): string {
 	}
 
 	let out = new XMLSerializer().serializeToString(doc);
-	// Collapse duplicate xmlns attributes introduced by parsing HTML as text/html.
 	out = out.replace(/xmlns="([^"]*)"\s+xmlns="[^"]*"/g, 'xmlns="$1"');
 	return out;
 }
