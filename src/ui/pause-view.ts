@@ -306,7 +306,12 @@ export function createPauseView(
 					chunkSpan.append(wordSpan, doc.createTextNode(" "));
 				}
 
-				chunkSpan.addEventListener("click", () => {
+				chunkSpan.addEventListener("click", (e) => {
+					const sel = doc.getSelection();
+					if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+						return;
+					}
+					e.stopPropagation();
 					seekPlayer(currentPlayer, Math.max(chunkIndex, 0));
 					closeView();
 					currentPlayer.play();
@@ -588,6 +593,15 @@ export function createPauseView(
 	content.addEventListener("mouseup", () => setTimeout(updateSelection, 10));
 	content.addEventListener("touchend", () => setTimeout(updateSelection, 50));
 
+	const stopIfOpen = (e: Event): void => {
+		if (open) e.stopPropagation();
+	};
+	element.addEventListener("pointerdown", stopIfOpen);
+	element.addEventListener("pointermove", stopIfOpen);
+	element.addEventListener("pointerup", stopIfOpen);
+	element.addEventListener("wheel", stopIfOpen);
+	element.addEventListener("contextmenu", stopIfOpen);
+
 	function setAutoMode(enabled: boolean): void {
 		autoMode = enabled;
 		updateSwitchUI(enabled);
@@ -636,6 +650,11 @@ export function createPauseView(
 		setPlayer,
 		destroy: () => {
 			if (unsubscribe !== null) unsubscribe();
+			element.removeEventListener("pointerdown", stopIfOpen);
+			element.removeEventListener("pointermove", stopIfOpen);
+			element.removeEventListener("pointerup", stopIfOpen);
+			element.removeEventListener("wheel", stopIfOpen);
+			element.removeEventListener("contextmenu", stopIfOpen);
 			viewport.element.classList.remove("rsvp-context-hidden");
 			element.remove();
 		},

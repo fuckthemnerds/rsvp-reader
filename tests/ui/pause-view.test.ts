@@ -411,4 +411,56 @@ describe("createPauseView", () => {
 
 		handle.destroy();
 	});
+
+	it("isolates pointer and wheel events from parent stage while open", () => {
+		const { player } = createMockPlayer();
+		const handle = createPauseView(player, mockViewport);
+		handle.setParagraphs(sampleParagraphs);
+		handle.setChunks(chunks);
+
+		const stage = document.createElement("div");
+		stage.append(handle.element);
+		const pointerSpy = vi.fn();
+		const wheelSpy = vi.fn();
+		stage.addEventListener("pointerdown", pointerSpy);
+		stage.addEventListener("wheel", wheelSpy);
+
+		handle.open();
+		handle.element.dispatchEvent(
+			new Event("pointerdown", { bubbles: true }),
+		);
+		handle.element.dispatchEvent(new Event("wheel", { bubbles: true }));
+		expect(pointerSpy).not.toHaveBeenCalled();
+		expect(wheelSpy).not.toHaveBeenCalled();
+
+		handle.destroy();
+	});
+
+	it("does not seek or resume when clicking chunkSpan with an active text selection", () => {
+		const { player } = createMockPlayer();
+		const handle = createPauseView(player, mockViewport);
+		handle.setParagraphs(sampleParagraphs);
+		handle.setChunks(chunks);
+		handle.open();
+
+		const chunkSpan = handle.element.querySelector<HTMLSpanElement>(
+			".rsvp-context-chunk",
+		);
+		expect(chunkSpan).not.toBeNull();
+
+		const getSelectionSpy = vi.spyOn(document, "getSelection").mockReturnValue({
+			isCollapsed: false,
+			toString: () => "serial visual",
+		} as unknown as Selection);
+
+		try {
+			chunkSpan?.click();
+			expect(player.seek).not.toHaveBeenCalled();
+			expect(player.play).not.toHaveBeenCalled();
+			expect(handle.isOpen()).toBe(true);
+		} finally {
+			getSelectionSpy.mockRestore();
+			handle.destroy();
+		}
+	});
 });
