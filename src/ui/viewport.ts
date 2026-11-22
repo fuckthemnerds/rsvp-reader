@@ -309,8 +309,40 @@ export function createViewport(
 	const postPool: HTMLSpanElement[] = [];
 	let destroyed = false;
 
+	// Cached width + thresholded reflow: only react when the container width
+	// changes by more than 0.5px, avoiding per-frame layout reads.
+	let cachedWidth = 0;
+	let reticleOffset = options.reticleOffsetPx ?? 0;
+
+	let resizeObserver: ResizeObserver | null = null;
+	if (typeof ResizeObserver !== "undefined") {
+		resizeObserver = new ResizeObserver((entries) => {
+			if (destroyed) return;
+			for (const entry of entries) {
+				const width =
+					entry.contentRect?.width ??
+					(entry.target as HTMLElement).getBoundingClientRect().width;
+				if (Math.abs(width - cachedWidth) > 0.5) {
+					cachedWidth = width;
+					root.style.setProperty("--reticle-offset", `${reticleOffset}px`);
+				}
+			}
+		});
+		try {
+			resizeObserver.observe(root);
+		} catch {
+			// ignore
+		}
+		try {
+			resizeObserver.observe(grid);
+		} catch {
+			// ignore
+		}
+	}
+
 	const setReticleOffset = (px: number): void => {
 		const safe = Number.isFinite(px) ? px : 0;
+		reticleOffset = safe;
 		root.style.setProperty("--reticle-offset", `${safe}px`);
 	};
 
@@ -373,6 +405,14 @@ export function createViewport(
 	const destroy = (): void => {
 		if (destroyed) return;
 		destroyed = true;
+		if (resizeObserver !== null) {
+			try {
+				resizeObserver.disconnect();
+			} catch {
+				// ignore
+			}
+			resizeObserver = null;
+		}
 		style.remove();
 		grid.remove();
 	};
