@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: quality-and-platform-hardening
-status: planning_complete
-stopped_at: "2026-11-22T00:42:00+01:00"
-last_updated: "2026-11-22T00:42:00+01:00"
-last_activity: "2026-11-22 -- Roadmap extended with Phases 23–26; Phase 23 planned (8 atomic plans across 2 waves, plan-checker passed)."
+status: phase_23_complete
+stopped_at: "2026-11-22T01:10:00+01:00"
+last_updated: "2026-11-22T01:10:00+01:00"
+last_activity: "2026-11-22 -- Phase 23 executed completely (all 8 plans across 2 waves verified)."
 progress:
   total_phases: 26
-  completed_phases: 22
+  completed_phases: 23
   total_plans: 56
-  completed_plans: 48
-  percent: 85
+  completed_plans: 56
+  percent: 88
 ---
 
 # Project State
@@ -26,19 +26,18 @@ See: .planning/PROJECT.md (updated: 2026-11-08)
 ## Current Position
 
 - **Phase**: 23 of 26 (Critical Runtime Bug Fixes)
-- **Task**: Planning complete (8 plans across 2 waves)
-- **Status**: Ready for execution
-- **Last activity**: 2026-11-22 -- Added Phases 23–26 to ROADMAP.md and REQUIREMENTS.md; planned Phase 23 (`23-01` through `23-08`, plan-checker passed after 2 iterations).
+- **Task**: Execution complete (8/8 plans across 2 waves)
+- **Status**: Phase 23 complete — ready for `/verify 23`
+- **Last activity**: 2026-11-22 -- Executed all 8 plans of Phase 23 (`23-01` through `23-08`) with full Vitest, Cargo, TypeScript, and Playwright verification.
 
 ## Last Session Summary
-Empirical codebase audit surfaced P0 runtime bugs, P1 performance/settings/security gaps, P2 cleanup items, and Android target gaps. Roadmap updated with Phases 23–26; Phase 23 decomposed into 8 atomic plans (7 parallel Wave 1 plans + 1 Wave 2 integration plan).
+Executed all 8 plans of Phase 23 across 2 waves (EPUB worker fallback + `.txt` ingest, PDF 2/3-col + 300-DPI OCR scaling, `paragraphEnd` chunk stop + Readability block/escaping, SQLite `chapters` v2 + safe conflict cleanup, `pause-view` isolation + modal key-binding guards, Dashboard XSS + desktop hover-reveal CSS, Rust `curl -f`/timeout/Wayland-NVIDIA guard + GTK3/Nix fixes, and tombstone notes sync + active-book deletion cleanup).
 
 ## Next Steps
-1. `/execute 23` — execute all 8 plans for Phase 23 across 2 waves.
-2. `/verify 23` — empirically verify Phase 23 against all 6 success criteria.
-3. `/plan 24` — plan Phase 24 (Performance, Settings Persistence & Security Hardening) once Phase 23 is verified.
+1. `/verify 23` — empirically verify Phase 23 against all 6 success criteria.
+2. `/plan 24` — plan Phase 24 (Performance, Settings Persistence & Security Hardening) once Phase 23 is verified.
 
-Progress: [████████░░] 85% (22/26 phases complete)
+Progress: [█████████░] 88% (23/26 phases complete)
 
 ## Performance Metrics
 
