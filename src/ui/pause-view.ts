@@ -137,6 +137,16 @@ export function createPauseView(
 		headingLevel?: 1 | 2 | 3;
 	}[] = [];
 	let chunks: Chunk[] = [];
+	let chunkIndexByChunk = new Map<Chunk, number>();
+	let chunksByParagraph = new Map<
+		{
+			text: string;
+			locator: unknown;
+			isHeading?: boolean;
+			headingLevel?: 1 | 2 | 3;
+		},
+		Chunk[]
+	>();
 	let annotations: readonly Annotation[] = [];
 	let onAddAnnotationCallback:
 		| ((
@@ -343,22 +353,60 @@ export function createPauseView(
 		}
 	});
 
+	function rebuildMaps(): void {
+		chunkIndexByChunk = new Map(chunks.map((chunk, index) => [chunk, index]));
+		const next = new Map<
+			{
+				text: string;
+				locator: unknown;
+				isHeading?: boolean;
+				headingLevel?: 1 | 2 | 3;
+			},
+			Chunk[]
+		>();
+		for (const paragraph of paragraphs) {
+			next.set(
+				paragraph,
+				chunks.filter((chunk) =>
+					chunk.tokens.some((token: Chunk["tokens"][number]) =>
+						sameLocator(token.locator, paragraph.locator),
+					),
+				),
+			);
+		}
+		chunksByParagraph = next;
+	}
+
 	function chunksForParagraph(paragraph: {
 		text: string;
 		locator: unknown;
+		isHeading?: boolean;
+		headingLevel?: 1 | 2 | 3;
 	}): Chunk[] {
-		return chunks.filter((chunk) =>
-			chunk.tokens.some((token: Chunk["tokens"][number]) =>
-				sameLocator(token.locator, paragraph.locator),
-			),
-		);
+		return chunksByParagraph.get(paragraph) ?? [];
 	}
 
 	function render(state: PlayerState): void {
 		content.textContent = "";
 		let activeElementToScroll: HTMLElement | null = null;
 
-		for (const paragraph of paragraphs) {
+		let renderedParagraphs = paragraphs;
+		const activeChunkIndex = state.chunkIndex;
+		let activeParagraphIndex = -1;
+		if (chunks.length > 0) {
+			activeParagraphIndex = paragraphs.findIndex((p) =>
+				(chunksByParagraph.get(p) ?? []).some(
+					(c) => (chunkIndexByChunk.get(c) ?? -1) === activeChunkIndex,
+				),
+			);
+		}
+		if (activeParagraphIndex >= 0 && paragraphs.length > 6) {
+			const start = Math.max(0, activeParagraphIndex - 2);
+			const end = Math.min(paragraphs.length, activeParagraphIndex + 3);
+			renderedParagraphs = paragraphs.slice(start, end);
+		}
+
+		for (const paragraph of renderedParagraphs) {
 			const headingInfo = parseHeading(paragraph);
 			let paragraphElement: HTMLElement;
 			if (headingInfo.isHeading) {
@@ -380,7 +428,7 @@ export function createPauseView(
 			}
 
 			for (const chunk of paragraphChunks) {
-				const chunkIndex = chunks.indexOf(chunk);
+				const chunkIndex = chunkIndexByChunk.get(chunk) ?? -1;
 				const isActive = chunkIndex === state.chunkIndex;
 
 				const tokensInParagraph = chunk.tokens.filter((token) =>
@@ -412,41 +460,8 @@ export function createPauseView(
 						}
 					}
 
-					wordSpan.addEventListener("click", (e) => {
-						const sel = doc.getSelection();
-						if (suppressNextClick) {
-							suppressNextClick = false;
-							e.stopPropagation();
-							return;
-						}
-						if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
-							e.stopPropagation();
-							return;
-						}
-						e.stopPropagation();
-						seekPlayer(currentPlayer, Math.max(chunkIndex, 0));
-						closeView();
-						currentPlayer.play();
-					});
 					chunkSpan.append(wordSpan, doc.createTextNode(" "));
 				}
-
-				chunkSpan.addEventListener("click", (e) => {
-					const sel = doc.getSelection();
-					if (suppressNextClick) {
-						suppressNextClick = false;
-						e.stopPropagation();
-						return;
-					}
-					if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
-						e.stopPropagation();
-						return;
-					}
-					e.stopPropagation();
-					seekPlayer(currentPlayer, Math.max(chunkIndex, 0));
-					closeView();
-					currentPlayer.play();
-				});
 
 				if (isActive) {
 					activeElementToScroll = chunkSpan;
@@ -602,6 +617,7 @@ export function createPauseView(
 	noteInput.type = "text";
 	noteInput.placeholder = "Add a note...";
 	noteInput.className = "rsvp-selection-note-input";
+	noteInput.setAttribute("aria-label", "Annotation note");
 
 	const saveNoteBtn = doc.createElement("button");
 	saveNoteBtn.type = "button";
@@ -634,6 +650,8 @@ export function createPauseView(
 
 	noteInput.addEventListener("keydown", (e) => {
 		if (e.key === "Enter") {
+			e.preventDefault();
+			if (e.isComposing || e.keyCode === 229) return;
 			saveNoteBtn.click();
 		} else if (e.key === "Escape") {
 			hideToolbar();
@@ -750,6 +768,36 @@ export function createPauseView(
 		if (open) scheduleSelectionUpdate(25);
 	};
 
+	const onContentClick = (e: Event): void => {
+		const target = e.target as HTMLElement | null;
+		const chunkSpan = target?.closest?.(
+			".rsvp-context-chunk",
+		) as HTMLElement | null;
+		if (!chunkSpan) return;
+		const sel = doc.getSelection();
+		if (suppressNextClick) {
+			suppressNextClick = false;
+			e.stopPropagation();
+			return;
+		}
+		if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+			e.stopPropagation();
+			return;
+		}
+		const idx = Number(chunkSpan.dataset.chunkIndex);
+		if (!Number.isInteger(idx) || idx < 0 || idx >= chunks.length) return;
+		const tokenEl = target?.closest?.("[data-token-index]") as HTMLElement | null;
+		if (tokenEl?.dataset.tokenIndex !== undefined) {
+			const tIdx = Number(tokenEl.dataset.tokenIndex);
+			if (!Number.isInteger(tIdx) || tIdx < 0) return;
+		}
+		e.stopPropagation();
+		seekPlayer(currentPlayer, idx);
+		closeView();
+		currentPlayer.play();
+	};
+
+	content.addEventListener("click", onContentClick);
 	content.addEventListener("pointerdown", onContentPointerDown);
 	content.addEventListener("mouseup", () => scheduleSelectionUpdate(10));
 	content.addEventListener("touchend", () => scheduleSelectionUpdate(50));
@@ -776,11 +824,13 @@ export function createPauseView(
 
 	const setParagraphsImpl = (value: readonly StructuredParagraphInput[]) => {
 		paragraphs = normalizeParagraphs(value);
+		rebuildMaps();
 		if (open) render(currentPlayer.getState());
 	};
 
 	const setChunksImpl = (value: readonly Chunk[]) => {
 		chunks = [...value];
+		rebuildMaps();
 		if (open) render(currentPlayer.getState());
 	};
 
@@ -813,6 +863,7 @@ export function createPauseView(
 		destroy: () => {
 			if (unsubscribe !== null) unsubscribe();
 			if (selectionTimer !== null) clearTimeout(selectionTimer);
+			content.removeEventListener("click", onContentClick);
 			content.removeEventListener("pointerdown", onContentPointerDown);
 			doc.removeEventListener("selectionchange", onDocSelectionChange);
 			element.removeEventListener("pointerdown", stopIfOpen);
