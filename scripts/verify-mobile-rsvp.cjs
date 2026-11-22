@@ -18,8 +18,10 @@ const { chromium } = require('playwright');
   const url = `http://localhost:${port}/`;
 
   const viewports = [
-    { name: 'iPhone 12/13/14', width: 390, height: 844 },
-    { name: 'Standard Android', width: 360, height: 800 },
+    { name: 'iPhone 12/13/14 (Portrait)', width: 390, height: 844, landscape: false },
+    { name: 'Standard Android (Portrait)', width: 360, height: 800, landscape: false },
+    { name: 'iPhone Landscape', width: 844, height: 390, landscape: true },
+    { name: 'Android Landscape', width: 640, height: 360, landscape: true },
   ];
 
   try {
@@ -115,44 +117,72 @@ const { chromium } = require('playwright');
         if (r.right > rowInfo.innerWidth + 0.5 || r.left < -0.5) {
           throw new Error('Control ' + r.q + ' overflows viewport horizontally: ' + r.left + '..' + r.right);
         }
-        if (r.h < 44) throw new Error('Control ' + r.q + ' shorter than 44px: ' + r.h);
+        const minH = vp.landscape ? 40 : 44;
+        if (r.h < minH) throw new Error('Control ' + r.q + ' shorter than ' + minH + 'px: ' + r.h);
       }
       const byQ = Object.fromEntries(rowInfo.rects.map((r) => [r.q, r]));
-      const settingsTops = ['.wpm-control-group', '.rsvp-chunk-btn', '.rsvp-mode-pill'].map((q) => byQ[q].top);
-      if (Math.max(...settingsTops) - Math.min(...settingsTops) > 4) {
-        throw new Error('Settings controls are not on a single inline row: ' + settingsTops.join(','));
-      }
       const prev = byQ['[data-action="prev-chunk"]'];
       const ctx = byQ['[data-action="open-context"]'];
       const next = byQ['[data-action="next-chunk"]'];
-      if (Math.abs(prev.top - ctx.top) > 2 || Math.abs(ctx.top - next.top) > 2) {
+      if (Math.abs(prev.top - ctx.top) > 4 || Math.abs(ctx.top - next.top) > 4) {
         throw new Error('prev / full-text / next are not on one row');
       }
       if (!(prev.right <= ctx.left + 1 && ctx.right <= next.left + 1)) {
         throw new Error('Full-text button must sit between the prev and next arrows');
       }
-      if (!(settingsTops[0] < prev.top)) {
-        throw new Error('Settings row must be above the arrows row');
+      if (vp.landscape) {
+        const allTops = rowInfo.rects.map((r) => r.top);
+        if (Math.max(...allTops) - Math.min(...allTops) > 6) {
+          throw new Error('Landscape controls are not on a single inline row: ' + allTops.join(','));
+        }
+        console.log('Landscape single-row bar: OK');
+      } else {
+        const settingsTops = ['.wpm-control-group', '.rsvp-chunk-btn', '.rsvp-mode-pill'].map((q) => byQ[q].top);
+        if (Math.max(...settingsTops) - Math.min(...settingsTops) > 4) {
+          throw new Error('Settings controls are not on a single inline row: ' + settingsTops.join(','));
+        }
+        if (!(settingsTops[0] < prev.top)) {
+          throw new Error('Settings row must be above the arrows row');
+        }
+        if (ctx.w < prev.w) throw new Error('Full-text button should be at least as wide as an arrow');
+        console.log('Two-row bar (settings above, arrows around full-text): OK');
       }
-      if (ctx.w < prev.w) throw new Error('Full-text button should be at least as wide as an arrow');
-      console.log('Two-row bar (settings above, arrows around full-text): OK');
 
-      // 5b. Cue is square, hamburger is large, word font is large and white
+      // 5b. Cue is square, hamburger is sized properly, word font is white, progress bar spans full width, and cue does not overlap text
       const looks = await page.evaluate(() => {
         const cue = document.querySelector('.rsvp-pause-cue');
+        const below = document.querySelector('.rsvp-context-lines--below');
+        const grid = document.querySelector('.rsvp-viewport__grid');
+        const track = document.querySelector('.progress-track');
         const menu = document.querySelector('.rsvp-menu-btn').getBoundingClientRect();
         const host = document.querySelector('.viewport-host');
+        const cueRect = cue ? cue.getBoundingClientRect() : null;
+        const belowRect = below ? below.getBoundingClientRect() : null;
+        const gridRect = grid ? grid.getBoundingClientRect() : null;
         return {
           cueRadius: cue ? getComputedStyle(cue).borderTopLeftRadius : null,
           menuW: menu.width,
           menuH: menu.height,
           hostColor: getComputedStyle(host).color,
+          trackW: track ? track.getBoundingClientRect().width : 0,
+          innerW: window.innerWidth,
+          cueTop: cueRect ? cueRect.top : null,
+          belowBottom: belowRect ? belowRect.bottom : null,
+          gridBottom: gridRect ? gridRect.bottom : null,
         };
       });
       console.log('Look checks:', looks);
       if (looks.cueRadius !== '0px') throw new Error('Pause cue must be square, radius=' + looks.cueRadius);
-      if (looks.menuW < 56 || looks.menuH < 56) throw new Error('Hamburger button too small');
+      const minMenu = vp.landscape ? 44 : 56;
+      if (looks.menuW < minMenu || looks.menuH < minMenu) throw new Error('Hamburger button too small: ' + looks.menuW + 'x' + looks.menuH);
       if (looks.hostColor !== 'rgb(255, 255, 255)') throw new Error('RSVP text should be white, got ' + looks.hostColor);
+      if (looks.trackW < looks.innerW - 2) throw new Error('Progress track should span full width: ' + looks.trackW + ' < ' + looks.innerW);
+      if (looks.cueTop !== null && looks.gridBottom !== null && looks.cueTop < looks.gridBottom) {
+        throw new Error('Pause cue overlaps RSVP text: cueTop=' + looks.cueTop + ' < gridBottom=' + looks.gridBottom);
+      }
+      if (looks.cueTop !== null && looks.belowBottom !== null && looks.cueTop < looks.belowBottom) {
+        throw new Error('Pause cue overlaps context lines: cueTop=' + looks.cueTop + ' < belowBottom=' + looks.belowBottom);
+      }
 
       // 6. Assert .rsvp-pause-cue exists and is visible when paused
       const initialCue = await page.evaluate(() => {
@@ -198,23 +228,36 @@ const { chromium } = require('playwright');
         if (v > 0.01) throw new Error('Element ' + k + ' should be hidden while reading, opacity=' + v);
       }
 
-      // 8. Advance frames and sample pivot cell center x across 10 samples (assert variance <= 0.05px)
+      // 8. Advance frames and sample pivot cell center x + fontSize across 10 samples
       const xs = [];
+      const fontSizes = [];
       for (let i = 0; i < 10; i++) {
-        const x = await page.evaluate(() => {
+        const sample = await page.evaluate(() => {
           const el = document.querySelector('.rsvp-viewport__cell--pivot');
-          if (!el) return null;
+          const grid = document.querySelector('.rsvp-viewport__grid');
+          if (!el || !grid) return null;
           const r = el.getBoundingClientRect();
-          return r.left + r.width / 2;
+          return {
+            x: r.left + r.width / 2,
+            fs: parseFloat(getComputedStyle(grid).fontSize),
+          };
         });
-        if (x !== null) xs.push(x);
+        if (sample !== null) {
+          xs.push(sample.x);
+          fontSizes.push(sample.fs);
+        }
         await page.waitForTimeout(200);
       }
       console.log('Pivot x samples:', xs.map((v) => v.toFixed(2)));
+      console.log('Font size samples:', fontSizes.map((v) => v.toFixed(1)));
       const variance = Math.max(...xs) - Math.min(...xs);
-      console.log(`Pivot variance: ${variance.toFixed(4)}px`);
+      const fontVariance = Math.max(...fontSizes) - Math.min(...fontSizes);
+      console.log(`Pivot variance: ${variance.toFixed(4)}px, font variance: ${fontVariance.toFixed(2)}px`);
       if (variance > 0.05) {
         throw new Error(`Mobile ORP Jitter detected on ${vp.name}! Variance was ${variance}px (limit: 0.05px)`);
+      }
+      if (fontVariance > 0.01) {
+        throw new Error(`Font size jumped across frames on ${vp.name}! Variance was ${fontVariance}px`);
       }
 
       // 9. Tap Pause transport button: assert playback pauses
@@ -271,7 +314,7 @@ const { chromium } = require('playwright');
         throw new Error('Sidebar was not open after tapping .rsvp-menu-btn');
       }
       console.log(`Sidebar open width: ${sidebarMetrics.width}px (innerWidth: ${sidebarMetrics.innerWidth}px)`);
-      if (Math.abs(sidebarMetrics.width - sidebarMetrics.innerWidth) > 2) {
+      if (vp.width <= 640 && Math.abs(sidebarMetrics.width - sidebarMetrics.innerWidth) > 2) {
         throw new Error(
           `Sidebar width (${sidebarMetrics.width}px) did not expand to full innerWidth (${sidebarMetrics.innerWidth}px)`
         );

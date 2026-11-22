@@ -203,6 +203,7 @@ function rebuild(initialTokenIndex = 0): void {
 	isRebuilding = true;
 	try {
 		player?.destroy();
+		viewport.element.dataset.chunkWords = String(wordsPerChunk);
 		chunks = buildChunks(tokenizeParagraphs(paragraphs), wordsPerChunk);
 		player = createPlayer({
 			chunks,

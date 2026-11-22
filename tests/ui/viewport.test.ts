@@ -231,16 +231,10 @@ describe("dynamic fit auto-scaling & typography custom properties", () => {
 		handle.destroy();
 	});
 
-	it("handles layout checks and dynamic font auto-scaling cleanly", () => {
+	it("keeps grid font-size constant across chunks without per-frame resizing", () => {
 		const handle = createViewport(document);
-		const chunk = makeChunk(["extremelylongwordthatneedsfitting", "extra"]);
-
-		// In default jsdom environment clientWidth is 0, so render() runs cleanly with no scaling
-		handle.render(chunk, "orp");
-		const grid = handle.element.querySelector(
-			".rsvp-viewport__grid",
-		) as HTMLElement;
-		expect(grid.style.fontSize).toBe("");
+		const longChunk = makeChunk(["extremelylongwordthatwouldoverflow", "extra"]);
+		const shortChunk = makeChunk(["hi"]);
 
 		const preCell = handle.element.querySelector(
 			".rsvp-viewport__cell--pre",
@@ -248,8 +242,10 @@ describe("dynamic fit auto-scaling & typography custom properties", () => {
 		const postCell = handle.element.querySelector(
 			".rsvp-viewport__cell--post",
 		) as HTMLElement;
+		const grid = handle.element.querySelector(
+			".rsvp-viewport__grid",
+		) as HTMLElement;
 
-		// Mock clientWidth and scrollWidth where preCell overflows by 1.5x
 		Object.defineProperty(preCell, "clientWidth", {
 			configurable: true,
 			value: 100,
@@ -264,39 +260,15 @@ describe("dynamic fit auto-scaling & typography custom properties", () => {
 		});
 		Object.defineProperty(postCell, "scrollWidth", {
 			configurable: true,
-			value: 80,
+			value: 180,
 		});
 
-		// Mock computed font size on root
-		const win = document.defaultView ?? window;
-		const origGetComputedStyle = win.getComputedStyle;
-		win.getComputedStyle = (el: Element) => {
-			const style = origGetComputedStyle.call(win, el);
-			return new Proxy(style, {
-				get(target, prop: string) {
-					if (prop === "fontSize") return "48px";
-					return Reflect.get(target, prop);
-				},
-			});
-		};
+		handle.render(longChunk, "orp");
+		expect(grid.style.fontSize).toBe("");
 
-		try {
-			handle.render(chunk, "orp");
-			// maxRatio = 150 / 100 = 1.5
-			// basePx = 48
-			// scaled = Math.max(12, Math.floor((48 / 1.5) * 0.96 * 10) / 10) = 30.7px
-			expect(grid.style.fontSize).toBe("30.7px");
+		handle.render(shortChunk, "orp");
+		expect(grid.style.fontSize).toBe("");
 
-			// Now mock fitting content
-			Object.defineProperty(preCell, "scrollWidth", {
-				configurable: true,
-				value: 90,
-			});
-			handle.render(chunk, "orp");
-			expect(grid.style.fontSize).toBe("");
-		} finally {
-			win.getComputedStyle = origGetComputedStyle;
-			handle.destroy();
-		}
+		handle.destroy();
 	});
 });
