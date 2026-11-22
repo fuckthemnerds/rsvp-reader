@@ -1,17 +1,15 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.1
-milestone_name: quality-and-platform-hardening
-status: phase_23_complete
-stopped_at: "2026-11-22T01:10:00+01:00"
-last_updated: "2026-11-22T01:10:00+01:00"
-last_activity: "2026-11-22 -- Phase 23 executed completely (all 8 plans across 2 waves verified)."
+milestone: v1.0
+milestone_name: milestone
+status: Ready to execute
+last_updated: "2026-11-22T21:12:43.754Z"
 progress:
   total_phases: 26
-  completed_phases: 23
-  total_plans: 56
-  completed_plans: 56
-  percent: 88
+  completed_phases: 22
+  total_plans: 63
+  completed_plans: 55
+  percent: 87
 ---
 
 # Project State
@@ -31,9 +29,11 @@ See: .planning/PROJECT.md (updated: 2026-11-08)
 - **Last activity**: 2026-11-22 -- Executed all 8 plans of Phase 23 (`23-01` through `23-08`) with full Vitest, Cargo, TypeScript, and Playwright verification.
 
 ## Last Session Summary
+
 Executed all 8 plans of Phase 23 across 2 waves (EPUB worker fallback + `.txt` ingest, PDF 2/3-col + 300-DPI OCR scaling, `paragraphEnd` chunk stop + Readability block/escaping, SQLite `chapters` v2 + safe conflict cleanup, `pause-view` isolation + modal key-binding guards, Dashboard XSS + desktop hover-reveal CSS, Rust `curl -f`/timeout/Wayland-NVIDIA guard + GTK3/Nix fixes, and tombstone notes sync + active-book deletion cleanup).
 
 ## Next Steps
+
 1. `/verify 23` — empirically verify Phase 23 against all 6 success criteria.
 2. `/plan 24` — plan Phase 24 (Performance, Settings Persistence & Security Hardening) once Phase 23 is verified.
 
@@ -102,4 +102,3 @@ Progress: [█████████░] 88% (23/26 phases complete)
 ---
 
 *Phase 23 planned (8 plans across 2 waves). Phases 24–26 added to roadmap.*
-
