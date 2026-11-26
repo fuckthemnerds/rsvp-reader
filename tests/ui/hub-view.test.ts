@@ -521,7 +521,8 @@ describe("createHubView", () => {
 	});
 
 	it("renders sync errorSummary safely via textContent without HTML injection", async () => {
-		const payload = '<img src=x onerror="window.__xss=1"> <script>bad()</script>';
+		const payload =
+			'<img src=x onerror="window.__xss=1"> <script>bad()</script>';
 		const xssData: DashboardData = {
 			...mockData,
 			sync: {

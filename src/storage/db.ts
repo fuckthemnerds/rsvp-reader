@@ -5,8 +5,8 @@
  * Uses typed SqlDriver abstraction across Tauri runtime and Vitest test suite.
  */
 
-import type { SourceLocator } from "../engine/types";
 import { tokenizeParagraphs } from "../engine/tokenize";
+import type { SourceLocator } from "../engine/types";
 import type { DocumentBook } from "../ingest/types";
 import {
 	getSqlDriver,
@@ -93,9 +93,7 @@ function parseChaptersJson(
 	if (!raw) return [];
 	try {
 		const parsed: unknown = JSON.parse(raw);
-		return Array.isArray(parsed)
-			? (parsed as DocumentBook["chapters"])
-			: [];
+		return Array.isArray(parsed) ? (parsed as DocumentBook["chapters"]) : [];
 	} catch {
 		return [];
 	}

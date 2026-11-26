@@ -639,9 +639,8 @@ describe("Syncthing Conflict Detection & Resolution", () => {
 
 				const engine = new SyncEngine({
 					transport: { kind: "local", path: "/sync" },
+					transportImpl: transport,
 				});
-				// Override internal transport with mock
-				(engine as any).transport = transport;
 
 				const res = await engine.checkConflicts(
 					`foliate:${md5}`,
@@ -670,10 +669,13 @@ describe("Syncthing Conflict Detection & Resolution", () => {
 						updatedAt: 3000,
 					},
 				];
-				const { transport: failStateTransport, deleted: stateDeleted, writtenFiles: stateFiles } =
-					createMockTransport({
-						[stateConflictName]: JSON.stringify(remoteConflictState),
-					});
+				const {
+					transport: failStateTransport,
+					deleted: stateDeleted,
+					writtenFiles: stateFiles,
+				} = createMockTransport({
+					[stateConflictName]: JSON.stringify(remoteConflictState),
+				});
 				failStateTransport.write = async () => ({
 					ok: false,
 					error: { kind: "io-error", reason: "disk full" },
@@ -690,15 +692,18 @@ describe("Syncthing Conflict Detection & Resolution", () => {
 				expect(stateDeleted).toEqual([]);
 				expect(stateFiles[stateConflictName]).toBeDefined();
 
-				const { transport: failNotesTransport, deleted: notesDeleted, writtenFiles: notesFiles } =
-					createMockTransport({
-						[notesConflictName]: JSON.stringify({
-							bookId: `foliate:${md5}`,
-							version: 1,
-							lastModified: 3000,
-							annotations: remoteNotesSample,
-						}),
-					});
+				const {
+					transport: failNotesTransport,
+					deleted: notesDeleted,
+					writtenFiles: notesFiles,
+				} = createMockTransport({
+					[notesConflictName]: JSON.stringify({
+						bookId: `foliate:${md5}`,
+						version: 1,
+						lastModified: 3000,
+						annotations: remoteNotesSample,
+					}),
+				});
 				failNotesTransport.writeRaw = async () => {
 					throw new Error("disk full");
 				};
@@ -714,16 +719,19 @@ describe("Syncthing Conflict Detection & Resolution", () => {
 				expect(notesDeleted).toEqual([]);
 				expect(notesFiles[notesConflictName]).toBeDefined();
 
-				const { transport: failInteractiveTransport, deleted: interactiveDeleted, writtenFiles: interactiveFiles } =
-					createMockTransport({
-						[stateConflictName]: JSON.stringify(remoteConflictState),
-						[notesConflictName]: JSON.stringify({
-							bookId: `foliate:${md5}`,
-							version: 1,
-							lastModified: 3000,
-							annotations: remoteNotesSample,
-						}),
-					});
+				const {
+					transport: failInteractiveTransport,
+					deleted: interactiveDeleted,
+					writtenFiles: interactiveFiles,
+				} = createMockTransport({
+					[stateConflictName]: JSON.stringify(remoteConflictState),
+					[notesConflictName]: JSON.stringify({
+						bookId: `foliate:${md5}`,
+						version: 1,
+						lastModified: 3000,
+						annotations: remoteNotesSample,
+					}),
+				});
 				failInteractiveTransport.write = async () => ({
 					ok: false,
 					error: { kind: "io-error", reason: "disk full" },

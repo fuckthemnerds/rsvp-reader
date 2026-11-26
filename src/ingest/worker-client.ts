@@ -25,7 +25,9 @@ function getWorker(): Worker {
 			const md5Resolve = pendingMd5.get(msg.id);
 			if (md5Resolve !== undefined) {
 				pendingMd5.delete(msg.id);
-				md5Resolve(msg.type === "md5-result" && msg.hex !== undefined ? msg.hex : "");
+				md5Resolve(
+					msg.type === "md5-result" && msg.hex !== undefined ? msg.hex : "",
+				);
 				return;
 			}
 			const entry = pendingIngest.get(msg.id);
@@ -87,7 +89,9 @@ export async function ingestInWorker(
 		const id = nextId;
 		nextId += 1;
 		pendingIngest.set(id, { input, resolve });
-		getWorker().postMessage({ id, type: "ingest", input }, [input.bytes.buffer]);
+		getWorker().postMessage({ id, type: "ingest", input }, [
+			input.bytes.buffer,
+		]);
 	});
 }
 

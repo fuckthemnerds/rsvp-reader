@@ -426,9 +426,7 @@ describe("createPauseView", () => {
 		stage.addEventListener("wheel", wheelSpy);
 
 		handle.open();
-		handle.element.dispatchEvent(
-			new Event("pointerdown", { bubbles: true }),
-		);
+		handle.element.dispatchEvent(new Event("pointerdown", { bubbles: true }));
 		handle.element.dispatchEvent(new Event("wheel", { bubbles: true }));
 		expect(pointerSpy).not.toHaveBeenCalled();
 		expect(wheelSpy).not.toHaveBeenCalled();

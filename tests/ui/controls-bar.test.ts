@@ -198,6 +198,5 @@ describe("createControlsBar", () => {
 
 		const updatedReadout = bar.element.querySelector(".wpm-readout");
 		expect(updatedReadout?.textContent).toBe("600 WPM");
-
 	});
 });

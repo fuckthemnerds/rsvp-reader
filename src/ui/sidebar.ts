@@ -86,6 +86,7 @@ import {
 	showConfirmDialog,
 	showPromptDialog,
 } from "./dialog";
+
 export type { ConfirmDialogOptions };
 export { pickSyncDirectory, showConfirmDialog, showPromptDialog };
 

@@ -9,6 +9,7 @@ import {
 	getPlayer,
 	handleBookDeleted,
 	loadDocumentBook,
+	setConflictPrompter,
 	syncEngine,
 } from "../../src/main";
 import {
@@ -22,7 +23,11 @@ import {
 	saveBook,
 	saveProgress,
 } from "../../src/storage/db";
-import { type PendingConflict, type SyncState, setMockInvoke } from "../../src/sync/index";
+import {
+	type PendingConflict,
+	type SyncState,
+	setMockInvoke,
+} from "../../src/sync/index";
 
 describe("Syncthing Integration Wiring", () => {
 	const syncDir = "/home/user/Sync/rsvp-reading";
@@ -111,10 +116,12 @@ describe("Syncthing Integration Wiring", () => {
 		setMockInvoke(
 			mockInvoke as unknown as typeof import("@tauri-apps/api/core").invoke,
 		);
+		setConflictPrompter(async () => "merge-both");
 		await saveBook(testBook);
 	});
 
 	afterEach(() => {
+		setConflictPrompter(null);
 		setMockInvoke(null);
 	});
 

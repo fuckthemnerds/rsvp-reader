@@ -25,6 +25,7 @@ import type {
 /** Sync engine configuration. */
 export interface SyncConfig {
 	transport: SyncTransportType;
+	transportImpl?: SyncTransportImpl;
 	autoSync: boolean;
 	syncDebounceMs: number;
 }
@@ -56,7 +57,8 @@ export class SyncEngine {
 
 		// Initialize transport
 		this.transportConfig = config.transport ?? DEFAULT_SYNC_CONFIG.transport;
-		this.transport = createLocalTransport(this.transportConfig.path);
+		this.transport =
+			config.transportImpl ?? createLocalTransport(this.transportConfig.path);
 	}
 
 	/** Check if sync folder is configured. */

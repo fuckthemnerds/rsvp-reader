@@ -39,7 +39,13 @@ export const MAX_CHUNK_CHARS = 28;
  * Why an active chunk was closed. `full` is the only reason that produces
  * `truncated === false`; see {@link buildChunks}.
  */
-type CloseReason = "full" | "punctuation" | "line" | "paragraph" | "width" | "end";
+type CloseReason =
+	| "full"
+	| "punctuation"
+	| "line"
+	| "paragraph"
+	| "width"
+	| "end";
 
 /** Length of `text` in Unicode code points, not UTF-16 units. */
 function codePointLength(text: string): number {

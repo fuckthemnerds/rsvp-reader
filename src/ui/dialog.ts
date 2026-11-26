@@ -230,8 +230,7 @@ function openModalDialog<TResult, TOpts extends object>(
 			}
 		}
 
-		const initialFocus =
-			bodyResult?.focusTarget ?? actionsResult.focusTarget;
+		const initialFocus = bodyResult?.focusTarget ?? actionsResult.focusTarget;
 		if (initialFocus) {
 			initialFocus.autofocus = true;
 		}
@@ -361,7 +360,9 @@ export function showAlertDialog(
 			messageId: "rsvp-alert-dialog-message",
 			titleText,
 			messageText: options.message,
-			...(options.variant ? { variantClass: `rsvp-dialog--${options.variant}` } : {}),
+			...(options.variant
+				? { variantClass: `rsvp-dialog--${options.variant}` }
+				: {}),
 			buildActions: (form, doc) => {
 				const actions = doc.createElement("div");
 				actions.className = "rsvp-confirm-dialog__actions";
@@ -454,7 +455,9 @@ export function showPromptDialog(
 				const val = inputEl?.value ?? "";
 				return {
 					value: val,
-					callback: options.onConfirm ? () => options.onConfirm?.(val) : undefined,
+					callback: options.onConfirm
+						? () => options.onConfirm?.(val)
+						: undefined,
 				};
 			}
 			return {

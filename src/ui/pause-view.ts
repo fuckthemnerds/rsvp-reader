@@ -782,7 +782,9 @@ export function createPauseView(
 		}
 		const idx = Number(chunkSpan.dataset.chunkIndex);
 		if (!Number.isInteger(idx) || idx < 0 || idx >= chunks.length) return;
-		const tokenEl = target?.closest?.("[data-token-index]") as HTMLElement | null;
+		const tokenEl = target?.closest?.(
+			"[data-token-index]",
+		) as HTMLElement | null;
 		if (tokenEl?.dataset.tokenIndex !== undefined) {
 			const tIdx = Number(tokenEl.dataset.tokenIndex);
 			if (!Number.isInteger(tIdx) || tIdx < 0) return;

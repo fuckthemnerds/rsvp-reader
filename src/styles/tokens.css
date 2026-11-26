@@ -1,0 +1,195 @@
+/* ==========================================================================
+   RSVP Speed Reader - IBM Carbon Design System Theme (Carbon v11 Gray 100)
+   ========================================================================== */
+
+@font-face {
+	font-family: "iA Writer Quattro";
+	src:
+		url("/fonts/iAWriterQuattroV.ttf") format("truetype-variations"),
+		url("/fonts/iAWriterQuattroS-Regular.ttf") format("truetype");
+	font-weight: 300 800;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "iA Writer Quattro";
+	src:
+		url("/fonts/iAWriterQuattroV-Italic.ttf") format("truetype-variations"),
+		url("/fonts/iAWriterQuattroS-Italic.ttf") format("truetype");
+	font-weight: 300 800;
+	font-style: italic;
+	font-display: swap;
+}
+
+:root {
+	color-scheme: dark;
+	/* Carbon v11 Color Tokens (Gray 100 Dark Theme) */
+	--cds-background: #161616;
+	--cds-background-hover: #262626;
+	--cds-layer-01: #262626;
+	--cds-layer-02: #393939;
+	--cds-layer-03: #525252;
+	--cds-layer-hover: #353535;
+	--cds-layer-active: #4c4c4c;
+	--cds-field: #262626;
+	--cds-field-hover: #353535;
+	--cds-border-subtle: #393939;
+	--cds-border-strong: #8d8d8d;
+	--cds-border-inverse: #ffffff;
+	--cds-text-primary: #f4f4f4;
+	--cds-text-secondary: #c6c6c6;
+	--cds-text-placeholder: #6f6f6f;
+	--cds-text-helper: #6f6f6f;
+	--cds-text-on-color: #ffffff;
+	--cds-interactive: #0f62fe;
+	--cds-interactive-hover: #0353e9;
+	--cds-interactive-active: #002d9c;
+	--cds-focus: #0f62fe;
+	--cds-support-error: #da1e28;
+	--cds-support-success: #24a148;
+	--cds-support-warning: #f1c21b;
+	--cds-support-info: #0043ce;
+
+	/* RSVP Engine Overrides mapping to Carbon Tokens */
+	--rsvp-bg: #161616;
+	--rsvp-fg: #f4f4f4;
+	--rsvp-surface: #262626;
+	--rsvp-surface-hover: #353535;
+	--rsvp-surface-border: #393939;
+	--rsvp-accent: #0f62fe;
+	--rsvp-accent-glow: rgba(15, 98, 254, 0.25);
+	--rsvp-reticle: #da1e28;
+	--rsvp-muted: #8d8d8d;
+
+	/* Typography */
+	--cds-font-sans:
+		"iA Writer Quattro", system-ui, -apple-system, BlinkMacSystemFont,
+		"Segoe UI", Roboto, sans-serif;
+	--cds-font-mono:
+		ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono",
+		monospace;
+
+	/* Spacing */
+	--cds-spacing-01: 2px;
+	--cds-spacing-02: 4px;
+	--cds-spacing-03: 8px;
+	--cds-spacing-04: 12px;
+	--cds-spacing-05: 16px;
+	--cds-spacing-06: 24px;
+	--cds-spacing-07: 32px;
+	--cds-spacing-08: 40px;
+	--cds-spacing-09: 48px;
+
+	/* Motion */
+	--cds-motion-fast: 70ms cubic-bezier(0, 0, 0.38, 0.9);
+	--cds-motion-moderate: 150ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+	accent-color: var(--cds-interactive);
+	scrollbar-color: var(--cds-layer-03) var(--cds-background);
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+	position: absolute !important;
+	clip-path: inset(50%) !important;
+	overflow: hidden !important;
+	width: 1px !important;
+	height: 1px !important;
+	margin: -1px !important;
+	padding: 0 !important;
+	border: 0 !important;
+	white-space: nowrap !important;
+}
+
+html,
+body {
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background-color: var(--cds-background);
+	color: var(--cds-text-primary);
+	font-family: var(--cds-font-sans);
+	line-height: 1.42857;
+	-webkit-font-smoothing: subpixel-antialiased;
+	-moz-osx-font-smoothing: auto;
+	text-rendering: optimizeLegibility;
+	font-feature-settings: "kern" 1;
+	font-synthesis: none;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+body {
+	font-size: 0.875rem;
+}
+
+/* Text Clarity & Font Smoothing Modes for Multi-Monitor Crispness */
+html.font-smoothing-subpixel,
+body.font-smoothing-subpixel,
+.font-smoothing-subpixel {
+	-webkit-font-smoothing: subpixel-antialiased;
+	-moz-osx-font-smoothing: auto;
+	text-rendering: optimizeLegibility;
+}
+
+html.font-smoothing-antialiased,
+body.font-smoothing-antialiased,
+.font-smoothing-antialiased {
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+html.font-smoothing-auto,
+body.font-smoothing-auto,
+.font-smoothing-auto {
+	-webkit-font-smoothing: auto;
+	-moz-osx-font-smoothing: auto;
+	text-rendering: optimizeLegibility;
+}
+
+/* While reading (Space held / tap-to-play) hide every element except the word.
+   Opacity (not display) keeps layout stable so the ORP pivot never moves. */
+body.is-reading {
+	cursor: none;
+}
+body.is-reading .top-bar,
+body.is-reading .controls-wrapper {
+	opacity: 0;
+	transition: opacity var(--cds-motion-moderate);
+}
+body.is-reading .rsvp-pause-cue {
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity var(--cds-motion-moderate);
+}
+/* Context lines carry an inline opacity, so override with !important */
+body.is-reading .rsvp-context-lines {
+	opacity: 0 !important;
+	transition: opacity var(--cds-motion-moderate);
+}
+body.is-reading .top-bar:hover,
+body.is-reading .controls-wrapper:hover,
+body.is-reading .top-bar:focus-within,
+body.is-reading .controls-wrapper:focus-within {
+	opacity: 1;
+	cursor: default;
+}
+
+@media (hover: none), (max-width: 640px) {
+	body.is-reading .top-bar,
+	body.is-reading .controls-wrapper,
+	body.is-reading .top-bar:hover,
+	body.is-reading .controls-wrapper:hover {
+		opacity: 0;
+		pointer-events: none;
+	}
+}

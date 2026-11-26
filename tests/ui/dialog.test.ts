@@ -49,7 +49,9 @@ describe("In-App Carbon Dialog System", () => {
 
 			expect(confirmBtn?.textContent).toBe("Proceed");
 			expect(cancelBtn?.textContent).toBe("Dismiss");
-			expect(confirmBtn?.classList.contains("rsvp-confirm-dialog__btn--primary")).toBe(true);
+			expect(
+				confirmBtn?.classList.contains("rsvp-confirm-dialog__btn--primary"),
+			).toBe(true);
 
 			confirmBtn?.click();
 			const result = await promise;
@@ -127,7 +129,9 @@ describe("In-App Carbon Dialog System", () => {
 				confirmText: "Delete",
 			});
 
-			const dialog = document.querySelector<HTMLElement>(".rsvp-confirm-dialog");
+			const dialog = document.querySelector<HTMLElement>(
+				".rsvp-confirm-dialog",
+			);
 			const confirmBtn = dialog?.querySelector<HTMLButtonElement>(
 				'[data-action="dialog-confirm"]',
 			);
@@ -135,7 +139,9 @@ describe("In-App Carbon Dialog System", () => {
 				'[data-action="dialog-cancel"]',
 			);
 
-			expect(confirmBtn?.classList.contains("rsvp-confirm-dialog__btn--danger")).toBe(true);
+			expect(
+				confirmBtn?.classList.contains("rsvp-confirm-dialog__btn--danger"),
+			).toBe(true);
 			expect(document.activeElement).toBe(cancelBtn);
 
 			cancelBtn?.click();
@@ -167,7 +173,9 @@ describe("In-App Carbon Dialog System", () => {
 				message: "Modal attached to specific element.",
 			});
 
-			expect(customContainer.querySelector(".rsvp-confirm-dialog")).not.toBeNull();
+			expect(
+				customContainer.querySelector(".rsvp-confirm-dialog"),
+			).not.toBeNull();
 			const confirmBtn = customContainer.querySelector<HTMLButtonElement>(
 				'[data-action="dialog-confirm"]',
 			);
@@ -214,7 +222,10 @@ describe("In-App Carbon Dialog System", () => {
 		});
 
 		it("defaults title based on variant when omitted", async () => {
-			const p1 = showAlertDialog({ message: "Network error", variant: "error" });
+			const p1 = showAlertDialog({
+				message: "Network error",
+				variant: "error",
+			});
 			expect(
 				document.querySelector(".rsvp-confirm-dialog__title")?.textContent,
 			).toBe("Error");
@@ -250,7 +261,9 @@ describe("In-App Carbon Dialog System", () => {
 				onConfirm,
 			});
 
-			const input = document.querySelector<HTMLInputElement>(".rsvp-dialog__input");
+			const input = document.querySelector<HTMLInputElement>(
+				".rsvp-dialog__input",
+			);
 			expect(input).not.toBeNull();
 			expect(input?.value).toBe("/home/user/Sync");
 			expect(input?.placeholder).toBe("/path/to/folder");
@@ -276,7 +289,9 @@ describe("In-App Carbon Dialog System", () => {
 				message: "Type and press Enter",
 			});
 
-			const input = document.querySelector<HTMLInputElement>(".rsvp-dialog__input");
+			const input = document.querySelector<HTMLInputElement>(
+				".rsvp-dialog__input",
+			);
 			if (input) input.value = "my-value";
 
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
@@ -291,7 +306,9 @@ describe("In-App Carbon Dialog System", () => {
 				message: "Composition guard",
 			});
 
-			const input = document.querySelector<HTMLInputElement>(".rsvp-dialog__input");
+			const input = document.querySelector<HTMLInputElement>(
+				".rsvp-dialog__input",
+			);
 			if (input) input.value = "nihon";
 
 			document.dispatchEvent(

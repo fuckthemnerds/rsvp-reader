@@ -21,7 +21,12 @@ import { buildChunks, findChunkIndexForToken } from "./engine/chunk";
 import type { Player, PlayerState } from "./engine/player";
 import { createPlayer, createRealClock } from "./engine/player";
 import { tokenizeParagraphs } from "./engine/tokenize";
-import type { Chunk, HighlightMode, SourceLocator, Token } from "./engine/types";
+import type {
+	Chunk,
+	HighlightMode,
+	SourceLocator,
+	Token,
+} from "./engine/types";
 import { DEFAULT_WPM, stepWpm } from "./engine/wpm";
 import type { DocumentBook, Paragraph } from "./ingest/types";
 import {
@@ -88,7 +93,10 @@ interface PendingProgressPayload {
 
 const tokenCache = new Map<
 	string,
-	{ readonly paragraphs: readonly Paragraph[]; readonly tokens: readonly Token[] }
+	{
+		readonly paragraphs: readonly Paragraph[];
+		readonly tokens: readonly Token[];
+	}
 >();
 
 function getCachedTokens(
@@ -415,15 +423,6 @@ const bookLoader: BookLoader = createBookLoader({
 	onConflictPrompt: async (conflict: PendingConflict) => {
 		if (activeConflictPrompter) {
 			return activeConflictPrompter(conflict);
-		}
-		// In headless test environments where UI is not interacted with,
-		// automatically fall back to 'merge-both'
-		if (
-			typeof process !== "undefined" &&
-			process.env?.VITEST &&
-			!(window as any).__RSVP_TEST_PROMPT__
-		) {
-			return "merge-both";
 		}
 
 		return showConflictDialog(doc, {

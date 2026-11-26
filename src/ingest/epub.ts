@@ -14,8 +14,8 @@
  * whole book in one pass.
  */
 
-import { strFromU8, unzipSync } from "fflate";
 import DOMPurify from "dompurify";
+import { strFromU8, unzipSync } from "fflate";
 import { EPUB } from "foliate-js/epub.js";
 import * as CFI from "foliate-js/epubcfi.js";
 import type { SourceLocator } from "../engine/types";
@@ -226,18 +226,16 @@ export interface ParsedCfi {
 export function parseCfi(cfi: string): ParsedCfi {
 	const parsed = CFI.parse(cfi);
 
-	if (parsed.parent) {
+	if ("parent" in parsed) {
 		// Range CFI
 		const spineParts = parsed.parent.length > 1 ? parsed.parent[0] : null;
 		const docParts =
 			parsed.parent.length > 1 ? parsed.parent[1] : parsed.parent[0];
 		const spineStep = spineParts
-			? spineParts.map((p: any) => `/${p.index}`).join("")
+			? spineParts.map((p) => `/${p.index}`).join("")
 			: "";
 		const innerPath = docParts
-			? docParts
-					.map((p: any) => `/${p.index}${p.id ? `[${p.id}]` : ""}`)
-					.join("")
+			? docParts.map((p) => `/${p.index}${p.id ? `[${p.id}]` : ""}`).join("")
 			: "";
 		const startPart = parsed.start?.[0]?.[0];
 		const endPart = parsed.end?.[0]?.[0];
@@ -259,10 +257,10 @@ export function parseCfi(cfi: string): ParsedCfi {
 	const spineParts = parsed.length > 1 ? parsed[0] : null;
 	const docParts = parsed.length > 1 ? parsed[1] : parsed[0];
 	const spineStep = spineParts
-		? spineParts.map((p: any) => `/${p.index}`).join("")
+		? spineParts.map((p) => `/${p.index}`).join("")
 		: "";
 	const innerPath = docParts
-		? docParts.map((p: any) => `/${p.index}${p.id ? `[${p.id}]` : ""}`).join("")
+		? docParts.map((p) => `/${p.index}${p.id ? `[${p.id}]` : ""}`).join("")
 		: "";
 	const lastDocPart = docParts?.[docParts.length - 1];
 	const charOffset =
@@ -313,15 +311,20 @@ export function generateTokenCfi(
 export function resolveCfiToRange(doc: Document, cfi: string): Range | null {
 	try {
 		const parsed = CFI.parse(cfi);
-		if (parsed.parent) {
+		if ("parent" in parsed) {
+			const secondParent = parsed.parent[1];
 			const docParts = {
-				parent: parsed.parent.length > 1 ? [parsed.parent[1]] : parsed.parent,
-				start: parsed.start,
-				end: parsed.end,
+				parent:
+					parsed.parent.length > 1 && secondParent
+						? [secondParent]
+						: parsed.parent,
+				...(parsed.start !== undefined ? { start: parsed.start } : {}),
+				...(parsed.end !== undefined ? { end: parsed.end } : {}),
 			};
 			return CFI.toRange(doc, docParts);
 		}
-		const docParts = parsed.length > 1 ? [parsed[1]] : parsed;
+		const secondDoc = parsed[1];
+		const docParts = parsed.length > 1 && secondDoc ? [secondDoc] : parsed;
 		return CFI.toRange(doc, docParts);
 	} catch {
 		return null;
@@ -346,7 +349,7 @@ export function rangeToCfi(range: Range, spineCfi?: string): string {
 function extractCfiOffset(cfi: string): number {
 	try {
 		const parsed = CFI.parse(cfi);
-		const target = parsed.parent ? parsed.parent : parsed;
+		const target = "parent" in parsed ? parsed.parent : parsed;
 		const docParts = target.length > 1 ? target[1] : target[0];
 		const last = docParts?.[docParts.length - 1];
 		return typeof last?.offset === "number" ? last.offset : 0;

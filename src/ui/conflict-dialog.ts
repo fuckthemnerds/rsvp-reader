@@ -78,9 +78,7 @@ export function formatConflictProgress(info: ConflictVersionInfo): string {
 
 function isConflictChoice(value: string): value is ConflictResolutionChoice {
 	return (
-		value === "keep-local" ||
-		value === "use-remote" ||
-		value === "merge-both"
+		value === "keep-local" || value === "use-remote" || value === "merge-both"
 	);
 }
 
@@ -344,11 +342,12 @@ export function createConflictDialog(
 		modalEl.setAttribute("open", "");
 		doc.addEventListener("keydown", handleFallbackKeyDown);
 
-		const onChoiceClick = (choice: ConflictResolutionChoice) => (ev: MouseEvent) => {
-			ev.stopPropagation();
-			cleanupDom();
-			void options.onResolve(choice);
-		};
+		const onChoiceClick =
+			(choice: ConflictResolutionChoice) => (ev: MouseEvent) => {
+				ev.stopPropagation();
+				cleanupDom();
+				void options.onResolve(choice);
+			};
 		keepLocalBtn.addEventListener("click", onChoiceClick("keep-local"));
 		useRemoteBtn.addEventListener("click", onChoiceClick("use-remote"));
 		mergeBothBtn.addEventListener("click", onChoiceClick("merge-both"));

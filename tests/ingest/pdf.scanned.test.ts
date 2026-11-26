@@ -9,7 +9,9 @@ vi.mock("pdfjs-dist", () => ({
 	getDocument: () => ({
 		promise: Promise.resolve({
 			numPages: 1,
-			getMetadata: async () => ({ info: { Title: "Scanned Test", Author: "OCR" } }),
+			getMetadata: async () => ({
+				info: { Title: "Scanned Test", Author: "OCR" },
+			}),
 			getPage: async () => ({
 				getViewport: ({ scale }: { scale: number }) => ({
 					width: 612 * scale,

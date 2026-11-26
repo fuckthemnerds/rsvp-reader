@@ -69,8 +69,7 @@ let popoverIdSeq = 0;
 
 function supportsNativePopover(): boolean {
 	return (
-		typeof HTMLElement !== "undefined" &&
-		"showPopover" in HTMLElement.prototype
+		typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype
 	);
 }
 

@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getAppSetting, resetDbForTesting, setAppSetting } from "../src/storage/db";
+import {
+	getAppSetting,
+	resetDbForTesting,
+	setAppSetting,
+} from "../src/storage/db";
 import {
 	DEFAULT_READER_SETTINGS,
 	loadReaderSettings,

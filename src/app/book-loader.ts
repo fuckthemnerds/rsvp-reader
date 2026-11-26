@@ -3,8 +3,8 @@ import { buildChunks, findChunkIndexForToken } from "../engine/chunk";
 import type { PlayerState } from "../engine/player";
 import { tokenizeParagraphs } from "../engine/tokenize";
 import type { Chunk, SourceLocator } from "../engine/types";
-import { hashDocumentInWorker, ingestInWorker } from "../ingest/worker-client";
 import type { Paragraph } from "../ingest/types";
+import { hashDocumentInWorker, ingestInWorker } from "../ingest/worker-client";
 import { fetchAndIngestUrl, handleSharedIntake } from "../scraper/index";
 import { recordReadingSession } from "../storage/analytics";
 import {
@@ -23,13 +23,11 @@ import {
 } from "../storage/db";
 
 export { getAnnotationsForBook } from "../storage/db";
-import { showAlertDialog } from "../ui/dialog";
+
+import type { DocumentBook } from "../ingest/index";
 
 import { fetchDashboardData } from "../storage/dashboard";
-import {
-	formatNotesAsMarkdown,
-	saveTextFile,
-} from "../storage/export-notes";
+import { formatNotesAsMarkdown, saveTextFile } from "../storage/export-notes";
 import { migrateLegacyDataToSqlite } from "../storage/migrate-idb";
 import {
 	type ConflictResolutionChoice,
@@ -40,11 +38,11 @@ import {
 	syncNotesWithRemote,
 	syncRootWithBackend,
 } from "../sync/index";
+import { showAlertDialog } from "../ui/dialog";
 import { createHubView } from "../ui/hub-view";
 import { attachKeyboardControls } from "../ui/key-bindings";
 import { createNotesPanel, createSidebar } from "../ui/sidebar";
 import { attachTouchControls } from "../ui/touch";
-import type { DocumentBook } from "../ingest/index";
 
 export interface BookLoadedPayload {
 	bookId: string;
@@ -89,7 +87,9 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 			console.error("Failed to ensure book is saved in SQLite:", err);
 		}
 
-		let allAnnotations = await getAllAnnotationsForBookIncludingDeleted(book.id);
+		let allAnnotations = await getAllAnnotationsForBookIncludingDeleted(
+			book.id,
+		);
 		let targetTokenIndex = resumeTokenIndex ?? 0;
 		let currentWpm = context.getDefaultStartingWpm
 			? context.getDefaultStartingWpm()

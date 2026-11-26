@@ -2,9 +2,9 @@
 
 import { unzipSync } from "fflate";
 import * as pdfjsLib from "pdfjs-dist";
+import { hashDocument } from "../utils/md5";
 import type { IngestInput, IngestResult } from "./index";
 import { ingest } from "./index";
-import { hashDocument } from "../utils/md5";
 
 // Configure PDF.js worker source inside this worker context.
 try {
@@ -43,9 +43,7 @@ type IngestResponse =
 
 function isEpubInput(input: IngestInput): boolean {
 	const lower = input.filename.toLowerCase();
-	return (
-		lower.endsWith(".epub") || input.mime === "application/epub+zip"
-	);
+	return lower.endsWith(".epub") || input.mime === "application/epub+zip";
 }
 
 self.onmessage = async (event: MessageEvent<IngestRequest | Md5Request>) => {
@@ -59,8 +57,7 @@ self.onmessage = async (event: MessageEvent<IngestRequest | Md5Request>) => {
 	try {
 		if (
 			isEpubInput(msg.input) &&
-			(typeof DOMParser === "undefined" ||
-				typeof XMLSerializer === "undefined")
+			(typeof DOMParser === "undefined" || typeof XMLSerializer === "undefined")
 		) {
 			try {
 				const files = unzipSync(msg.input.bytes);

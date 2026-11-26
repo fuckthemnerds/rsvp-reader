@@ -14,7 +14,8 @@ describe("ingest dispatcher", () => {
 	});
 
 	it("ingests .txt and text/plain files with distinct paragraph locators", async () => {
-		const raw = "\uFEFFFirst paragraph\r\nwith wrapped line.\r\n\r\nSecond paragraph.";
+		const raw =
+			"\uFEFFFirst paragraph\r\nwith wrapped line.\r\n\r\nSecond paragraph.";
 		const bytes = new TextEncoder().encode(raw);
 		const res = await ingest({
 			bytes,

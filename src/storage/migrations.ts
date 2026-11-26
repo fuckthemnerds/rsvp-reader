@@ -89,9 +89,7 @@ export const MIGRATIONS: readonly Migration[] = [
  */
 async function backfillBookCounts(driver: SqlDriver): Promise<void> {
 	try {
-		const rows = await driver.select<
-			Array<{ id: string; paragraphs: string }>
-		>(
+		const rows = await driver.select<Array<{ id: string; paragraphs: string }>>(
 			"SELECT id, paragraphs FROM books WHERE paragraph_count = 0 AND token_count = 0;",
 		);
 		for (const row of rows) {

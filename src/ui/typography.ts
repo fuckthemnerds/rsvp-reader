@@ -638,9 +638,7 @@ export function createTypographyStudio(
 	void getAppSetting("text_clarity").then((stored) => {
 		if (
 			!userModifiedClarity &&
-			(stored === "subpixel" ||
-				stored === "antialiased" ||
-				stored === "auto")
+			(stored === "subpixel" || stored === "antialiased" || stored === "auto")
 		) {
 			suppressPersist = true;
 			try {

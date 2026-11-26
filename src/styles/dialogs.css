@@ -1,0 +1,471 @@
+/* Integrated Confirmation Modal Dialog (Carbon v11, Native <dialog>) */
+dialog:modal {
+	overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+	overflow: hidden;
+	overscroll-behavior: contain;
+}
+
+.rsvp-confirm-dialog {
+	background-color: var(--cds-layer-02, #2d2d2d);
+	border: 1px solid var(--cds-border-subtle, #393939);
+	border-radius: 0;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+	color: var(--cds-text-primary, #f4f4f4);
+	width: 90%;
+	max-width: 420px;
+	margin: auto;
+	padding: 16px;
+}
+
+.rsvp-confirm-dialog[open] {
+	display: flex;
+	flex-direction: column;
+}
+
+.rsvp-confirm-dialog::backdrop {
+	background-color: rgba(0, 0, 0, 0.7);
+}
+
+.rsvp-confirm-dialog__form {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	width: 100%;
+}
+
+.rsvp-dialog__input {
+	width: 100%;
+	padding: 8px 12px;
+	font-family: var(--cds-font-sans, inherit);
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--cds-text-primary, #f4f4f4);
+	background-color: var(--cds-field-01, #161616);
+	border: 1px solid var(--cds-border-strong, #8d8d8d);
+	border-radius: 0;
+	outline: none;
+	box-sizing: border-box;
+	transition:
+		border-color var(--cds-motion-fast, 0.15s),
+		outline var(--cds-motion-fast, 0.15s);
+}
+
+.rsvp-dialog__input:focus {
+	outline: 2px solid var(--cds-focus, #0f62fe);
+	outline-offset: -2px;
+	border-color: transparent;
+}
+
+.rsvp-confirm-dialog__title {
+	margin: 0;
+	font-family: var(--cds-font-sans, inherit);
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--cds-text-primary, #f4f4f4);
+}
+
+.rsvp-confirm-dialog__message {
+	margin: 0;
+	font-family: var(--cds-font-sans, inherit);
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--cds-text-secondary, #c6c6c6);
+}
+
+.rsvp-confirm-dialog__actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 4px;
+}
+
+.rsvp-confirm-dialog__btn {
+	padding: 5px 12px;
+	font-size: 12px;
+	font-family: var(--cds-font-sans, inherit);
+	border-radius: 0;
+	cursor: pointer;
+	transition: background-color var(--cds-motion-fast, 0.15s);
+}
+
+.rsvp-confirm-dialog__btn--cancel {
+	background: transparent;
+	border: 1px solid var(--cds-border-subtle, #393939);
+	color: var(--cds-text-primary, #f4f4f4);
+}
+.rsvp-confirm-dialog__btn--cancel:hover {
+	background: var(--cds-layer-hover, #4c4c4c);
+}
+
+.rsvp-confirm-dialog__btn--danger {
+	background: var(--cds-support-error, #da1e28);
+	border: 1px solid var(--cds-support-error, #da1e28);
+	color: #ffffff;
+	font-weight: 500;
+}
+.rsvp-confirm-dialog__btn--danger:hover {
+	background: #ba1b23;
+	border-color: #ba1b23;
+}
+
+.rsvp-confirm-dialog__btn--primary {
+	background: var(--cds-button-primary, #0f62fe);
+	border: 1px solid var(--cds-button-primary, #0f62fe);
+	color: #ffffff;
+	font-weight: 500;
+}
+.rsvp-confirm-dialog__btn--primary:hover {
+	background: #0353e9;
+	border-color: #0353e9;
+}
+
+.rsvp-sidebar-sync-row {
+	display: flex;
+	gap: 0.35rem;
+	align-items: center;
+}
+
+.rsvp-hub-sync-folder-row {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+}
+
+.rsvp-sidebar-sync-browse,
+.rsvp-sidebar-sync-save,
+.rsvp-sidebar-sync-lock {
+	padding: 0.25rem 0.5rem;
+	font-size: 0.8rem;
+	background: var(--cds-layer-02, #393939);
+	color: var(--cds-text-primary, #f4f4f4);
+	border: 1px solid var(--cds-border-subtle, #525252);
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 0;
+	transition: background-color var(--cds-motion-fast, 0.15s);
+}
+
+.rsvp-sync-folder-input,
+.rsvp-hub-input,
+.rsvp-sidebar-sync-input {
+	background-color: var(--cds-field, #262626) !important;
+	color: var(--cds-text-primary, #f4f4f4) !important;
+	border: 1px solid var(--cds-border-subtle, #393939) !important;
+	border-radius: 0 !important;
+	padding: 8px 12px;
+	font-size: 13px;
+	font-family: var(--cds-font-sans);
+	outline: none;
+	height: 36px;
+	min-width: 0 !important;
+	box-sizing: border-box;
+	transition:
+		border-color var(--cds-motion-fast, 0.15s),
+		background-color var(--cds-motion-fast, 0.15s);
+}
+
+.rsvp-sync-folder-input:focus,
+.rsvp-hub-input:focus,
+.rsvp-sidebar-sync-input:focus {
+	outline: 2px solid var(--cds-focus, #0f62fe) !important;
+	outline-offset: -2px;
+	border-color: var(--cds-focus, #0f62fe) !important;
+}
+
+.rsvp-sync-folder-input::placeholder,
+.rsvp-hub-input::placeholder,
+.rsvp-sidebar-sync-input::placeholder {
+	color: var(--cds-text-secondary, #8d8d8d);
+}
+
+.rsvp-sync-folder-browse-btn,
+.rsvp-sync-folder-save-btn,
+.rsvp-sync-folder-lock-btn {
+	height: 36px;
+	padding: 0 12px;
+	font-size: 13px;
+	border-radius: 0;
+	box-sizing: border-box;
+}
+
+.rsvp-sync-folder-lock-btn {
+	width: 36px;
+	padding: 0;
+	font-size: 16px;
+}
+
+.rsvp-sidebar-sync-browse:hover:not(:disabled),
+.rsvp-sidebar-sync-save:hover:not(:disabled),
+.rsvp-sidebar-sync-lock:hover:not(:disabled) {
+	background: var(--cds-layer-hover, #4c4c4c);
+}
+
+.rsvp-sidebar-sync-browse:disabled,
+.rsvp-sidebar-sync-save:disabled,
+.rsvp-sidebar-sync-input:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.rsvp-sync-folder-browse-btn:disabled,
+.rsvp-sync-folder-save-btn:disabled,
+.rsvp-sync-folder-input:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.rsvp-sidebar-sync-lock.is-locked,
+.rsvp-sync-folder-lock-btn.is-locked {
+	border-color: var(--cds-button-primary, #0f62fe);
+	color: var(--cds-text-primary, #ffffff);
+}
+
+/* ==========================================================================
+   Carbon v11 Modal & Sync Conflict Dialog
+   ========================================================================== */
+.cds--modal {
+	margin: auto;
+	padding: var(--cds-spacing-05, 16px);
+	border: none;
+	background: transparent;
+	max-width: 100vw;
+	max-height: 100dvh;
+	box-sizing: border-box;
+	overflow: visible;
+	opacity: 0;
+	transition: opacity var(--cds-motion-fast, 0.15s) ease;
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
+}
+
+.cds--modal[open],
+.cds--modal.is-visible {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	opacity: 1;
+}
+
+.cds--modal::backdrop {
+	background-color: rgba(0, 0, 0, 0.75);
+}
+
+.cds--modal-container {
+	background-color: var(--cds-layer-01, #262626);
+	border: 1px solid var(--cds-border-subtle, #393939);
+	color: var(--cds-text-primary, #f4f4f4);
+	width: 100%;
+	max-width: 640px;
+	max-height: 90dvh;
+	display: flex;
+	flex-direction: column;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+	font-family: var(--cds-font-sans, inherit);
+	overflow: hidden;
+	box-sizing: border-box;
+}
+
+@supports not (height: 100dvh) {
+	.rsvp-typography-studio,
+	.rsvp-library-drawer {
+		max-height: calc(100vh - var(--cds-spacing-09));
+	}
+	.rsvp-notes-list {
+		max-height: calc(100vh - 180px);
+	}
+	.cds--modal-container {
+		max-height: 90vh;
+	}
+}
+
+.cds--modal-header {
+	padding: 16px 24px;
+	border-bottom: 1px solid var(--cds-border-subtle, #393939);
+	background-color: var(--cds-layer-01, #262626);
+}
+
+.cds--modal-header__label {
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--cds-text-secondary, #c6c6c6);
+	text-transform: uppercase;
+	letter-spacing: 0.5px;
+	margin: 0 0 4px 0;
+}
+
+.cds--modal-header__heading {
+	font-size: 18px;
+	font-weight: 600;
+	color: var(--cds-text-primary, #f4f4f4);
+	margin: 0;
+	line-height: 1.3;
+}
+
+.cds--modal-content {
+	padding: 20px 24px;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	background-color: var(--cds-background, #161616);
+}
+
+.rsvp-conflict-meta {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	font-size: 13px;
+	color: var(--cds-text-secondary, #c6c6c6);
+	padding: 10px 12px;
+	background-color: var(--cds-layer-01, #262626);
+	border: 1px solid var(--cds-border-subtle, #393939);
+}
+
+.rsvp-conflict-meta-row strong {
+	color: var(--cds-text-primary, #f4f4f4);
+}
+
+.rsvp-conflict-hash {
+	font-family: var(--cds-font-mono, monospace);
+	font-size: 11px;
+	color: var(--cds-text-secondary, #c6c6c6);
+	word-break: break-all;
+}
+
+.rsvp-conflict-comparison {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 16px;
+}
+
+@media (max-width: 600px) {
+	.rsvp-conflict-comparison {
+		grid-template-columns: 1fr;
+	}
+}
+
+.rsvp-conflict-col {
+	background-color: var(--cds-layer-02, #393939);
+	border: 1px solid var(--cds-border-subtle, #393939);
+	padding: 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.rsvp-conflict-col--local {
+	border-left: 4px solid var(--cds-interactive, #0f62fe);
+}
+
+.rsvp-conflict-col--remote {
+	border-left: 4px solid var(--cds-support-warning, #f1c21b);
+}
+
+.rsvp-conflict-col-title {
+	font-size: 14px;
+	font-weight: 600;
+	margin: 0 0 2px 0;
+	color: var(--cds-text-primary, #f4f4f4);
+}
+
+.rsvp-conflict-field {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.rsvp-conflict-label {
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.3px;
+	color: var(--cds-text-secondary, #c6c6c6);
+}
+
+.rsvp-conflict-val {
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--cds-text-primary, #f4f4f4);
+}
+
+.cds--modal-footer {
+	padding: 16px 24px;
+	background-color: var(--cds-layer-01, #262626);
+	border-top: 1px solid var(--cds-border-subtle, #393939);
+	display: flex;
+	justify-content: flex-end;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.cds--modal-footer .cds--btn {
+	padding: 10px 16px;
+	font-size: 14px;
+	font-weight: 500;
+	border: none;
+	cursor: pointer;
+	transition: background-color var(--cds-motion-fast, 0.15s) ease;
+	font-family: inherit;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 0;
+}
+
+.cds--btn--secondary {
+	background-color: var(--cds-layer-03, #525252);
+	color: var(--cds-text-primary, #f4f4f4);
+}
+
+.cds--btn--secondary:hover {
+	background-color: var(--cds-layer-hover, #636363);
+}
+
+.cds--btn--danger {
+	background-color: var(--cds-support-error, #da1e28);
+	color: #ffffff;
+}
+
+.cds--btn--danger:hover {
+	background-color: #b81922;
+}
+
+.cds--btn--primary {
+	background-color: var(--cds-interactive, #0f62fe);
+	color: #ffffff;
+}
+
+.cds--btn--primary:hover {
+	background-color: var(--cds-interactive-hover, #0353e9);
+}
+
+@media (forced-colors: active) {
+	:where(button, a:any-link, input, select, textarea):focus-visible {
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
+
+	.rsvp-pill-badge,
+	.rsvp-chunk-item,
+	.rsvp-highlight-item,
+	.rsvp-confirm-dialog,
+	.cds--modal-container,
+	.rsvp-chunk-menu,
+	.rsvp-highlight-menu {
+		border-color: CanvasText;
+	}
+
+	.rsvp-chunk-item.is-active,
+	.rsvp-highlight-item.is-active,
+	.rsvp-toggle-track.is-checked {
+		forced-color-adjust: none;
+		background-color: Highlight;
+		color: HighlightText;
+	}
+}

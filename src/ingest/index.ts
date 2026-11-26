@@ -9,11 +9,11 @@ import type { EpubLoader } from "./epub";
 import { createFflateEpubLoader, ingestEpub } from "./epub";
 import { ingestPdfSelectable } from "./pdf";
 import {
+	bookIdFromMd5,
 	type DocumentBook,
 	type IngestError,
 	type IngestResult,
 	type Paragraph,
-	bookIdFromMd5,
 	virtualLocationCount,
 } from "./types";
 

@@ -556,7 +556,11 @@ export function createHubView(
 			const transportBadge = doc.createElement("span");
 			transportBadge.className = "rsvp-hub-badge";
 			transportBadge.textContent = data.sync.transportKind.toUpperCase();
-			transportRow.append(transportLabel, doc.createTextNode(" "), transportBadge);
+			transportRow.append(
+				transportLabel,
+				doc.createTextNode(" "),
+				transportBadge,
+			);
 
 			const statusRow = doc.createElement("div");
 			const statusLabel = doc.createElement("strong");
@@ -702,12 +706,12 @@ export function createHubView(
 
 			const errorMsg = doc.createElement("p");
 			errorMsg.className = "rsvp-hub-error-text";
-			errorMsg.textContent =
-				err instanceof Error ? err.message : String(err);
+			errorMsg.textContent = err instanceof Error ? err.message : String(err);
 
 			const retryBtn = doc.createElement("button");
 			retryBtn.type = "button";
-			retryBtn.className = "rsvp-hub-btn rsvp-hub-btn-primary rsvp-hub-retry-btn";
+			retryBtn.className =
+				"rsvp-hub-btn rsvp-hub-btn-primary rsvp-hub-retry-btn";
 			retryBtn.textContent = "Retry";
 			retryBtn.addEventListener("click", () => {
 				void render();

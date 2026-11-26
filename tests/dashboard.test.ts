@@ -378,9 +378,9 @@ describe("Dashboard data aggregation", () => {
 			expect(data.books[0]?.totalParagraphs).toBe(2);
 			expect(data.books[0]?.percentComplete).toBe(40);
 			const queries = selectSpy.mock.calls.map(([sql]) => sql);
-			expect(
-				queries.some((sql) => sql.includes("FROM books WHERE id =")),
-			).toBe(false);
+			expect(queries.some((sql) => sql.includes("FROM books WHERE id ="))).toBe(
+				false,
+			);
 		} finally {
 			selectSpy.mockRestore();
 			resetDbForTesting();

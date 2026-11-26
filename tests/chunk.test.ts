@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-	DEFAULT_CADENCE_PARAMS,
-	frameDurationMs,
-} from "../src/engine/cadence";
+import { DEFAULT_CADENCE_PARAMS, frameDurationMs } from "../src/engine/cadence";
 import {
 	buildChunks,
 	findChunkIndexForToken,

@@ -14,20 +14,43 @@ declare module "foliate-js/epub.js" {
 }
 
 declare module "foliate-js/epubcfi.js" {
+	export interface CfiStep {
+		readonly index: number;
+		readonly id?: string | null;
+		readonly offset?: number | null;
+	}
+	export type CfiPath = readonly CfiStep[];
+	export interface RangeCfiParts {
+		readonly parent: readonly CfiPath[];
+		readonly start?: readonly CfiPath[];
+		readonly end?: readonly CfiPath[];
+	}
+	export type ParsedFoliateCfi = readonly CfiPath[] | RangeCfiParts;
+
 	export const isCFI: RegExp;
 	export function joinIndir(...xs: string[]): string;
-	export function parse(cfi: string): any;
-	export function collapse(x: any, toEnd?: boolean): any;
-	export function compare(a: any, b: any): number;
+	export function parse(cfi: string): ParsedFoliateCfi;
+	export function collapse(x: string, toEnd?: boolean): string;
+	export function collapse(
+		x: ParsedFoliateCfi,
+		toEnd?: boolean,
+	): ParsedFoliateCfi;
+	export function compare(
+		a: string | ParsedFoliateCfi,
+		b: string | ParsedFoliateCfi,
+	): number;
 	export function fromRange(
 		range: Range,
 		filter?: (node: Node) => number,
 	): string;
 	export function toRange(
 		doc: Document,
-		parts: any,
+		parts: string | ParsedFoliateCfi,
 		filter?: (node: Node) => number,
 	): Range;
 	export function fromElements(elements: Element[]): string[];
-	export function toElement(doc: Document, parts: any): Element;
+	export function toElement(
+		doc: Document,
+		parts: string | ParsedFoliateCfi,
+	): Element;
 }

@@ -233,7 +233,10 @@ describe("dynamic fit auto-scaling & typography custom properties", () => {
 
 	it("keeps grid font-size constant across chunks without per-frame resizing", () => {
 		const handle = createViewport(document);
-		const longChunk = makeChunk(["extremelylongwordthatwouldoverflow", "extra"]);
+		const longChunk = makeChunk([
+			"extremelylongwordthatwouldoverflow",
+			"extra",
+		]);
 		const shortChunk = makeChunk(["hi"]);
 
 		const preCell = handle.element.querySelector(

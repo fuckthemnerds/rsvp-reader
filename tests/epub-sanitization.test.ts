@@ -16,7 +16,9 @@ describe("epub HTML sanitization", () => {
 	});
 
 	it("removes on* event handlers", () => {
-		const out = sanitizeHtml('<img src="x" onerror="alert(1)" onclick="foo()"/>');
+		const out = sanitizeHtml(
+			'<img src="x" onerror="alert(1)" onclick="foo()"/>',
+		);
 		expect(out).not.toContain("onerror");
 		expect(out).not.toContain("onclick");
 	});
