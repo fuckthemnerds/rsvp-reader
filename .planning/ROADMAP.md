@@ -29,7 +29,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 22: Mobile Responsive Reader UI & Touch HUD** — Hybrid mobile bottom transport/WPM deck, on-stage pause/resume cue, responsive chunk & context font scaling without horizontal clipping, `100dvh` safe-area layout, and full-width Carbon mobile drawer ergonomics
 - [x] **Phase 23: Critical Runtime Bug Fixes** — Fix EPUB worker `DOMParser` crash, PDF multi-column ordering & 300-DPI OCR scaling, chunk `paragraphEnd` boundaries, Readability inline-tag splitting, `.txt` import, annotation tombstone sync & safe conflict cleanup, pause-view touch/wheel isolation, keyboard modifier/modal guards, active-book deletion, XSS & dialog overload bugs, and Rust/Nix GTK3/NVIDIA/curl fixes
 - [x] **Phase 24: Performance, Settings Persistence & Security Hardening** — Main-bundle code splitting (`worker-client`), `viewport.ts` reflow reduction, `pause-view` O(1)/windowed rendering, Dashboard N+1 & token-based progress fix, paused write-storm elimination, token caching, Default Starting WPM & full settings persistence, native Tauri exports, real DOMPurify for EPUB, Rust path scoping & `/nix/store` short-circuit, SQLite WAL + transactional backup import, and Sync Folder deduplication
-- [ ] **Phase 25: Codebase Pruning, Offline Fonts, Spec Sync & CI** — Remove unwired WebView iframe clipper & browser extension scaffolding, prune unused npm/Rust deps/plugins/commands/icons/aliases/browser fallbacks, trim typography dropdown to bundled fonts + remove blocked Google Fonts `@import`, sync `AGENTS.md` to streamlined Phase 14 UI, unify on Biome (0 warnings), fix `verify-rsvp.cjs` & move to `scripts/`, and add GitHub Actions CI + coverage gates
+- [x] **Phase 25: Codebase Pruning, Offline Fonts, Spec Sync & CI** — Remove unwired WebView iframe clipper & browser extension scaffolding, prune unused npm/Rust deps/plugins/commands/icons/aliases/browser fallbacks, trim typography dropdown to bundled fonts + system stacks, sync `AGENTS.md` to streamlined Phase 14 UI, unify on Biome (0 warnings), fix `verify-rsvp.cjs` & move to `scripts/`, and add GitHub Actions CI + coverage gates
 - [ ] **Phase 26: Real Android Tauri v2 Target & Share Intent Plugin** — Initialize real Tauri v2 Android scaffolding (`src-tauri/gen/android/`), replace nonexistent `AndroidActivity` API with real JNI/Kotlin `ACTION_SEND` + `VIEW` intent bridge, gate `open_devtools()` with `#[cfg(desktop)]`, and document/verify Android APK build & Syncthing SAF/storage flow
 
 ## Phase Details
@@ -346,9 +346,11 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 **Success Criteria** (what must be TRUE):
   1. Broken/unwired iframe `createWebViewClipper` and `browser-extension.ts` scaffolding, plus dropped browser-PWA fallbacks (`fetch()` CORS branch, `showDirectoryPicker`/`webkitdirectory`, `navigator.storage.estimate()`, multi-transport duck-typing), are removed.
   2. Unused npm deps (`eslint`, `prettier`, `.prettierrc`), unused Rust crates/plugins/commands (`anyhow`, `url`, `tauri-plugin-http`, `tauri-plugin-shell`, `tauri-plugin-opener`, `tauri-plugin-clipboard-manager`, `greet`, duplicate `check_android_intent`), unused icons (`iconPlay`..`iconSkipForward`), dead `PRESETS`/`createTypographyContent`/method aliases, and unreferenced static bold font files are removed; `sql-wasm.wasm` is excluded from Tauri production bundles.
-  3. Typography dropdown lists only bundled `iA Writer Quattro` + honest system stacks, blocked Google Fonts CDN `@import` is removed from `app.css`, and `AGENTS.md` + stale docs are updated to reflect the streamlined Phase 14 UI (1–4 words, ORP / Bionic+ORP, chrome/context hidden during playback) and current Nix toolchain reality.
+  3. Typography dropdown lists only bundled `iA Writer Quattro` + honest system stacks, external/unbundled font references are removed from CSS, and `AGENTS.md` + stale docs are updated to reflect the streamlined Phase 14 UI (1–4 words, ORP / Bionic+ORP, chrome/context hidden during playback) and current Nix toolchain reality.
   4. Biome handles both lint and format with 0 errors and 0 warnings across `src/` and `tests/`; test-only global hooks are moved out of production code; `src/styles/app.css` is modularized.
   5. `verify-rsvp.cjs` is moved to `scripts/`, removes hardcoded user paths, fixes the false-positive `H` Hub assertion, and GitHub Actions CI runs typecheck, Biome, Vitest + coverage thresholds, and `cargo test`.
+**Plans**: 5 executed (`25-01` through `25-05`, verified)
+**Status**: ✅ Complete
 
 ### Phase 26: Real Android Tauri v2 Target & Share Intent Plugin
 **Goal**: Make the Android Tauri v2 target genuinely buildable with a real JNI/Kotlin `ACTION_SEND` & `VIEW` intent bridge and properly gated desktop-only calls.
@@ -363,4 +365,4 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 **Execution Order:**
 Phases execute in numeric order: 1 → ... → 22 → 23 → 24 → 25 → 26
 
-[█████████░] 92% (24/26 phases complete)
+[██████████] 96% (25/26 phases complete)

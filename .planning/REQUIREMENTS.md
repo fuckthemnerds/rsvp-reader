@@ -153,11 +153,11 @@
 
 ### Codebase Pruning, Offline Fonts, Spec Sync & CI (Phase 25)
 
-- [ ] **CLEAN-01**: Remove broken/unwired iframe `createWebViewClipper`, `browser-extension.ts` scaffolding, and obsolete browser-PWA fallbacks
-- [ ] **CLEAN-02**: Prune unused npm deps (`eslint`, `prettier`), unused Rust crates/plugins/commands, dead UI icons/aliases/presets, unreferenced static bold fonts, and exclude `sql-wasm.wasm` from Tauri release bundles
-- [ ] **CLEAN-03**: Trim typography dropdown to bundled `iA Writer Quattro` + system stacks, remove blocked Google Fonts CDN `@import`, and sync `AGENTS.md` + docs to streamlined Phase 14 UI and Nix toolchain reality
-- [ ] **CLEAN-04**: Unify lint/format on Biome with 0 warnings across `src/` and `tests/`, extract test-only hooks from production code, and modularize `app.css`
-- [ ] **CLEAN-05**: Move `verify-rsvp.cjs` to `scripts/`, remove hardcoded user paths, fix false-positive Hub assertion, and add GitHub Actions CI + expanded coverage gates
+- [x] **CLEAN-01**: Remove broken/unwired iframe `createWebViewClipper`, `browser-extension.ts` scaffolding, and obsolete browser-PWA fallbacks
+- [x] **CLEAN-02**: Prune unused npm deps (`eslint`, `prettier`), unused Rust crates/plugins/commands, dead UI icons/aliases/presets, unreferenced static bold fonts, and exclude `sql-wasm.wasm` from Tauri release bundles
+- [x] **CLEAN-03**: Trim typography dropdown to bundled `iA Writer Quattro` + system stacks, remove blocked Google Fonts CDN `@import`, and sync `AGENTS.md` + docs to streamlined Phase 14 UI and Nix toolchain reality
+- [x] **CLEAN-04**: Unify lint/format on Biome with 0 warnings across `src/` and `tests/`, extract test-only hooks from production code, and modularize `app.css`
+- [x] **CLEAN-05**: Move `verify-rsvp.cjs` to `scripts/`, remove hardcoded user paths, fix false-positive Hub assertion, and add GitHub Actions CI + expanded coverage gates
 
 ### Real Android Tauri v2 Target & Share Intent Plugin (Phase 26)
 
@@ -271,11 +271,11 @@
 | PERF-03 | Phase 24 | Complete |
 | PERF-04 | Phase 24 | Complete |
 | PERF-05 | Phase 24 | Complete |
-| CLEAN-01 | Phase 25 | Pending |
-| CLEAN-02 | Phase 25 | Pending |
-| CLEAN-03 | Phase 25 | Pending |
-| CLEAN-04 | Phase 25 | Pending |
-| CLEAN-05 | Phase 25 | Pending |
+| CLEAN-01 | Phase 25 | Complete |
+| CLEAN-02 | Phase 25 | Complete |
+| CLEAN-03 | Phase 25 | Complete |
+| CLEAN-04 | Phase 25 | Complete |
+| CLEAN-05 | Phase 25 | Complete |
 | ANDR-01 | Phase 26 | Pending |
 | ANDR-02 | Phase 26 | Pending |
 
@@ -286,4 +286,4 @@
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-11-22 with Phases 23–26 remediation, hardening, cleanup, and Android roadmap*
+*Last updated: 2026-11-26 — Phase 25 requirements (`CLEAN-01`–`CLEAN-05`) completed & verified*
