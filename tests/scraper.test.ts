@@ -5,10 +5,10 @@ import {
 	clipText,
 	clipUrl,
 	fetchAndIngestUrl,
-	getBrowserExtensionFiles,
 	getInitialSharedText,
 	handleSharedIntake,
 	ingestAndroidShare,
+	ingestRustHttp,
 	ingestWebClip,
 	isWebUrl,
 	runReadability,
@@ -62,7 +62,7 @@ describe("Web clip processor", () => {
 			html: SAMPLE_HTML,
 			url: "https://example.com/rsvp",
 			timestamp: Date.now(),
-			route: "webview",
+			route: "rust-http",
 		});
 
 		expect(result.ok).toBe(true);
@@ -75,6 +75,20 @@ describe("Web clip processor", () => {
 		expect(book.paragraphs.length).toBeGreaterThanOrEqual(2);
 		expect(book.virtualLocations).toBeGreaterThanOrEqual(1);
 		expect(book.paragraphs[0]?.locator.kind).toBe("web-clip");
+	});
+
+	it("processes HTML via ingestRustHttp", async () => {
+		const result = await ingestRustHttp(
+			SAMPLE_HTML,
+			"https://example.com/native",
+		);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.book.title).toContain("The Science of RSVP Speed Reading");
+		expect(result.book.paragraphs[0]?.locator).toMatchObject({
+			kind: "web-clip",
+			url: "https://example.com/native",
+		});
 	});
 
 	it("processes Android text/plain share into a readable book", async () => {
@@ -90,22 +104,6 @@ describe("Web clip processor", () => {
 	});
 });
 
-describe("Browser extension files", () => {
-	it("generates a valid Manifest V3 structure", () => {
-		const files = getBrowserExtensionFiles();
-		expect(files["manifest.json"]).toBeDefined();
-		expect(files["background.js"]).toBeDefined();
-		expect(files["popup.html"]).toBeDefined();
-
-		const manifest = JSON.parse(files["manifest.json"] ?? "{}") as {
-			manifest_version: number;
-			name: string;
-		};
-		expect(manifest.manifest_version).toBe(3);
-		expect(manifest.name).toBe("RSVP Reader Clipper");
-	});
-});
-
 describe("fetchAndIngestUrl pipeline", () => {
 	it("rejects empty or whitespace URLs", async () => {
 		const res = await fetchAndIngestUrl("   ");
@@ -115,58 +113,16 @@ describe("fetchAndIngestUrl pipeline", () => {
 		}
 	});
 
-	it("fetches and ingests a normalized URL in browser/fetch environment", async () => {
+	it("requires Tauri runtime for URL fetching outside tests without injected fetchHtml", async () => {
+		const fetchSpy = vi.fn();
 		const originalFetch = global.fetch;
-		global.fetch = vi.fn().mockResolvedValue({
-			ok: true,
-			text: async () => SAMPLE_HTML,
-		} as unknown as Response);
-
+		global.fetch = fetchSpy;
 		try {
-			const res = await fetchAndIngestUrl("example.com/rsvp");
-			expect(global.fetch).toHaveBeenCalledWith("https://example.com/rsvp");
-			expect(res.ok).toBe(true);
-			if (res.ok) {
-				expect(res.book.title).toContain("The Science of RSVP Speed Reading");
-				expect(res.book.paragraphs.length).toBeGreaterThanOrEqual(2);
-			}
-		} finally {
-			global.fetch = originalFetch;
-		}
-	});
-
-	it("handles HTTP error responses cleanly", async () => {
-		const originalFetch = global.fetch;
-		global.fetch = vi.fn().mockResolvedValue({
-			ok: false,
-			status: 404,
-			statusText: "Not Found",
-		} as unknown as Response);
-
-		try {
-			const res = await fetchAndIngestUrl("https://example.com/missing");
+			const res = await fetchAndIngestUrl("https://example.com/rsvp");
+			expect(fetchSpy).not.toHaveBeenCalled();
 			expect(res.ok).toBe(false);
 			if (!res.ok) {
-				expect(res.error.reason).toContain("HTTP 404");
-			}
-		} finally {
-			global.fetch = originalFetch;
-		}
-	});
-
-	it("provides helpful message when HTTP 403 occurs", async () => {
-		const originalFetch = global.fetch;
-		global.fetch = vi.fn().mockResolvedValue({
-			ok: false,
-			status: 403,
-			statusText: "Forbidden",
-		} as unknown as Response);
-
-		try {
-			const res = await fetchAndIngestUrl("https://example.com/blocked");
-			expect(res.ok).toBe(false);
-			if (!res.ok) {
-				expect(res.error.reason).toContain("HTTP 403 Forbidden");
+				expect(res.error.reason).toContain("Tauri");
 				expect(res.error.reason).toContain("copy and paste");
 			}
 		} finally {
@@ -174,23 +130,54 @@ describe("fetchAndIngestUrl pipeline", () => {
 		}
 	});
 
-	it("directly ingests pasted raw article text without network request", async () => {
-		const originalFetch = global.fetch;
-		const fetchMock = vi.fn();
-		global.fetch = fetchMock;
+	it("fetches and ingests a normalized URL via injected fetchHtml", async () => {
+		const fetchHtml = vi.fn(async () => SAMPLE_HTML);
+		const res = await fetchAndIngestUrl("example.com/rsvp", { fetchHtml });
+		expect(fetchHtml).toHaveBeenCalledWith("https://example.com/rsvp");
+		expect(res.ok).toBe(true);
+		if (res.ok) {
+			expect(res.book.title).toContain("The Science of RSVP Speed Reading");
+			expect(res.book.paragraphs.length).toBeGreaterThanOrEqual(2);
+		}
+	});
 
-		try {
-			const rawText =
-				"Rapid Serial Visual Presentation presents words sequentially at a single focal point.\n\nBy keeping the optimal recognition point anchored at a reticle line, cognitive load is significantly reduced.";
-			const res = await fetchAndIngestUrl(rawText);
-			expect(fetchMock).not.toHaveBeenCalled();
-			expect(res.ok).toBe(true);
-			if (res.ok) {
-				expect(res.book.format).toBe("web");
-				expect(res.book.paragraphs.length).toBeGreaterThanOrEqual(2);
-			}
-		} finally {
-			global.fetch = originalFetch;
+	it("handles HTTP error responses cleanly", async () => {
+		const fetchHtml = vi.fn(async () => {
+			throw new Error("HTTP 404: Not Found");
+		});
+		const res = await fetchAndIngestUrl("https://example.com/missing", {
+			fetchHtml,
+		});
+		expect(res.ok).toBe(false);
+		if (!res.ok) {
+			expect(res.error.reason).toContain("HTTP 404");
+		}
+	});
+
+	it("provides helpful message when HTTP 403 occurs", async () => {
+		const fetchHtml = vi.fn(async () => {
+			throw new Error("HTTP 403: Forbidden");
+		});
+		const res = await fetchAndIngestUrl("https://example.com/blocked", {
+			fetchHtml,
+		});
+		expect(res.ok).toBe(false);
+		if (!res.ok) {
+			expect(res.error.reason).toContain("HTTP 403 Forbidden");
+			expect(res.error.reason).toContain("copy and paste");
+		}
+	});
+
+	it("directly ingests pasted raw article text without network request", async () => {
+		const fetchHtml = vi.fn();
+		const rawText =
+			"Rapid Serial Visual Presentation presents words sequentially at a single focal point.\n\nBy keeping the optimal recognition point anchored at a reticle line, cognitive load is significantly reduced.";
+		const res = await fetchAndIngestUrl(rawText, { fetchHtml });
+		expect(fetchHtml).not.toHaveBeenCalled();
+		expect(res.ok).toBe(true);
+		if (res.ok) {
+			expect(res.book.format).toBe("web");
+			expect(res.book.paragraphs.length).toBeGreaterThanOrEqual(2);
 		}
 	});
 });
@@ -226,61 +213,43 @@ describe("Android Share and Intent routing", () => {
 		}
 	});
 
-	it("routes URL through clipUrl with network fetch", async () => {
-		const originalFetch = global.fetch;
-		global.fetch = vi.fn().mockResolvedValue({
-			ok: true,
-			text: async () => SAMPLE_HTML,
-		} as unknown as Response);
-
-		try {
-			const res = await clipUrl("https://example.com/article");
-			expect(global.fetch).toHaveBeenCalledWith("https://example.com/article");
-			expect(res.ok).toBe(true);
-			if (res.ok) {
-				expect(res.book.title).toContain("The Science of RSVP Speed Reading");
-			}
-		} finally {
-			global.fetch = originalFetch;
+	it("routes URL through clipUrl via fetchHtml", async () => {
+		const fetchHtml = vi.fn(async () => SAMPLE_HTML);
+		const res = await clipUrl("https://example.com/article", { fetchHtml });
+		expect(fetchHtml).toHaveBeenCalledWith("https://example.com/article");
+		expect(res.ok).toBe(true);
+		if (res.ok) {
+			expect(res.book.title).toContain("The Science of RSVP Speed Reading");
 		}
 	});
 
 	it("handleSharedIntake routes URL inputs to clipUrl and text inputs to clipText", async () => {
-		const originalFetch = global.fetch;
-		global.fetch = vi.fn().mockResolvedValue({
-			ok: true,
-			text: async () => SAMPLE_HTML,
-		} as unknown as Response);
+		const fetchHtml = vi.fn(async () => SAMPLE_HTML);
 
-		try {
-			// URL input
-			const urlRes = await handleSharedIntake("https://example.com/shared-url");
-			expect(urlRes?.ok).toBe(true);
-			if (urlRes?.ok) {
-				expect(urlRes.book.title).toContain(
-					"The Science of RSVP Speed Reading",
-				);
-			}
-
-			// Plain text input
-			const textRes = await handleSharedIntake(
-				"Punctuation pauses grant consolidation time.",
-			);
-			expect(textRes?.ok).toBe(true);
-			if (textRes?.ok) {
-				expect(textRes.book.paragraphs[0]?.text).toContain(
-					"Punctuation pauses",
-				);
-			}
-
-			// Empty or null input
-			const nullRes = await handleSharedIntake(null);
-			expect(nullRes).toBeNull();
-			const emptyRes = await handleSharedIntake("   ");
-			expect(emptyRes).toBeNull();
-		} finally {
-			global.fetch = originalFetch;
+		// URL input
+		const urlRes = await handleSharedIntake("https://example.com/shared-url", {
+			fetchHtml,
+		});
+		expect(urlRes?.ok).toBe(true);
+		if (urlRes?.ok) {
+			expect(urlRes.book.title).toContain("The Science of RSVP Speed Reading");
 		}
+
+		// Plain text input
+		const textRes = await handleSharedIntake(
+			"Punctuation pauses grant consolidation time.",
+			{ fetchHtml },
+		);
+		expect(textRes?.ok).toBe(true);
+		if (textRes?.ok) {
+			expect(textRes.book.paragraphs[0]?.text).toContain("Punctuation pauses");
+		}
+
+		// Empty or null input
+		const nullRes = await handleSharedIntake(null);
+		expect(nullRes).toBeNull();
+		const emptyRes = await handleSharedIntake("   ");
+		expect(emptyRes).toBeNull();
 	});
 
 	it("checkAndroidShareIntent delegates to handleSharedIntake", async () => {

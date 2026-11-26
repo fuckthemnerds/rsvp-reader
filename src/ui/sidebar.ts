@@ -20,11 +20,7 @@ import {
 	iconNote,
 	iconTypography,
 } from "./icons";
-import {
-	createSyncFolderControl,
-	pickSyncDirectory,
-	setMockDirectoryPicker,
-} from "./sync-folder";
+import { createSyncFolderControl, pickSyncDirectory } from "./sync-folder";
 
 export interface DraftAnnotation {
 	readonly startToken: number;
@@ -91,12 +87,7 @@ import {
 	showPromptDialog,
 } from "./dialog";
 export type { ConfirmDialogOptions };
-export {
-	pickSyncDirectory,
-	setMockDirectoryPicker,
-	showConfirmDialog,
-	showPromptDialog,
-};
+export { pickSyncDirectory, showConfirmDialog, showPromptDialog };
 
 export function createNotesPanel(
 	doc: Document,

@@ -97,7 +97,7 @@ describe("Phase 4 Scraper Gate: 20 web pages ingested cleanly without clutter", 
 				html: page.html,
 				url: `https://example.com/articles/${encodeURIComponent(page.title)}`,
 				timestamp: Date.now(),
-				route: "webview",
+				route: "rust-http",
 			});
 
 			expect(result.ok).toBe(true);

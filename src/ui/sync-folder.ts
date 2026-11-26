@@ -28,25 +28,13 @@ function broadcastSyncFolderChange(event: SyncFolderBroadcast): void {
 	}
 }
 
-let mockDirectoryPicker: (() => Promise<string | null>) | null = null;
-
-export function setMockDirectoryPicker(
-	fn: (() => Promise<string | null>) | null,
-): void {
-	mockDirectoryPicker = fn;
-}
-
 /**
  * Directory picker dialog helper.
- * Attempts Tauri dialog plugin, Tauri invoke, or falls back to in-app prompt.
+ * Attempts Tauri dialog plugin / invoke, or falls back to in-app prompt.
  */
 export async function pickSyncDirectory(
 	doc?: Document,
 ): Promise<string | null> {
-	if (mockDirectoryPicker) {
-		return await mockDirectoryPicker();
-	}
-
 	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
 		try {
 			const dialogMod = (await import("@tauri-apps/plugin-dialog")) as {
@@ -95,56 +83,16 @@ export async function pickSyncDirectory(
 		}
 	}
 
-	if (typeof window !== "undefined" && "showDirectoryPicker" in window) {
-		try {
-			const handle = await (
-				window as unknown as {
-					showDirectoryPicker: () => Promise<{ name: string }>;
-				}
-			).showDirectoryPicker();
-			if (handle?.name) return handle.name;
-		} catch {
-			return null;
-		}
-	}
-
 	const documentObj =
 		doc ?? (typeof document !== "undefined" ? document : null);
 	if (documentObj) {
-		return new Promise<string | null>((resolve) => {
-			const input = documentObj.createElement("input");
-			input.type = "file";
-			input.setAttribute("webkitdirectory", "");
-			input.setAttribute("directory", "");
-			input.style.display = "none";
-
-			input.addEventListener("change", () => {
-				const file = input.files?.[0];
-				input.remove();
-				if (file) {
-					const pathParts = file.webkitRelativePath.split("/");
-					if (pathParts.length > 0 && pathParts[0]) {
-						resolve(pathParts[0]);
-						return;
-					}
-				}
-				resolve(null);
-			});
-
-			documentObj.body?.append(input);
-			try {
-				input.click();
-			} catch {
-				input.remove();
-				void showPromptDialog(documentObj, {
-					title: "Syncthing Directory",
-					message: "Enter Syncthing directory path:",
-					placeholder: "/path/to/sync",
-				}).then((res) => {
-					resolve(res ? res.trim() : null);
-				});
-			}
+		const res = await showPromptDialog(documentObj, {
+			title: "Syncthing Directory",
+			message: "Enter Syncthing directory path:",
+			placeholder: "/path/to/sync",
 		});
+		const trimmed = res?.trim() ?? "";
+		return trimmed.length > 0 ? trimmed : null;
 	}
 
 	return null;

@@ -48,13 +48,6 @@ export interface HubViewHandle {
 	destroy(): void;
 }
 
-function formatBytes(bytes: number | null): string {
-	if (bytes === null || !Number.isFinite(bytes) || bytes <= 0) return "Unknown";
-	if (bytes < 1024) return `${bytes} B`;
-	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function formatDate(timestamp: number): string {
 	if (!timestamp || timestamp <= 0) return "Never";
 	const d = new Date(timestamp);
@@ -633,19 +626,13 @@ export function createHubView(
 
 			const storageMeta = doc.createElement("div");
 			storageMeta.className = "rsvp-hub-health-meta";
-			const quotaSuffix = data.storage.quotaBytes
-				? ` / ${formatBytes(data.storage.quotaBytes)}`
-				: "";
 			appendMetaRows(storageMeta, doc, [
 				[
 					"Analytics Sessions",
 					`${data.storage.sessionCount} / ${data.storage.maxSessions}`,
 				],
 				["Stored Books", `${data.storage.bookCount} stored books`],
-				[
-					"Storage Usage",
-					`${formatBytes(data.storage.usageBytes)}${quotaSuffix}`,
-				],
+				["Storage Engine", "SQLite (Local)"],
 			]);
 
 			storageCard.append(storageCardTitle, storageMeta);

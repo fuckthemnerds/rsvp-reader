@@ -66,8 +66,6 @@ describe("createHubView", () => {
 				sessionCount: 12,
 				maxSessions: 200,
 				bookCount: 2,
-				quotaBytes: 104857600,
-				usageBytes: 2097152,
 			},
 			platform: null,
 		};

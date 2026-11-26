@@ -1,7 +1,7 @@
 /**
  * Web clip ingestion contract.
  *
- * Routes 1-2 (browser extension / WebView) and route 4 (Rust HTTP) all funnel
+ * All web clip routes (`android-share`, `rust-http`, `paste`) funnel
  * through Mozilla Readability before tokenizing. This file defines the shape
  * of the raw clip and the processed book.
  */
@@ -13,7 +13,7 @@ export interface RawClip {
 	readonly html: string;
 	readonly url: string;
 	readonly timestamp: number; // epoch ms
-	readonly route: "extension" | "webview" | "android-share" | "rust-http";
+	readonly route: "android-share" | "rust-http" | "paste";
 }
 
 /** Result of running Mozilla Readability on a raw clip. */

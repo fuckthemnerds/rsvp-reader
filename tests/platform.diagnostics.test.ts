@@ -3,23 +3,17 @@
  * Tests for platform and GPU renderer diagnostics telemetry (PLAT-06).
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type DashboardData,
 	fetchDashboardData,
 	getPlatformDiagnostics,
 	type PlatformDiagnostics,
-	setMockPlatformDiagnostics,
 } from "../src/storage/dashboard";
 import { createHubView, type HubViewOptions } from "../src/ui/hub-view";
 
 describe("Platform & GPU Diagnostics Telemetry (PLAT-06)", () => {
-	beforeEach(() => {
-		setMockPlatformDiagnostics(undefined);
-	});
-
 	afterEach(() => {
-		setMockPlatformDiagnostics(undefined);
 		vi.restoreAllMocks();
 	});
 
@@ -51,20 +45,6 @@ describe("Platform & GPU Diagnostics Telemetry (PLAT-06)", () => {
 			);
 
 			expect(result).toBeNull();
-		});
-
-		it("honors mock override via setMockPlatformDiagnostics", async () => {
-			const mockDiag: PlatformDiagnostics = {
-				os: "android",
-				wayland_active: false,
-				nvidia_detected: false,
-				dmabuf_disabled: false,
-				explicit_sync_disabled: false,
-			};
-
-			setMockPlatformDiagnostics(mockDiag);
-			const result = await getPlatformDiagnostics();
-			expect(result).toEqual(mockDiag);
 		});
 	});
 
@@ -111,8 +91,6 @@ describe("Platform & GPU Diagnostics Telemetry (PLAT-06)", () => {
 					sessionCount: 2,
 					maxSessions: 200,
 					bookCount: 0,
-					quotaBytes: 1024 * 1024,
-					usageBytes: 256 * 1024,
 				},
 				platform,
 			};

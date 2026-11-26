@@ -246,8 +246,6 @@ describe("Dashboard data aggregation", () => {
 		expect(data.storage.sessionCount).toBe(0);
 		expect(data.storage.maxSessions).toBe(200);
 		expect(data.storage.bookCount).toBe(0);
-		expect(data.storage.quotaBytes).toBeNull();
-		expect(data.storage.usageBytes).toBeNull();
 	});
 
 	it("aggregates populated reading analytics and calculates peak WPM", async () => {
@@ -393,7 +391,6 @@ describe("Dashboard data aggregation", () => {
 		// 1. Mock engine in success state
 		const mockSuccessEngine = {
 			getStatus: () => ({ status: "success" as const, error: null }),
-			getTransportKind: () => "local" as const,
 		} as unknown as SyncEngine;
 
 		const data1 = await fetchDashboardData(mockSuccessEngine);
@@ -425,7 +422,6 @@ describe("Dashboard data aggregation", () => {
 		};
 		const mockConflictEngine = {
 			getStatus: () => ({ status: "error" as const, error: conflictError }),
-			getTransportKind: () => "local" as const,
 		} as unknown as SyncEngine;
 
 		const data2 = await fetchDashboardData(mockConflictEngine);
@@ -443,41 +439,25 @@ describe("Dashboard data aggregation", () => {
 		expect(data3.sync.errorSummary).toBeNull();
 	});
 
-	it("safely queries and handles storage estimates when available or missing", async () => {
-		// With navigator.storage.estimate returning values
+	it("reports local SQLite storage counts without querying browser navigator.storage", async () => {
+		const estimateSpy = vi.fn();
 		Object.defineProperty(globalThis, "navigator", {
 			value: {
 				storage: {
-					estimate: vi.fn().mockResolvedValue({
-						quota: 500_000_000,
-						usage: 50_000_000,
-					}),
+					estimate: estimateSpy,
 				},
 			},
 			writable: true,
 			configurable: true,
 		});
 
-		const dataWithStorage = await fetchDashboardData();
-		expect(dataWithStorage.storage.quotaBytes).toBe(500_000_000);
-		expect(dataWithStorage.storage.usageBytes).toBe(50_000_000);
-
-		// With navigator.storage.estimate rejecting
-		Object.defineProperty(globalThis, "navigator", {
-			value: {
-				storage: {
-					estimate: vi
-						.fn()
-						.mockRejectedValue(new Error("Storage permission denied")),
-				},
-			},
-			writable: true,
-			configurable: true,
+		const data = await fetchDashboardData();
+		expect(estimateSpy).not.toHaveBeenCalled();
+		expect(data.storage).toEqual({
+			sessionCount: 0,
+			maxSessions: 200,
+			bookCount: 0,
 		});
-
-		const dataWithStorageError = await fetchDashboardData();
-		expect(dataWithStorageError.storage.quotaBytes).toBeNull();
-		expect(dataWithStorageError.storage.usageBytes).toBeNull();
 	});
 
 	it("degrades gracefully when analytics or library SQLite queries fail", async () => {

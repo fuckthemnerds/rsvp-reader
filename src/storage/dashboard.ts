@@ -6,7 +6,6 @@
  */
 
 import type { SyncEngine } from "../sync/engine";
-import { LocalSyncTransport } from "../sync/local";
 import { getReadingStats, MAX_SESSIONS, type ReadingStats } from "./analytics";
 import {
 	type BookSummary,
@@ -35,8 +34,6 @@ export interface StorageHealthInfo {
 	readonly sessionCount: number;
 	readonly maxSessions: number;
 	readonly bookCount: number;
-	readonly quotaBytes: number | null;
-	readonly usageBytes: number | null;
 }
 
 export interface PlatformDiagnostics {
@@ -56,22 +53,10 @@ export interface DashboardData {
 	readonly platform: PlatformDiagnostics | null;
 }
 
-let mockPlatformDiagnostics: PlatformDiagnostics | null | undefined;
-
-/** Set a mock platform diagnostics object for testing outside Tauri. */
-export function setMockPlatformDiagnostics(
-	diagnostics: PlatformDiagnostics | null | undefined,
-): void {
-	mockPlatformDiagnostics = diagnostics;
-}
-
 /** Query native Tauri platform diagnostics telemetry. */
 export async function getPlatformDiagnostics(
 	customInvoke?: typeof import("@tauri-apps/api/core").invoke,
 ): Promise<PlatformDiagnostics | null> {
-	if (mockPlatformDiagnostics !== undefined) {
-		return mockPlatformDiagnostics;
-	}
 	try {
 		const invoke =
 			customInvoke ?? (await import("@tauri-apps/api/core")).invoke;
@@ -145,21 +130,6 @@ function extractSyncInfo(syncEngine?: SyncEngine): SyncDashboardInfo {
 		};
 	}
 
-	const engineAny = syncEngine as unknown as {
-		getTransportKind?: () => "local";
-		transportKind?: "local";
-		transport?: unknown;
-	};
-
-	let transportKind: "local" = "local";
-	if (typeof engineAny.getTransportKind === "function") {
-		transportKind = engineAny.getTransportKind();
-	} else if (engineAny.transportKind) {
-		transportKind = engineAny.transportKind;
-	} else if (engineAny.transport instanceof LocalSyncTransport) {
-		transportKind = "local";
-	}
-
 	const { status, error } = syncEngine.getStatus();
 	let errorSummary: string | null = null;
 	if (error) {
@@ -187,14 +157,14 @@ function extractSyncInfo(syncEngine?: SyncEngine): SyncDashboardInfo {
 
 	return {
 		status,
-		transportKind,
+		transportKind: "local",
 		errorSummary,
 	};
 }
 
 /**
  * Fetch and aggregate all dashboard metrics across analytics, library books,
- * sync engine, and browser storage estimates.
+ * sync engine, and SQLite storage counts.
  */
 export async function fetchDashboardData(
 	syncEngine?: SyncEngine,
@@ -286,28 +256,10 @@ export async function fetchDashboardData(
 
 	const sync = extractSyncInfo(syncEngine);
 
-	let quotaBytes: number | null = null;
-	let usageBytes: number | null = null;
-	if (
-		typeof navigator !== "undefined" &&
-		navigator.storage &&
-		typeof navigator.storage.estimate === "function"
-	) {
-		try {
-			const estimate = await navigator.storage.estimate();
-			if (typeof estimate.quota === "number") quotaBytes = estimate.quota;
-			if (typeof estimate.usage === "number") usageBytes = estimate.usage;
-		} catch {
-			// ignore storage estimation error
-		}
-	}
-
 	const storage: StorageHealthInfo = {
 		sessionCount: stats.sessionCount,
 		maxSessions: MAX_SESSIONS,
 		bookCount: bookSummaries.length,
-		quotaBytes,
-		usageBytes,
 	};
 
 	const platform =

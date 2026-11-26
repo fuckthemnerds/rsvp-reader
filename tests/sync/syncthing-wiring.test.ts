@@ -13,7 +13,6 @@ import {
 } from "../../src/main";
 import {
 	type Annotation,
-	deleteAnnotation,
 	deleteBook,
 	getAnnotationsForBook,
 	getBook,
@@ -102,9 +101,6 @@ describe("Syncthing Integration Wiring", () => {
 				}
 			}
 			return files;
-		}
-		if (cmd === "check_android_intent") {
-			return null;
 		}
 		return undefined;
 	};

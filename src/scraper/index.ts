@@ -1,23 +1,27 @@
 /**
  * Unified web clip dispatcher.
  *
- * Routes clips from all four intake methods through Readability:
- * 1. Browser extension (manifest v3) — clips live DOM from active tab
- * 2. In-app WebView clipper — user browses in embedded iframe
- * 3. Android Share Intent — receives text/plain from other apps
- * 4. Rust HTTP fetch — native HTTP via Tauri invoke
+ * Routes clips from active Tauri intake methods through Readability:
+ * 1. Android Share Intent / CLI args — receives text/plain or URLs
+ * 2. Native Rust HTTP fetch — fetches article HTML via Tauri `fetch_url`
+ * 3. Direct plain-text paste — wraps pasted paragraphs safely as HTML
  *
  * All routes produce a RawClip → runReadability → WebClipBook.
  */
 
+import { strToU8 } from "fflate";
+import type { SourceLocator } from "../engine/types";
+import { bookIdFromMd5, virtualLocationCount } from "../ingest/types";
 import { isTauriEnvironment } from "../storage/driver";
-import { escapeHtml } from "./readability";
-import type { RawClip, WebClipResult } from "./types";
-import { processWebClip } from "./webview-clipper";
+import { escapeHtml, runReadability, splitIntoParagraphs } from "./readability";
+import type {
+	RawClip,
+	WebClipBook,
+	WebClipChapter,
+	WebClipResult,
+} from "./types";
 
-export { getBrowserExtensionFiles } from "./browser-extension";
 export { runReadability, splitIntoParagraphs } from "./readability";
-// Re-export types
 export type {
 	RawClip,
 	ReadabilityResult,
@@ -27,15 +31,75 @@ export type {
 	WebClipParagraph,
 	WebClipResult,
 } from "./types";
-export type { WebViewClipperHandle } from "./webview-clipper";
-export {
-	clipFromWebView,
-	createWebViewClipper,
-	processWebClip,
-} from "./webview-clipper";
+
+export interface FetchUrlOptions {
+	readonly fetchHtml?: (url: string) => Promise<string>;
+}
 
 /**
- * Process a clip from any route (extension, webview, android-share, rust-http).
+ * Process a raw HTML clip into a WebClipBook.
+ */
+export async function processWebClip(clip: RawClip): Promise<WebClipResult> {
+	try {
+		const readability = await runReadability(clip.html, clip.url);
+		const paragraphs = splitIntoParagraphs(readability.content);
+
+		if (paragraphs.length === 0) {
+			return {
+				ok: false,
+				error: {
+					kind: "no-content",
+					reason: "Readability produced no paragraphs",
+				},
+			};
+		}
+
+		const webParagraphs = paragraphs.map((p) => ({
+			text: p.text,
+			locator: {
+				kind: "web-clip",
+				url: clip.url,
+				charOffset: p.charOffset,
+			} as SourceLocator,
+		}));
+
+		const chapter: WebClipChapter = {
+			id: "chapter-1",
+			title: readability.title,
+			paragraphs: webParagraphs,
+			locator: {
+				kind: "web-clip",
+				url: clip.url,
+				charOffset: 0,
+			} as SourceLocator,
+		};
+
+		const byteSize = strToU8(clip.html).length;
+		const { md5 } = await import("../utils/md5");
+		const md5Hex = md5(clip.html);
+
+		const book: WebClipBook = {
+			id: bookIdFromMd5(md5Hex),
+			title: readability.title,
+			author: readability.siteName ?? readability.byline ?? "",
+			chapters: [chapter],
+			paragraphs: webParagraphs,
+			format: "web",
+			byteSize,
+			virtualLocations: virtualLocationCount(byteSize),
+		};
+
+		return { ok: true, book };
+	} catch (err) {
+		return {
+			ok: false,
+			error: { kind: "readability-failed", reason: String(err) },
+		};
+	}
+}
+
+/**
+ * Process a clip from any active intake route.
  * This is the single entry point for web clip ingestion.
  */
 export async function ingestWebClip(clip: RawClip): Promise<WebClipResult> {
@@ -43,14 +107,17 @@ export async function ingestWebClip(clip: RawClip): Promise<WebClipResult> {
 }
 
 /**
- * Process a clip from the Android Share Intent (route 3).
+ * Process a clip from the Android Share Intent.
  * The Android side sends plain text or a URL via Tauri invoke.
  */
-export async function ingestAndroidShare(input: {
-	text?: string;
-	url?: string;
-	title?: string;
-}): Promise<WebClipResult> {
+export async function ingestAndroidShare(
+	input: {
+		text?: string;
+		url?: string;
+		title?: string;
+	},
+	options?: FetchUrlOptions,
+): Promise<WebClipResult> {
 	if (input.text && input.text.trim().length > 0) {
 		const lines = input.text
 			.trim()
@@ -61,7 +128,6 @@ export async function ingestAndroidShare(input: {
 			lines.length > 1
 				? lines.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n")
 				: `<p>${escapeHtml(input.text.trim())}</p>`;
-		// Direct text share — wrap as HTML paragraphs
 		const clip: RawClip = {
 			html: `<html><body>${html}</body></html>`,
 			url: input.url ?? "android-share:text",
@@ -71,7 +137,7 @@ export async function ingestAndroidShare(input: {
 		return processWebClip(clip);
 	}
 	if (input.url) {
-		return fetchAndIngestUrl(input.url);
+		return fetchAndIngestUrl(input.url, options);
 	}
 	return {
 		ok: false,
@@ -80,8 +146,7 @@ export async function ingestAndroidShare(input: {
 }
 
 /**
- * Process a clip from the Rust HTTP fetch (route 4).
- * Called from Tauri invoke handler after native fetch.
+ * Process HTML retrieved from the native Rust HTTP fetch command.
  */
 export async function ingestRustHttp(
 	html: string,
@@ -97,11 +162,12 @@ export async function ingestRustHttp(
 }
 
 /**
- * Fetch and ingest a URL using native Tauri HTTP if available, or fetch().
- * If the input is raw article text (contains newlines or sentence spaces without a domain),
- * it is directly ingested as a text clip.
+ * Fetch and ingest a URL using native Tauri HTTP (`fetch_url`), or ingest pasted article text directly.
  */
-export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
+export async function fetchAndIngestUrl(
+	url: string,
+	options?: FetchUrlOptions,
+): Promise<WebClipResult> {
 	const trimmed = url.trim();
 	if (!trimmed) {
 		return {
@@ -126,7 +192,7 @@ export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
 			html: `<html><body>${html}</body></html>`,
 			url: "pasted:text",
 			timestamp: Date.now(),
-			route: "webview",
+			route: "paste",
 		});
 	}
 
@@ -136,34 +202,22 @@ export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
 
 	let html: string;
 	try {
-		if (isTauriEnvironment()) {
+		if (options?.fetchHtml) {
+			html = await options.fetchHtml(normalizedUrl);
+		} else if (isTauriEnvironment()) {
 			const mod = await import("@tauri-apps/api/core");
 			html = await mod.invoke<string>("fetch_url", { url: normalizedUrl });
 		} else {
-			const response = await fetch(normalizedUrl);
-			if (!response.ok) {
-				if (response.status === 403) {
-					return {
-						ok: false,
-						error: {
-							kind: "readability-failed",
-							reason:
-								"Access blocked by website (HTTP 403 Forbidden). The site may block automated readers or require login/CAPTCHA. Tip: You can copy and paste the article text directly into this box to speed-read it!",
-						},
-					};
-				}
-				return {
-					ok: false,
-					error: {
-						kind: "readability-failed",
-						reason: `HTTP ${response.status}: ${response.statusText || "Fetch failed"}`,
-					},
-				};
-			}
-			html = await response.text();
+			return {
+				ok: false,
+				error: {
+					kind: "readability-failed",
+					reason:
+						"URL clipping requires the Tauri desktop or mobile app. Tip: You can copy and paste the article text directly into this box to speed-read it!",
+				},
+			};
 		}
 	} catch (err) {
-		const isBrowser = !isTauriEnvironment();
 		const errMsg = String(err);
 		if (errMsg.includes("403")) {
 			return {
@@ -175,14 +229,11 @@ export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
 				},
 			};
 		}
-		const hint = isBrowser
-			? " (Cross-origin fetch blocked by browser CORS policy. Please use the Tauri desktop or mobile app to clip external URLs)"
-			: "";
 		return {
 			ok: false,
 			error: {
 				kind: "readability-failed",
-				reason: `Failed to fetch URL: ${errMsg}${hint}`,
+				reason: `Failed to fetch URL: ${errMsg}`,
 			},
 		};
 	}
@@ -190,10 +241,13 @@ export async function fetchAndIngestUrl(url: string): Promise<WebClipResult> {
 }
 
 /**
- * Clip and ingest a web URL via native Tauri or web fetch.
+ * Clip and ingest a web URL via native Tauri HTTP.
  */
-export async function clipUrl(url: string): Promise<WebClipResult> {
-	return fetchAndIngestUrl(url);
+export async function clipUrl(
+	url: string,
+	options?: FetchUrlOptions,
+): Promise<WebClipResult> {
+	return fetchAndIngestUrl(url, options);
 }
 
 /**
@@ -238,14 +292,9 @@ export async function getInitialSharedText(): Promise<string | null> {
 	try {
 		const mod = await import("@tauri-apps/api/core").catch(() => null);
 		if (!mod || typeof mod.invoke !== "function") return null;
-		let text = await mod
+		const text = await mod
 			.invoke<string | null>("get_initial_shared_text")
 			.catch(() => null);
-		if (!text) {
-			text = await mod
-				.invoke<string | null>("check_android_intent")
-				.catch(() => null);
-		}
 		return text && text.trim().length > 0 ? text.trim() : null;
 	} catch {
 		return null;
@@ -258,6 +307,7 @@ export async function getInitialSharedText(): Promise<string | null> {
  */
 export async function handleSharedIntake(
 	textOrUrl?: string | null,
+	options?: FetchUrlOptions,
 ): Promise<WebClipResult | null> {
 	const input =
 		textOrUrl !== undefined ? textOrUrl : await getInitialSharedText();
@@ -265,7 +315,7 @@ export async function handleSharedIntake(
 	const trimmed = input.trim();
 
 	if (isWebUrl(trimmed)) {
-		return clipUrl(trimmed);
+		return clipUrl(trimmed, options);
 	}
 	return clipText(trimmed);
 }
@@ -273,6 +323,8 @@ export async function handleSharedIntake(
 /**
  * Check for pending Android Share Intent on app startup or resume.
  */
-export async function checkAndroidShareIntent(): Promise<WebClipResult | null> {
-	return handleSharedIntake();
+export async function checkAndroidShareIntent(
+	options?: FetchUrlOptions,
+): Promise<WebClipResult | null> {
+	return handleSharedIntake(undefined, options);
 }
