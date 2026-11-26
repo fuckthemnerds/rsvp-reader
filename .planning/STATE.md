@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: Ready to execute
-last_updated: "2026-11-22T21:12:43.754Z"
+status: Phase 24 complete & verified
+last_updated: "2026-11-26T19:35:00.000Z"
 progress:
   total_phases: 26
-  completed_phases: 22
+  completed_phases: 24
   total_plans: 63
-  completed_plans: 55
-  percent: 87
+  completed_plans: 63
+  percent: 92
 ---
 
 # Project State
@@ -19,25 +19,25 @@ progress:
 See: .planning/PROJECT.md (updated: 2026-11-08)
 
 **Core value:** If everything else fails, the RSVP viewport must keep the pivot glyph pinned to a fixed pixel column with zero horizontal jitter while chunks advance.
-**Current focus:** Phase 23 — Critical Runtime Bug Fixes (ready for execution).
+**Current focus:** Phase 24 complete & verified — ready for Phase 25 (Codebase Pruning, Offline Fonts, Spec Sync & CI)
 
 ## Current Position
 
-- **Phase**: 23 of 26 (Critical Runtime Bug Fixes)
-- **Task**: Execution complete (8/8 plans across 2 waves)
-- **Status**: Phase 23 complete — ready for `/verify 23`
-- **Last activity**: 2026-11-22 -- Executed all 8 plans of Phase 23 (`23-01` through `23-08`) with full Vitest, Cargo, TypeScript, and Playwright verification.
+- **Phase**: 24 of 26 (Performance, Settings Persistence & Security Hardening) — COMPLETE
+- **Task**: All 8 plans executed (`24-01` through `24-08`) and verified alongside Phase 23 (`23-VERIFICATION.md`, `24-VERIFICATION.md`)
+- **Status**: Ready to plan & execute Phase 25
+- **Last activity**: 2026-11-26 -- Completed `24-05` through `24-08`, wired `set_sync_root`, verified Phases 23 & 24 (`npm test` 47 files / 692 tests, `cargo test` 14 tests, main bundle 237.05 kB).
 
 ## Last Session Summary
 
-Executed all 8 plans of Phase 23 across 2 waves (EPUB worker fallback + `.txt` ingest, PDF 2/3-col + 300-DPI OCR scaling, `paragraphEnd` chunk stop + Readability block/escaping, SQLite `chapters` v2 + safe conflict cleanup, `pause-view` isolation + modal key-binding guards, Dashboard XSS + desktop hover-reveal CSS, Rust `curl -f`/timeout/Wayland-NVIDIA guard + GTK3/Nix fixes, and tombstone notes sync + active-book deletion cleanup).
+Completed all remaining Phase 24 work: count columns + WAL + Dashboard N+1 elimination + token cache + debounced writes (`24-05`), SQLite `app_settings` persistence + Default Starting WPM + deduplicated Sync Folder UI + `set_sync_root` wiring (`24-06`), native Tauri export dialogs + `write_export_file` + transactional `importBackup` (`24-07`), and `onCloseRequested` close flush + tests (`24-08`), plus empirical verification of Phases 23 and 24.
 
 ## Next Steps
 
-1. `/verify 23` — empirically verify Phase 23 against all 6 success criteria.
-2. `/plan 24` — plan Phase 24 (Performance, Settings Persistence & Security Hardening) once Phase 23 is verified.
+1. Run `/compact` and continue to Phase 25 (Codebase Pruning, Offline Fonts, Spec Sync & CI).
+2. Phase 26 (Real Android Tauri v2 Target & Share Intent Plugin).
 
-Progress: [█████████░] 88% (23/26 phases complete)
+Progress: [█████████░] 92% (24/26 phases complete)
 
 ## Performance Metrics
 

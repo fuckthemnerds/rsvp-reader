@@ -136,20 +136,20 @@
 
 ### Critical Runtime Bug Fixes (Phase 23)
 
-- [ ] **FIX-01**: EPUB ingestion runs without `DOMParser`/`XMLSerializer` worker crashes, avoids duplicating nested block elements (`<blockquote><p>`, `<li><p>`), and `.txt`/`text/plain` file imports succeed end-to-end
-- [ ] **FIX-02**: Multi-column PDF normalization preserves column order through `groupLines` using span-based gutter detection, and scanned-PDF OCR scales 300-DPI bboxes to 72-DPI page geometry before header/footer filtering
-- [ ] **FIX-03**: Chunker closes chunks at `token.paragraphEnd` so unpunctuated headings never merge into the next paragraph and `γ_para` fires; Readability `splitIntoParagraphs` preserves inline tags inside `<p>` and plain-text clipping HTML-escapes `<`/`>`
-- [ ] **FIX-04**: Syncthing notes sync passes soft-deleted tombstones (`getAllAnnotationsForBookIncludingDeleted`); conflict resolution writes winning state/notes before deleting conflict copies and compares against local SQLite state; `chapters` persist in SQLite; deleting the active book resets reader state cleanly
-- [ ] **FIX-05**: `pause-view` isolates `pointerdown`/`wheel` events from `stage` touch/wheel controls and guards `chunkSpan` clicks on text selection; `key-bindings.ts` ignores `Ctrl`/`Meta`/`Alt` combos and open modals; 1-arg `showConflictDialog` works; Dashboard escapes `errorSummary`; reading hover-reveal CSS works
-- [ ] **FIX-06**: Linux `.deb` depends on `libgtk-3-0`; `flake.nix` fixes `shellHook` + `gtk3` + `gsettings-desktop-schemas`; `fetch_via_curl` passes `-f` and `fetch_url` enforces a timeout; NVIDIA explicit-sync guard only activates on Wayland
+- [x] **FIX-01**: EPUB ingestion runs without `DOMParser`/`XMLSerializer` worker crashes, avoids duplicating nested block elements (`<blockquote><p>`, `<li><p>`), and `.txt`/`text/plain` file imports succeed end-to-end
+- [x] **FIX-02**: Multi-column PDF normalization preserves column order through `groupLines` using span-based gutter detection, and scanned-PDF OCR scales 300-DPI bboxes to 72-DPI page geometry before header/footer filtering
+- [x] **FIX-03**: Chunker closes chunks at `token.paragraphEnd` so unpunctuated headings never merge into the next paragraph and `γ_para` fires; Readability `splitIntoParagraphs` preserves inline tags inside `<p>` and plain-text clipping HTML-escapes `<`/`>`
+- [x] **FIX-04**: Syncthing notes sync passes soft-deleted tombstones (`getAllAnnotationsForBookIncludingDeleted`); conflict resolution writes winning state/notes before deleting conflict copies and compares against local SQLite state; `chapters` persist in SQLite; deleting the active book resets reader state cleanly
+- [x] **FIX-05**: `pause-view` isolates `pointerdown`/`wheel` events from `stage` touch/wheel controls and guards `chunkSpan` clicks on text selection; `key-bindings.ts` ignores `Ctrl`/`Meta`/`Alt` combos and open modals; 1-arg `showConflictDialog` works; Dashboard escapes `errorSummary`; reading hover-reveal CSS works
+- [x] **FIX-06**: Linux `.deb` depends on `libgtk-3-0`; `flake.nix` fixes `shellHook` + `gtk3` + `gsettings-desktop-schemas`; `fetch_via_curl` passes `-f` and `fetch_url` enforces a timeout; NVIDIA explicit-sync guard only activates on Wayland
 
 ### Performance, Settings Persistence & Security Hardening (Phase 24)
 
-- [ ] **PERF-01**: Direct `worker-client` import splits parsers out of the main bundle (<500 KB), `tesseract.js` is lazy-loaded, worker transfers `ArrayBuffer`, and file MD5 hashing runs off the main thread
-- [ ] **PERF-02**: `viewport.ts` eliminates per-frame forced reflows; `pause-view.ts` uses O(1) indexing, delegated events, and windowed/chapter rendering; Dashboard eliminates N+1 book JSON parses via stored `paragraph_count`/`token_count`; paused state no longer triggers write/sync storms; tokens are cached per book
-- [ ] **PERF-03**: "Default Starting WPM" (300) and all reader/typography settings persist in SQLite `app_settings`; Sync Folder UI is deduplicated across Sidebar & Dashboard; progress bar estimates remaining time from actual remaining tokens
-- [ ] **PERF-04**: Markdown note export and JSON backup export use native Tauri save dialogs; `importBackup` is transactional; SQLite enables WAL mode; app exit flushes sync via Tauri `onCloseRequested`
-- [ ] **PERF-05**: EPUB chapter HTML uses real `DOMPurify`; Rust `sync_*` commands enforce canonicalized sync-root scoping; `discover_gsettings_schema_paths` short-circuits `/nix/store`; `get_platform_diagnostics` caches probes; release CSP strips `localhost:5173`
+- [x] **PERF-01**: Direct `worker-client` import splits parsers out of the main bundle (<500 KB), `tesseract.js` is lazy-loaded, worker transfers `ArrayBuffer`, and file MD5 hashing runs off the main thread
+- [x] **PERF-02**: `viewport.ts` eliminates per-frame forced reflows; `pause-view.ts` uses O(1) indexing, delegated events, and windowed/chapter rendering; Dashboard eliminates N+1 book JSON parses via stored `paragraph_count`/`token_count`; paused state no longer triggers write/sync storms; tokens are cached per book
+- [x] **PERF-03**: "Default Starting WPM" (300) and all reader/typography settings persist in SQLite `app_settings`; Sync Folder UI is deduplicated across Sidebar & Dashboard; progress bar estimates remaining time from actual remaining tokens
+- [x] **PERF-04**: Markdown note export and JSON backup export use native Tauri save dialogs; `importBackup` is transactional; SQLite enables WAL mode; app exit flushes sync via Tauri `onCloseRequested`
+- [x] **PERF-05**: EPUB chapter HTML uses real `DOMPurify`; Rust `sync_*` commands enforce canonicalized sync-root scoping; `discover_gsettings_schema_paths` short-circuits `/nix/store`; `get_platform_diagnostics` caches probes; release CSP strips `localhost:5173`
 
 ### Codebase Pruning, Offline Fonts, Spec Sync & CI (Phase 25)
 
@@ -260,17 +260,17 @@
 | MOB-01 | Phase 22 (22-01) | Complete |
 | MOB-02 | Phase 22 (22-02) | Complete |
 | MOB-03 | Phase 22 (22-03) | Complete |
-| FIX-01 | Phase 23 | Pending |
-| FIX-02 | Phase 23 | Pending |
-| FIX-03 | Phase 23 | Pending |
-| FIX-04 | Phase 23 | Pending |
-| FIX-05 | Phase 23 | Pending |
-| FIX-06 | Phase 23 | Pending |
-| PERF-01 | Phase 24 | Pending |
-| PERF-02 | Phase 24 | Pending |
-| PERF-03 | Phase 24 | Pending |
-| PERF-04 | Phase 24 | Pending |
-| PERF-05 | Phase 24 | Pending |
+| FIX-01 | Phase 23 | Complete |
+| FIX-02 | Phase 23 | Complete |
+| FIX-03 | Phase 23 | Complete |
+| FIX-04 | Phase 23 | Complete |
+| FIX-05 | Phase 23 | Complete |
+| FIX-06 | Phase 23 | Complete |
+| PERF-01 | Phase 24 | Complete |
+| PERF-02 | Phase 24 | Complete |
+| PERF-03 | Phase 24 | Complete |
+| PERF-04 | Phase 24 | Complete |
+| PERF-05 | Phase 24 | Complete |
 | CLEAN-01 | Phase 25 | Pending |
 | CLEAN-02 | Phase 25 | Pending |
 | CLEAN-03 | Phase 25 | Pending |
