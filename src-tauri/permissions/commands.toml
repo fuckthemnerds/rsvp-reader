@@ -13,5 +13,6 @@ commands.allow = [
   "sync_list",
   "sync_list_all",
   "set_sync_root",
+  "write_export_file",
   "get_platform_diagnostics"
 ]

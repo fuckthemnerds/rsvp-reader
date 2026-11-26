@@ -26,6 +26,7 @@ pub fn run() {
             sync_list,
             sync_list_all,
             set_sync_root,
+            write_export_file,
             get_platform_diagnostics
         ])
         .setup(|_app| {
@@ -309,6 +310,46 @@ fn sync_write(path: String, content: String) -> Result<(), String> {
     if let Err(err) = write_res {
         let _ = fs::remove_file(&tmp_path);
         return Err(format!("Failed to write sync file: {}", err));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn write_export_file(path: String, content: String) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Export path cannot be empty".to_string());
+    }
+    let target = Path::new(trimmed);
+    let ext = target
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    match ext.as_deref() {
+        Some("md") | Some("json") => {}
+        _ => {
+            return Err("Export path must have a .md or .json extension".to_string());
+        }
+    }
+    if let Some(parent) = target.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create export dir: {}", e))?;
+        }
+    }
+    let tmp_path = format!("{}.tmp.{}", target.display(), uuid::Uuid::new_v4());
+    let write_res = (|| -> std::io::Result<()> {
+        fs::write(&tmp_path, &content)?;
+        let f = fs::File::open(&tmp_path)?;
+        f.sync_all()?;
+        drop(f);
+        fs::rename(&tmp_path, target)?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed to write export file: {}", err));
     }
     Ok(())
 }
@@ -773,5 +814,45 @@ mod tests {
         assert!(res.is_err(), "expected 404 to return Err, got: {:?}", res);
         let err = res.unwrap_err();
         assert!(err.contains("404"), "expected error to contain 404, got: {}", err);
+    }
+
+    #[test]
+    fn test_write_export_file_md_and_json_atomic() {
+        let dir = std::env::temp_dir().join(format!("rsvp_export_test_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let md_path = dir.join("notes.md");
+        write_export_file(md_path.to_string_lossy().to_string(), "# Notes\n".to_string()).unwrap();
+        assert_eq!(fs::read_to_string(&md_path).unwrap(), "# Notes\n");
+
+        let json_path = dir.join("nested").join("backup.JSON");
+        write_export_file(json_path.to_string_lossy().to_string(), "{\"ok\":true}".to_string()).unwrap();
+        assert_eq!(fs::read_to_string(&json_path).unwrap(), "{\"ok\":true}");
+
+        // No leftover .tmp. files
+        let entries: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
+            .collect();
+        assert!(entries.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_write_export_file_rejects_disallowed_extension() {
+        let dir = std::env::temp_dir().join(format!("rsvp_export_reject_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let bad_path = dir.join("payload.sh");
+        let res = write_export_file(bad_path.to_string_lossy().to_string(), "echo pwn".to_string());
+        assert!(res.is_err());
+        assert!(!bad_path.exists());
+
+        let empty_res = write_export_file("   ".to_string(), "x".to_string());
+        assert!(empty_res.is_err());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

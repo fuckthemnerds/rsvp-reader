@@ -6,6 +6,29 @@
  */
 
 import type { Annotation } from "./db";
+import { isTauriEnvironment } from "./driver";
+
+export interface SaveTextFileOptions {
+	readonly mimeType?: string;
+	readonly filterName?: string;
+	readonly extensions?: readonly string[];
+}
+
+export interface ExportDepsForTesting {
+	readonly saveDialog?: (options: {
+		defaultPath?: string;
+		filters?: Array<{ name: string; extensions: string[] }>;
+	}) => Promise<string | null>;
+	readonly invokeWrite?: (path: string, content: string) => Promise<void>;
+}
+
+let exportDepsForTesting: ExportDepsForTesting | null = null;
+
+export function setExportDepsForTesting(
+	deps: ExportDepsForTesting | null,
+): void {
+	exportDepsForTesting = deps;
+}
 
 /**
  * Format a list of annotations for a book into a structured Markdown document.
@@ -61,7 +84,15 @@ export function formatNotesAsMarkdown(
  * Trigger browser download of a Markdown file from a text string.
  */
 export function downloadMarkdownFile(filename: string, content: string): void {
-	const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+	triggerBlobDownload(filename, content, "text/markdown;charset=utf-8");
+}
+
+function triggerBlobDownload(
+	filename: string,
+	content: string,
+	mimeType: string,
+): void {
+	const blob = new Blob([content], { type: mimeType });
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement("a");
 	a.href = url;
@@ -70,4 +101,56 @@ export function downloadMarkdownFile(filename: string, content: string): void {
 	a.click();
 	a.remove();
 	URL.revokeObjectURL(url);
+}
+
+/**
+ * Save a text file via Tauri native save dialog + atomic Rust write when
+ * running in Tauri, or fall back to a browser blob download outside Tauri.
+ */
+export async function saveTextFile(
+	filename: string,
+	content: string,
+	options?: SaveTextFileOptions,
+): Promise<boolean> {
+	const useTauri = exportDepsForTesting !== null || isTauriEnvironment();
+	if (useTauri) {
+		const saveFn =
+			exportDepsForTesting?.saveDialog ??
+			(await import("@tauri-apps/plugin-dialog")).save;
+		const dialogOptions: {
+			defaultPath: string;
+			filters?: Array<{ name: string; extensions: string[] }>;
+		} = { defaultPath: filename };
+		if (options?.extensions && options.extensions.length > 0) {
+			dialogOptions.filters = [
+				{
+					name: options.filterName ?? "File",
+					extensions: [...options.extensions],
+				},
+			];
+		}
+
+		const selectedPath = await saveFn(dialogOptions);
+		if (!selectedPath) {
+			return false;
+		}
+
+		if (exportDepsForTesting?.invokeWrite) {
+			await exportDepsForTesting.invokeWrite(selectedPath, content);
+		} else {
+			const { invoke } = await import("@tauri-apps/api/core");
+			await invoke("write_export_file", {
+				path: selectedPath,
+				content,
+			});
+		}
+		return true;
+	}
+
+	triggerBlobDownload(
+		filename,
+		content,
+		options?.mimeType ?? "text/plain;charset=utf-8",
+	);
+	return true;
 }

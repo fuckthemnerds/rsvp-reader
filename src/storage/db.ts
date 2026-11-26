@@ -620,23 +620,42 @@ export async function importBackup(jsonString: string): Promise<{
 			throw new Error("Invalid backup: malformed annotation record");
 	}
 
+	const driver = await getDbDriver();
 	let bookCount = 0;
 	let progCount = 0;
 	let annoCount = 0;
+	let inTx = false;
 
-	for (const b of books as StoredBookRecord[]) {
-		await saveBook(b);
-		bookCount += 1;
-	}
+	try {
+		await driver.execute("BEGIN TRANSACTION;");
+		inTx = true;
 
-	for (const p of progress as ReadingProgressRecord[]) {
-		await saveProgress(p);
-		progCount += 1;
-	}
+		for (const b of books as StoredBookRecord[]) {
+			await saveBook(b);
+			bookCount += 1;
+		}
 
-	for (const a of annotations as Annotation[]) {
-		await saveAnnotation(a);
-		annoCount += 1;
+		for (const p of progress as ReadingProgressRecord[]) {
+			await saveProgress(p);
+			progCount += 1;
+		}
+
+		for (const a of annotations as Annotation[]) {
+			await saveAnnotation(a);
+			annoCount += 1;
+		}
+
+		await driver.execute("COMMIT;");
+		inTx = false;
+	} catch (err) {
+		if (inTx) {
+			try {
+				await driver.execute("ROLLBACK;");
+			} catch {
+				// Ignore rollback failure
+			}
+		}
+		throw err;
 	}
 
 	return {

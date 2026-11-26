@@ -292,6 +292,30 @@ describe("SQLite Library Storage", () => {
 		await expect(saveAnnotation(anno)).rejects.toThrow();
 	});
 
+	it("rolls back importBackup transaction atomically when a record violates constraints", async () => {
+		const backupWithOrphanAnno = JSON.stringify({
+			version: 2,
+			books: [sampleBook],
+			progress: [],
+			annotations: [
+				{
+					id: "anno-bad-fk",
+					bookId: "foliate:missing-book-0000000000000000",
+					startToken: 0,
+					endToken: 1,
+					locator: { kind: "cfi", cfi: "/6/2" },
+					color: "yellow",
+					selectedText: "orphan",
+					createdAt: 1000,
+					updatedAt: 1000,
+				},
+			],
+		});
+
+		await expect(importBackup(backupWithOrphanAnno)).rejects.toThrow();
+		expect(await listBooks()).toHaveLength(0);
+	});
+
 	it("deduplicates TauriSqlDriver init, serializes queries, and retries SQLITE_BUSY", async () => {
 		let activeCalls = 0;
 		let maxConcurrentCalls = 0;

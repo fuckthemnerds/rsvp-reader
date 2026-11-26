@@ -27,8 +27,8 @@ import { showAlertDialog } from "../ui/dialog";
 
 import { fetchDashboardData } from "../storage/dashboard";
 import {
-	downloadMarkdownFile,
 	formatNotesAsMarkdown,
+	saveTextFile,
 } from "../storage/export-notes";
 import { migrateLegacyDataToSqlite } from "../storage/migrate-idb";
 import {
@@ -450,7 +450,11 @@ export function exportNotesAsMarkdown(
 			.toLowerCase()
 			.replace(/[^a-z0-9_-]+/g, "-")
 			.replace(/^-|-$/g, "") || "notes";
-	downloadMarkdownFile(`${safeTitle}-notes.md`, md);
+	void saveTextFile(`${safeTitle}-notes.md`, md, {
+		mimeType: "text/markdown;charset=utf-8",
+		filterName: "Markdown",
+		extensions: ["md"],
+	});
 }
 
 export interface SessionTracker {

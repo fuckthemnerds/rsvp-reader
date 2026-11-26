@@ -19,8 +19,9 @@ import {
 	listBooks,
 	type StoredBookRecord,
 } from "../storage/db";
-import { iconClose, iconLink, iconTrash, iconUpload } from "./icons";
+import { saveTextFile } from "../storage/export-notes";
 import { showAlertDialog, showConfirmDialog } from "./dialog";
+import { iconClose, iconLink, iconTrash, iconUpload } from "./icons";
 
 export interface LibraryDrawerHandle {
 	readonly element: HTMLElement;
@@ -142,13 +143,11 @@ export function createLibraryDrawer(
 	backupBtn.addEventListener("click", async () => {
 		try {
 			const json = await exportBackup();
-			const blob = new Blob([json], { type: "application/json" });
-			const url = URL.createObjectURL(blob);
-			const a = doc.createElement("a");
-			a.href = url;
-			a.download = `rsvp-library-backup-${Date.now()}.json`;
-			a.click();
-			URL.revokeObjectURL(url);
+			await saveTextFile(`rsvp-library-backup-${Date.now()}.json`, json, {
+				mimeType: "application/json;charset=utf-8",
+				filterName: "JSON Backup",
+				extensions: ["json"],
+			});
 		} catch (err) {
 			await showAlertDialog(element, {
 				title: "Export Failed",
