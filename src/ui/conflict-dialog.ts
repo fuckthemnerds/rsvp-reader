@@ -1,6 +1,9 @@
 /**
  * Carbon-styled Sync Conflict Resolution Dialog Component.
  *
+ * Uses the native HTML `<dialog>` element (`showModal()`) for top-layer
+ * rendering, page inertness, and Esc/back-gesture dismissal.
+ *
  * Provides side-by-side comparison between local SQLite state and remote Syncthing
  * conflict copy (*.sync-conflict-*), giving the user explicit choices:
  * - "Keep Local" (retains local state, removes conflict file)
@@ -73,6 +76,14 @@ export function formatConflictProgress(info: ConflictVersionInfo): string {
 	return pct !== null ? `${wordsStr} (${pct}%)` : wordsStr;
 }
 
+function isConflictChoice(value: string): value is ConflictResolutionChoice {
+	return (
+		value === "keep-local" ||
+		value === "use-remote" ||
+		value === "merge-both"
+	);
+}
+
 /**
  * Create and attach a Carbon v11 sync conflict resolution modal dialog.
  */
@@ -106,15 +117,14 @@ export function createConflictDialog(
 	const existing = parentElement.querySelector(".rsvp-conflict-modal");
 	existing?.remove();
 
-	// Root modal backdrop
-	const modalEl = doc.createElement("div");
+	// Native modal <dialog>
+	const modalEl = doc.createElement("dialog");
 	modalEl.className = "cds--modal is-visible rsvp-conflict-modal";
-	modalEl.setAttribute("role", "dialog");
-	modalEl.setAttribute("aria-modal", "true");
 	modalEl.setAttribute("aria-labelledby", "rsvp-conflict-dialog-heading");
 
-	// Container
-	const container = doc.createElement("div");
+	// Container form (method="dialog" submits choice as dialog.returnValue)
+	const container = doc.createElement("form");
+	container.method = "dialog";
 	container.className = "cds--modal-container rsvp-conflict-dialog-container";
 
 	// Header
@@ -187,58 +197,53 @@ export function createConflictDialog(
 		colTitle.textContent = title;
 		col.append(colTitle);
 
-		// Progress field
-		const progField = doc.createElement("div");
-		progField.className = "rsvp-conflict-field";
-		progField.setAttribute("data-field", "progress");
-		const progLabel = doc.createElement("span");
-		progLabel.className = "rsvp-conflict-label";
-		progLabel.textContent = "Reading Progress";
-		const progVal = doc.createElement("span");
-		progVal.className = "rsvp-conflict-val rsvp-conflict-val--progress";
-		progVal.textContent = formatConflictProgress(info);
-		progField.append(progLabel, progVal);
-		col.append(progField);
+		const fields: Array<{
+			attr: string;
+			label: string;
+			valClass: string;
+			value: string;
+		}> = [
+			{
+				attr: "progress",
+				label: "Reading Progress",
+				valClass: "rsvp-conflict-val--progress",
+				value: formatConflictProgress(info),
+			},
+			{
+				attr: "last-modified",
+				label: "Last Read / Modified",
+				valClass: "rsvp-conflict-val--date",
+				value: formatConflictDate(info.lastModified),
+			},
+			{
+				attr: "notes",
+				label: "Notes & Highlights",
+				valClass: "rsvp-conflict-val--notes",
+				value: `${info.annotationCount} ${info.annotationCount === 1 ? "item" : "items"}`,
+			},
+		];
 
-		// Last modified field
-		const dateField = doc.createElement("div");
-		dateField.className = "rsvp-conflict-field";
-		dateField.setAttribute("data-field", "last-modified");
-		const dateLabel = doc.createElement("span");
-		dateLabel.className = "rsvp-conflict-label";
-		dateLabel.textContent = "Last Read / Modified";
-		const dateVal = doc.createElement("span");
-		dateVal.className = "rsvp-conflict-val rsvp-conflict-val--date";
-		dateVal.textContent = formatConflictDate(info.lastModified);
-		dateField.append(dateLabel, dateVal);
-		col.append(dateField);
-
-		// Annotation count field
-		const noteField = doc.createElement("div");
-		noteField.className = "rsvp-conflict-field";
-		noteField.setAttribute("data-field", "notes");
-		const noteLabel = doc.createElement("span");
-		noteLabel.className = "rsvp-conflict-label";
-		noteLabel.textContent = "Notes & Highlights";
-		const noteVal = doc.createElement("span");
-		noteVal.className = "rsvp-conflict-val rsvp-conflict-val--notes";
-		noteVal.textContent = `${info.annotationCount} ${info.annotationCount === 1 ? "item" : "items"}`;
-		noteField.append(noteLabel, noteVal);
-		col.append(noteField);
-
-		// Optional WPM
 		if (info.wpm !== undefined) {
-			const wpmField = doc.createElement("div");
-			wpmField.className = "rsvp-conflict-field";
-			wpmField.setAttribute("data-field", "wpm");
-			const wpmLabel = doc.createElement("span");
-			wpmLabel.className = "rsvp-conflict-label";
-			wpmLabel.textContent = "Reading Speed";
-			const wpmVal = doc.createElement("span");
-			wpmVal.className = "rsvp-conflict-val rsvp-conflict-val--wpm";
-			wpmVal.textContent = `${info.wpm} WPM`;
-			wpmField.append(wpmLabel, wpmVal);
-			col.append(wpmField);
+			fields.push({
+				attr: "wpm",
+				label: "Reading Speed",
+				valClass: "rsvp-conflict-val--wpm",
+				value: `${info.wpm} WPM`,
+			});
+		}
+
+		for (const f of fields) {
+			const fieldEl = doc.createElement("div");
+			fieldEl.className = "rsvp-conflict-field";
+			fieldEl.setAttribute("data-field", f.attr);
+			const labelSpan = doc.createElement("span");
+			labelSpan.className = "rsvp-conflict-label";
+			labelSpan.textContent = f.label;
+			const valSpan = doc.createElement("span");
+			valSpan.className = `rsvp-conflict-val ${f.valClass}`;
+			valSpan.textContent = f.value;
+			fieldEl.append(labelSpan, valSpan);
+			col.append(fieldEl);
 		}
 
 		return col;
@@ -259,21 +264,25 @@ export function createConflictDialog(
 	footer.className = "cds--modal-footer";
 
 	const keepLocalBtn = doc.createElement("button");
-	keepLocalBtn.type = "button";
+	keepLocalBtn.type = "submit";
+	keepLocalBtn.value = "keep-local";
 	keepLocalBtn.className =
 		"cds--btn cds--btn--secondary rsvp-conflict-btn rsvp-conflict-btn--local";
 	keepLocalBtn.setAttribute("data-action", "keep-local");
 	keepLocalBtn.textContent = "Keep Local";
 
 	const useRemoteBtn = doc.createElement("button");
-	useRemoteBtn.type = "button";
+	useRemoteBtn.type = "submit";
+	useRemoteBtn.value = "use-remote";
 	useRemoteBtn.className =
 		"cds--btn cds--btn--danger rsvp-conflict-btn rsvp-conflict-btn--remote";
 	useRemoteBtn.setAttribute("data-action", "use-remote");
 	useRemoteBtn.textContent = "Use Remote";
 
 	const mergeBothBtn = doc.createElement("button");
-	mergeBothBtn.type = "button";
+	mergeBothBtn.type = "submit";
+	mergeBothBtn.value = "merge-both";
+	mergeBothBtn.autofocus = true;
 	mergeBothBtn.className =
 		"cds--btn cds--btn--primary rsvp-conflict-btn rsvp-conflict-btn--merge";
 	mergeBothBtn.setAttribute("data-action", "merge-both");
@@ -285,46 +294,69 @@ export function createConflictDialog(
 	modalEl.append(container);
 	parentElement.append(modalEl);
 
+	const hasNativeModal = typeof modalEl.showModal === "function";
 	let isClosed = false;
-	function close(): void {
+	let programmaticClose = false;
+
+	function cleanupDom(): void {
 		if (isClosed) return;
 		isClosed = true;
+		modalEl.classList.remove("is-visible");
 		modalEl.remove();
-		doc.removeEventListener("keydown", handleKeyDown);
+		if (!hasNativeModal) {
+			doc.removeEventListener("keydown", handleFallbackKeyDown);
+		}
 	}
 
-	function handleKeyDown(ev: KeyboardEvent): void {
+	function close(): void {
+		if (isClosed) return;
+		programmaticClose = true;
+		if (hasNativeModal && modalEl.open) {
+			modalEl.close("");
+		} else {
+			cleanupDom();
+		}
+	}
+
+	function handleFallbackKeyDown(ev: KeyboardEvent): void {
 		if (ev.key === "Escape") {
 			ev.preventDefault();
 			ev.stopPropagation();
-			close();
+			cleanupDom();
 			options.onCancel?.();
 		}
 	}
-	doc.addEventListener("keydown", handleKeyDown);
 
-	keepLocalBtn.addEventListener("click", (ev) => {
-		ev.stopPropagation();
-		close();
-		void options.onResolve("keep-local");
-	});
+	if (hasNativeModal) {
+		modalEl.addEventListener("close", () => {
+			const rv = modalEl.returnValue;
+			modalEl.returnValue = "";
+			cleanupDom();
+			if (programmaticClose) return;
+			if (isConflictChoice(rv)) {
+				void options.onResolve(rv);
+			} else {
+				options.onCancel?.();
+			}
+		});
+		modalEl.showModal();
+	} else {
+		modalEl.setAttribute("open", "");
+		doc.addEventListener("keydown", handleFallbackKeyDown);
 
-	useRemoteBtn.addEventListener("click", (ev) => {
-		ev.stopPropagation();
-		close();
-		void options.onResolve("use-remote");
-	});
+		const onChoiceClick = (choice: ConflictResolutionChoice) => (ev: MouseEvent) => {
+			ev.stopPropagation();
+			cleanupDom();
+			void options.onResolve(choice);
+		};
+		keepLocalBtn.addEventListener("click", onChoiceClick("keep-local"));
+		useRemoteBtn.addEventListener("click", onChoiceClick("use-remote"));
+		mergeBothBtn.addEventListener("click", onChoiceClick("merge-both"));
 
-	mergeBothBtn.addEventListener("click", (ev) => {
-		ev.stopPropagation();
-		close();
-		void options.onResolve("merge-both");
-	});
-
-	// Focus primary action button for accessibility
-	setTimeout(() => {
-		mergeBothBtn.focus();
-	}, 0);
+		setTimeout(() => {
+			mergeBothBtn.focus();
+		}, 0);
+	}
 
 	return {
 		element: modalEl,

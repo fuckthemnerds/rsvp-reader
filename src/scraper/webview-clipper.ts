@@ -126,12 +126,16 @@ export function createWebViewClipper(): WebViewClipperHandle {
 	urlInput.style.cssText =
 		"flex:1;padding:8px 12px;border:1px solid #444;border-radius:4px;background:#282828;color:#ebdbb2;font-size:14px;";
 
+	urlInput.setAttribute("aria-label", "Web page URL to clip");
+
 	const loadBtn = document.createElement("button");
+	loadBtn.type = "button";
 	loadBtn.textContent = "Load";
 	loadBtn.style.cssText =
 		"padding:8px 16px;background:#7aa2f7;color:#1e1e2e;border:none;border-radius:4px;cursor:pointer;font-weight:600;";
 
 	const clipBtn = document.createElement("button");
+	clipBtn.type = "button";
 	clipBtn.textContent = "Feed Displayed Page to RSVP";
 	clipBtn.style.cssText =
 		"padding:8px 16px;background:#268bd2;color:#fdf6e3;border:none;border-radius:4px;cursor:pointer;font-weight:600;margin-left:auto;";
@@ -139,6 +143,7 @@ export function createWebViewClipper(): WebViewClipperHandle {
 	toolbar.append(urlInput, loadBtn, clipBtn);
 
 	const iframe = document.createElement("iframe");
+	iframe.title = "Web page preview for clipping";
 	iframe.style.cssText = "flex:1;border:none;background:white;";
 	iframe.sandbox =
 		"allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox";
@@ -148,7 +153,11 @@ export function createWebViewClipper(): WebViewClipperHandle {
 	let clipCallback: ((clip: RawClip) => void) | null = null;
 
 	urlInput.addEventListener("keydown", (e) => {
-		if (e.key === "Enter") loadUrl(urlInput.value);
+		if (e.key === "Enter") {
+			e.preventDefault();
+			if (e.isComposing || e.keyCode === 229) return;
+			void loadUrl(urlInput.value);
+		}
 	});
 	loadBtn.addEventListener("click", () => loadUrl(urlInput.value));
 

@@ -63,19 +63,74 @@ const FONT_STACKS: Readonly<Record<string, string>> = {
 const PRESETS: Readonly<
 	Record<
 		string,
-		{ readonly bg: string; readonly fg: string; readonly accent: string }
+		{
+			readonly bg: string;
+			readonly fg: string;
+			readonly accent: string;
+			readonly scheme: "dark" | "light";
+		}
 	>
 > = {
-	"Carbon (g100)": { bg: "#161616", fg: "#f4f4f4", accent: "#0f62fe" },
-	"Carbon (g10)": { bg: "#f4f4f4", fg: "#161616", accent: "#0f62fe" },
-	"Pure Dark OLED": { bg: "#000000", fg: "#e6e6e6", accent: "#7aa2f7" },
-	"Warm Espresso": { bg: "#1e1a17", fg: "#e8dcc8", accent: "#d4a373" },
-	"Solarized Dark": { bg: "#002b36", fg: "#839496", accent: "#268bd2" },
-	"Solarized Light": { bg: "#fdf6e3", fg: "#657b83", accent: "#268bd2" },
-	"Sepia Paper": { bg: "#f4ecd8", fg: "#5b4636", accent: "#8b5a2b" },
-	"E-Ink Contrast": { bg: "#ffffff", fg: "#000000", accent: "#000000" },
-	Nord: { bg: "#2e3440", fg: "#d8dee9", accent: "#88c0d0" },
-	Gruvbox: { bg: "#282828", fg: "#ebdbb2", accent: "#fabd2f" },
+	"Carbon (g100)": {
+		bg: "#161616",
+		fg: "#f4f4f4",
+		accent: "#0f62fe",
+		scheme: "dark",
+	},
+	"Carbon (g10)": {
+		bg: "#f4f4f4",
+		fg: "#161616",
+		accent: "#0f62fe",
+		scheme: "light",
+	},
+	"Pure Dark OLED": {
+		bg: "#000000",
+		fg: "#e6e6e6",
+		accent: "#7aa2f7",
+		scheme: "dark",
+	},
+	"Warm Espresso": {
+		bg: "#1e1a17",
+		fg: "#e8dcc8",
+		accent: "#d4a373",
+		scheme: "dark",
+	},
+	"Solarized Dark": {
+		bg: "#002b36",
+		fg: "#839496",
+		accent: "#268bd2",
+		scheme: "dark",
+	},
+	"Solarized Light": {
+		bg: "#fdf6e3",
+		fg: "#657b83",
+		accent: "#268bd2",
+		scheme: "light",
+	},
+	"Sepia Paper": {
+		bg: "#f4ecd8",
+		fg: "#5b4636",
+		accent: "#8b5a2b",
+		scheme: "light",
+	},
+	"E-Ink Contrast": {
+		bg: "#ffffff",
+		fg: "#000000",
+		accent: "#000000",
+		scheme: "light",
+	},
+	Nord: {
+		bg: "#2e3440",
+		fg: "#d8dee9",
+		accent: "#88c0d0",
+		scheme: "dark",
+	},
+	Gruvbox: {
+		bg: "#282828",
+		fg: "#ebdbb2",
+		accent: "#fabd2f",
+		scheme: "dark",
+	},
 };
 
 const IRLLEN: Readonly<Record<string, string>> = {
@@ -159,7 +214,9 @@ export function createTypographyStudio(
 
 	const fontFamilyLabel = doc.createElement("label");
 	fontFamilyLabel.textContent = "Font family";
+	fontFamilyLabel.setAttribute("for", "rsvp-typo-font-family");
 	const fontFamilySelect = doc.createElement("select");
+	fontFamilySelect.id = "rsvp-typo-font-family";
 	for (const family of Object.keys(FONT_STACKS)) {
 		const option = doc.createElement("option");
 		option.value = family;
@@ -217,12 +274,14 @@ export function createTypographyStudio(
 	weightHeader.className = "rsvp-slider-header";
 	const weightLabel = doc.createElement("label");
 	weightLabel.textContent = "Font weight (variable)";
+	weightLabel.setAttribute("for", "rsvp-typo-weight");
 	const weightVal = doc.createElement("span");
 	weightVal.className = "rsvp-slider-val";
 	weightVal.textContent = "400";
 	weightHeader.append(weightLabel, weightVal);
 
 	const weightInput = doc.createElement("input");
+	weightInput.id = "rsvp-typo-weight";
 	weightInput.type = "range";
 	weightInput.min = "300";
 	weightInput.max = "800";
@@ -240,7 +299,9 @@ export function createTypographyStudio(
 	const fontSizeGroup = doc.createElement("div");
 	const fontSizeLabel = doc.createElement("label");
 	fontSizeLabel.textContent = "Size (px)";
+	fontSizeLabel.setAttribute("for", "rsvp-typo-font-size");
 	const fontSizeInput = doc.createElement("input");
+	fontSizeInput.id = "rsvp-typo-font-size";
 	fontSizeInput.type = "number";
 	fontSizeInput.min = "12";
 	fontSizeInput.max = "120";
@@ -253,7 +314,9 @@ export function createTypographyStudio(
 	const spacingGroup = doc.createElement("div");
 	const letterSpacingLabel = doc.createElement("label");
 	letterSpacingLabel.textContent = "Spacing (em)";
+	letterSpacingLabel.setAttribute("for", "rsvp-typo-letter-spacing");
 	const letterSpacingInput = doc.createElement("input");
+	letterSpacingInput.id = "rsvp-typo-letter-spacing";
 	letterSpacingInput.type = "number";
 	letterSpacingInput.min = "-0.1";
 	letterSpacingInput.max = "0.5";
@@ -283,7 +346,9 @@ export function createTypographyStudio(
 	const reticleSubGroup = doc.createElement("div");
 	const reticleLabel = doc.createElement("label");
 	reticleLabel.textContent = "Reticle offset (px)";
+	reticleLabel.setAttribute("for", "rsvp-typo-reticle-offset");
 	const reticleInput = doc.createElement("input");
+	reticleInput.id = "rsvp-typo-reticle-offset";
 	reticleInput.type = "number";
 	reticleInput.min = "-40";
 	reticleInput.max = "40";
@@ -297,7 +362,9 @@ export function createTypographyStudio(
 	const contextSubGroup = doc.createElement("div");
 	const contextLabel = doc.createElement("label");
 	contextLabel.textContent = "Dimmed context";
+	contextLabel.setAttribute("for", "rsvp-typo-context-lines");
 	const contextSelect = doc.createElement("select");
+	contextSelect.id = "rsvp-typo-context-lines";
 	for (const count of [1, 2, 3]) {
 		const option = doc.createElement("option");
 		option.value = String(count);
@@ -325,7 +392,9 @@ export function createTypographyStudio(
 
 	const irlenLabel = doc.createElement("label");
 	irlenLabel.textContent = "Irlen reading tint overlay";
+	irlenLabel.setAttribute("for", "rsvp-typo-irlen");
 	const irlenSelect = doc.createElement("select");
+	irlenSelect.id = "rsvp-typo-irlen";
 	for (const name of ["none", "peach", "mint", "parchment"]) {
 		const option = doc.createElement("option");
 		option.value = name;
@@ -475,6 +544,7 @@ export function createTypographyStudio(
 		const preset = PRESETS[name];
 		if (preset === undefined) return;
 		const docEl = doc.documentElement;
+		docEl.style.colorScheme = preset.scheme;
 		docEl.style.setProperty("--rsvp-bg", preset.bg);
 		docEl.style.setProperty("--rsvp-fg", preset.fg);
 		docEl.style.setProperty("--rsvp-accent", preset.accent);

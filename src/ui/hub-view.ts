@@ -18,9 +18,10 @@ import {
 	formatWords,
 } from "../storage/dashboard";
 import { deleteBook, getAppSetting, setAppSetting } from "../storage/db";
+import { createBrandElement } from "./brand";
+import { showConfirmDialog } from "./dialog";
 import { iconLink, iconTrash, iconUpload } from "./icons";
 import { pickSyncDirectory } from "./sidebar";
-import { showConfirmDialog } from "./dialog";
 
 export interface HubViewOptions {
 	readonly fetchData: () => Promise<DashboardData>;
@@ -62,6 +63,21 @@ function formatDate(timestamp: number): string {
 	});
 }
 
+function appendMetaRows(
+	parent: HTMLElement,
+	doc: Document,
+	rows: ReadonlyArray<readonly [label: string, value: string]>,
+): void {
+	const nodes = rows.map(([label, value]) => {
+		const row = doc.createElement("div");
+		const strong = doc.createElement("strong");
+		strong.textContent = `${label}:`;
+		row.append(strong, doc.createTextNode(` ${value}`));
+		return row;
+	});
+	parent.replaceChildren(...nodes);
+}
+
 function renderSkeleton(
 	container: HTMLElement,
 	doc: Document,
@@ -74,9 +90,7 @@ function renderSkeleton(
 	const headerBrandCol = doc.createElement("div");
 	headerBrandCol.className = "rsvp-hub-header-brand";
 
-	const brand = doc.createElement("div");
-	brand.className = "app-brand";
-	brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
+	const brand = createBrandElement(doc);
 
 	const title = doc.createElement("h1");
 	title.className = "rsvp-hub-title";
@@ -168,7 +182,7 @@ export function createHubView(
 
 		try {
 			const data = await options.fetchData();
-			container.innerHTML = "";
+			container.replaceChildren();
 
 			// ======================================================================
 			// 1. Header
@@ -179,9 +193,7 @@ export function createHubView(
 			const headerBrandCol = doc.createElement("div");
 			headerBrandCol.className = "rsvp-hub-header-brand";
 
-			const brand = doc.createElement("div");
-			brand.className = "app-brand";
-			brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
+			const brand = createBrandElement(doc);
 
 			const title = doc.createElement("h1");
 			title.className = "rsvp-hub-title";
@@ -310,6 +322,7 @@ export function createHubView(
 			urlInput.type = "url";
 			urlInput.className = "rsvp-hub-url-input";
 			urlInput.placeholder = "Paste URL to clip & read…";
+			urlInput.setAttribute("aria-label", "Article URL to clip");
 
 			const clipBtn = doc.createElement("button");
 			clipBtn.type = "button";
@@ -327,8 +340,7 @@ export function createHubView(
 						await render();
 					} finally {
 						clipBtn.disabled = false;
-						clipBtn.innerHTML = "";
-						clipBtn.append(iconLink(), doc.createTextNode(" Clip"));
+						clipBtn.replaceChildren(iconLink(), doc.createTextNode(" Clip"));
 					}
 				}
 			};
@@ -337,6 +349,7 @@ export function createHubView(
 			urlInput.addEventListener("keydown", (e) => {
 				if (e.key === "Enter") {
 					e.preventDefault();
+					if (e.isComposing || e.keyCode === 229) return;
 					void handleClip();
 				}
 			});
@@ -469,19 +482,23 @@ export function createHubView(
 				const table = doc.createElement("table");
 				table.className = "rsvp-hub-sessions-table";
 
+				const caption = doc.createElement("caption");
+				caption.className = "visually-hidden";
+				caption.textContent = "Recent Reading Sessions";
+
 				const thead = doc.createElement("thead");
-				thead.innerHTML = `
-          <tr>
-            <th>Date & Time</th>
-            <th>Duration</th>
-            <th>Words</th>
-            <th>Speed</th>
-          </tr>
-        `;
-				table.append(thead);
+				const headerRow = doc.createElement("tr");
+				for (const colLabel of ["Date & Time", "Duration", "Words", "Speed"]) {
+					const th = doc.createElement("th");
+					th.scope = "col";
+					th.textContent = colLabel;
+					headerRow.append(th);
+				}
+				thead.append(headerRow);
+				table.append(caption, thead);
 
 				const tbody = doc.createElement("tbody");
-				const recentSessions = [...data.stats.sessions].reverse().slice(0, 10);
+				const recentSessions = data.stats.sessions.toReversed().slice(0, 10);
 
 				for (const session of recentSessions) {
 					const tr = doc.createElement("tr");
@@ -737,11 +754,20 @@ export function createHubView(
 
 			const storageMeta = doc.createElement("div");
 			storageMeta.className = "rsvp-hub-health-meta";
-			storageMeta.innerHTML = `
-        <div><strong>Analytics Sessions:</strong> ${data.storage.sessionCount} / ${data.storage.maxSessions}</div>
-        <div><strong>Stored Books:</strong> ${data.storage.bookCount} stored books</div>
-        <div><strong>Storage Usage:</strong> ${formatBytes(data.storage.usageBytes)} ${data.storage.quotaBytes ? `/ ${formatBytes(data.storage.quotaBytes)}` : ""}</div>
-      `;
+			const quotaSuffix = data.storage.quotaBytes
+				? ` / ${formatBytes(data.storage.quotaBytes)}`
+				: "";
+			appendMetaRows(storageMeta, doc, [
+				[
+					"Analytics Sessions",
+					`${data.storage.sessionCount} / ${data.storage.maxSessions}`,
+				],
+				["Stored Books", `${data.storage.bookCount} stored books`],
+				[
+					"Storage Usage",
+					`${formatBytes(data.storage.usageBytes)}${quotaSuffix}`,
+				],
+			]);
 
 			storageCard.append(storageCardTitle, storageMeta);
 
@@ -771,19 +797,19 @@ export function createHubView(
 					? "Disabled (__NV Guard)"
 					: "Standard";
 
-				platformMeta.innerHTML = `
-          <div><strong>Operating System:</strong> ${osLabel}</div>
-          <div><strong>Display Protocol:</strong> ${displayLabel}</div>
-          <div><strong>GPU Driver:</strong> ${gpuLabel}</div>
-          <div><strong>DMABUF Hardware Accel:</strong> ${dmabufLabel}</div>
-          <div><strong>Explicit Sync:</strong> ${syncLabel}</div>
-        `;
+				appendMetaRows(platformMeta, doc, [
+					["Operating System", osLabel],
+					["Display Protocol", displayLabel],
+					["GPU Driver", gpuLabel],
+					["DMABUF Hardware Accel", dmabufLabel],
+					["Explicit Sync", syncLabel],
+				]);
 			} else {
-				platformMeta.innerHTML = `
-          <div><strong>Operating System:</strong> Native / Standard Platform</div>
-          <div><strong>Display Protocol:</strong> WebKit / Tauri Engine</div>
-          <div><strong>Telemetry:</strong> Standalone or Diagnostics Inactive</div>
-        `;
+				appendMetaRows(platformMeta, doc, [
+					["Operating System", "Native / Standard Platform"],
+					["Display Protocol", "WebKit / Tauri Engine"],
+					["Telemetry", "Standalone or Diagnostics Inactive"],
+				]);
 			}
 
 			platformCard.append(platformCardTitle, platformMeta);
@@ -793,7 +819,7 @@ export function createHubView(
 			container.append(healthSection);
 		} catch (err) {
 			console.error("Failed to render Dashboard:", err);
-			container.innerHTML = "";
+			container.replaceChildren();
 			renderSkeleton(
 				container,
 				doc,

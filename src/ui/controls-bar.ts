@@ -175,6 +175,7 @@ export function createControlsBar(
 		input.max = "1500";
 		input.value = String(current);
 		input.className = "wpm-inline-input";
+		input.setAttribute("aria-label", "Words per minute");
 
 		let committed = false;
 
@@ -202,6 +203,7 @@ export function createControlsBar(
 		input.addEventListener("keydown", (e) => {
 			if (e.key === "Enter") {
 				e.preventDefault();
+				if (e.isComposing || e.keyCode === 229) return;
 				finish(true);
 			} else if (e.key === "Escape") {
 				e.preventDefault();

@@ -13,6 +13,7 @@ import {
 	type HighlightColor,
 	setAppSetting,
 } from "../storage/db";
+import { createBrandElement } from "./brand";
 import {
 	iconAdd,
 	iconArrowLeft,
@@ -248,7 +249,7 @@ export function createNotesPanel(
 	}
 
 	function render(): void {
-		container.innerHTML = "";
+		container.replaceChildren();
 
 		const active = currentAnnotations
 			.filter((a) => a.deletedAt === undefined)
@@ -400,6 +401,7 @@ export function createNotesPanel(
 			textarea.addEventListener("keydown", (e) => {
 				if (e.key === "Enter" && !e.shiftKey) {
 					e.preventDefault();
+					if (e.isComposing || e.keyCode === 229) return;
 					saveBtn.click();
 				} else if (e.key === "Escape") {
 					e.preventDefault();
@@ -421,8 +423,19 @@ export function createNotesPanel(
 
 			const hint = doc.createElement("div");
 			hint.className = "rsvp-notes-empty-hint";
-			hint.innerHTML =
-				"Press <b>B</b> to highlight or <b>N</b> to add a note while reading, or select words in the chapter pause view.";
+			const keyB = doc.createElement("b");
+			keyB.textContent = "B";
+			const keyN = doc.createElement("b");
+			keyN.textContent = "N";
+			hint.append(
+				doc.createTextNode("Press "),
+				keyB,
+				doc.createTextNode(" to highlight or "),
+				keyN,
+				doc.createTextNode(
+					" to add a note while reading, or select words in the chapter pause view.",
+				),
+			);
 			empty.append(hint);
 
 			container.append(empty);
@@ -666,9 +679,7 @@ export function createSidebar(
 	const headerMain = doc.createElement("div");
 	headerMain.className = "rsvp-sidebar-header-main";
 
-	const brand = doc.createElement("div");
-	brand.className = "app-brand";
-	brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
+	const brand = createBrandElement(doc);
 	headerMain.append(brand);
 
 	// Subpanel Header (Icon-only Back Arrow + Centered Title)
@@ -982,16 +993,14 @@ export function createSidebar(
 		subpanelContainer.style.display = "block";
 
 		if (content) {
-			subpanelContainer.innerHTML = "";
-			subpanelContainer.append(content);
+			subpanelContainer.replaceChildren(content);
 		}
 	}
 
 	function setNotesContent(content: HTMLElement): void {
 		currentNotesContent = content;
 		if (subview === "notes") {
-			subpanelContainer.innerHTML = "";
-			subpanelContainer.append(content);
+			subpanelContainer.replaceChildren(content);
 		}
 	}
 

@@ -109,7 +109,7 @@ export function attachKeyboardControls(
 		if (
 			typeof document !== "undefined" &&
 			document.querySelector(
-				".rsvp-confirm-dialog-backdrop, .rsvp-conflict-modal",
+				"dialog[open], .rsvp-confirm-dialog-backdrop, .rsvp-conflict-modal:not(dialog)",
 			) !== null
 		) {
 			return;

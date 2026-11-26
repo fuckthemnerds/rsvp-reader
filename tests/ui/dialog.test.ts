@@ -24,10 +24,15 @@ describe("In-App Carbon Dialog System", () => {
 				cancelText: "Dismiss",
 			});
 
-			const dialog = document.querySelector<HTMLElement>(".rsvp-confirm-dialog");
+			const dialog = document.querySelector<HTMLDialogElement>(
+				".rsvp-confirm-dialog",
+			);
 			expect(dialog).not.toBeNull();
-			expect(dialog?.getAttribute("role")).toBe("dialog");
-			expect(dialog?.getAttribute("aria-modal")).toBe("true");
+			expect(dialog?.tagName).toBe("DIALOG");
+			expect(dialog?.hasAttribute("open")).toBe(true);
+			expect(dialog?.getAttribute("closedby")).toBe("any");
+			expect(dialog?.getAttribute("role")).toBeNull();
+			expect(dialog?.getAttribute("aria-modal")).toBeNull();
 
 			const title = dialog?.querySelector(".rsvp-confirm-dialog__title");
 			expect(title?.textContent).toBe("Confirm Action");
@@ -105,10 +110,10 @@ describe("In-App Carbon Dialog System", () => {
 				message: "Clicking backdrop cancels.",
 			});
 
-			const backdrop = document.querySelector<HTMLElement>(
-				".rsvp-confirm-dialog-backdrop",
+			const dialog = document.querySelector<HTMLDialogElement>(
+				".rsvp-confirm-dialog",
 			);
-			backdrop?.click();
+			dialog?.click();
 
 			const result = await promise;
 			expect(result).toBe(false);
@@ -184,9 +189,13 @@ describe("In-App Carbon Dialog System", () => {
 				onOk,
 			});
 
-			const dialog = document.querySelector<HTMLElement>(".rsvp-confirm-dialog");
+			const dialog = document.querySelector<HTMLDialogElement>(
+				".rsvp-confirm-dialog",
+			);
 			expect(dialog).not.toBeNull();
-			expect(dialog?.getAttribute("role")).toBe("alertdialog");
+			expect(dialog?.tagName).toBe("DIALOG");
+			expect(dialog?.hasAttribute("open")).toBe(true);
+			expect(dialog?.getAttribute("role")).toBeNull();
 			expect(dialog?.classList.contains("rsvp-dialog--warning")).toBe(true);
 
 			const title = dialog?.querySelector(".rsvp-confirm-dialog__title");
@@ -276,6 +285,30 @@ describe("In-App Carbon Dialog System", () => {
 			expect(result).toBe("my-value");
 		});
 
+		it("ignores Enter during IME composition in showPromptDialog", async () => {
+			const promise = showPromptDialog({
+				title: "IME Prompt",
+				message: "Composition guard",
+			});
+
+			const input = document.querySelector<HTMLInputElement>(".rsvp-dialog__input");
+			if (input) input.value = "nihon";
+
+			document.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", isComposing: true }),
+			);
+			expect(document.querySelector(".rsvp-confirm-dialog")).not.toBeNull();
+
+			const ev229 = new KeyboardEvent("keydown", { key: "Enter" });
+			Object.defineProperty(ev229, "keyCode", { value: 229 });
+			document.dispatchEvent(ev229);
+			expect(document.querySelector(".rsvp-confirm-dialog")).not.toBeNull();
+
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+			const result = await promise;
+			expect(result).toBe("nihon");
+		});
+
 		it("resolves null when cancelled via button or Escape", async () => {
 			const onCancel = vi.fn();
 			const p1 = showPromptDialog({
@@ -302,44 +335,24 @@ describe("In-App Carbon Dialog System", () => {
 		});
 	});
 
-	describe("Focus trapping and concurrent dialogs", () => {
-		it("traps focus inside dialog on Tab and Shift+Tab", () => {
-			void showConfirmDialog({
-				title: "Trap Test",
-				message: "Test tab key trapping",
+	describe("Native dialog autofocus and concurrent dialogs", () => {
+		it("marks primary/safe control with autofocus instead of manual Tab trapping", async () => {
+			const promise = showConfirmDialog({
+				title: "Autofocus Test",
+				message: "Native dialog handles focus containment",
 			});
 
-			const dialog = document.querySelector<HTMLElement>(".rsvp-confirm-dialog");
-			const cancelBtn = dialog?.querySelector<HTMLButtonElement>(
-				'[data-action="dialog-cancel"]',
+			const dialog = document.querySelector<HTMLDialogElement>(
+				".rsvp-confirm-dialog",
 			);
 			const confirmBtn = dialog?.querySelector<HTMLButtonElement>(
 				'[data-action="dialog-confirm"]',
 			);
-
-			// Focus first button (cancel)
-			cancelBtn?.focus();
-			expect(document.activeElement).toBe(cancelBtn);
-
-			// Shift+Tab from first button should wrap to last button (confirm)
-			const shiftTabEv = new KeyboardEvent("keydown", {
-				key: "Tab",
-				shiftKey: true,
-				bubbles: true,
-				cancelable: true,
-			});
-			document.dispatchEvent(shiftTabEv);
+			expect(confirmBtn?.autofocus).toBe(true);
 			expect(document.activeElement).toBe(confirmBtn);
 
-			// Tab from last button should wrap to first button
-			const tabEv = new KeyboardEvent("keydown", {
-				key: "Tab",
-				shiftKey: false,
-				bubbles: true,
-				cancelable: true,
-			});
-			document.dispatchEvent(tabEv);
-			expect(document.activeElement).toBe(cancelBtn);
+			confirmBtn?.click();
+			await promise;
 		});
 
 		it("opening a second dialog automatically closes the first", async () => {

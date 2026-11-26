@@ -94,6 +94,7 @@ export function createLibraryDrawer(
 	urlInput.type = "url";
 	urlInput.className = "rsvp-lib-url-input";
 	urlInput.placeholder = "Paste URL to scrape & read…";
+	urlInput.setAttribute("aria-label", "Article URL to clip");
 
 	const clipBtn = doc.createElement("button");
 	clipBtn.className = "rsvp-lib-clip-btn";
@@ -119,7 +120,11 @@ export function createLibraryDrawer(
 
 	clipBtn.addEventListener("click", () => void handleClip());
 	urlInput.addEventListener("keydown", (e) => {
-		if (e.key === "Enter") void handleClip();
+		if (e.key === "Enter") {
+			e.preventDefault();
+			if (e.isComposing || e.keyCode === 229) return;
+			void handleClip();
+		}
 	});
 
 	clipRow.append(urlInput, clipBtn);
@@ -206,7 +211,7 @@ export function createLibraryDrawer(
 	);
 
 	async function refreshList(): Promise<void> {
-		listContainer.innerHTML = "";
+		listContainer.replaceChildren();
 		try {
 			const books: BookSummary[] = await listBooks();
 			if (books.length === 0) {

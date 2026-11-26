@@ -2,8 +2,6 @@
    RSVP Speed Reader - IBM Carbon Design System Theme (Carbon v11 Gray 100)
    ========================================================================== */
 
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap");
-
 @font-face {
 	font-family: "iA Writer Quattro";
 	src:
@@ -25,6 +23,7 @@
 }
 
 :root {
+	color-scheme: dark;
 	/* Carbon v11 Color Tokens (Gray 100 Dark Theme) */
 	--cds-background: #161616;
 	--cds-background-hover: #262626;
@@ -83,6 +82,9 @@
 	/* Motion */
 	--cds-motion-fast: 70ms cubic-bezier(0, 0, 0.38, 0.9);
 	--cds-motion-moderate: 150ms cubic-bezier(0.2, 0, 0.38, 0.9);
+
+	accent-color: var(--cds-interactive);
+	scrollbar-color: var(--cds-layer-03) var(--cds-background);
 }
 
 *,
@@ -93,6 +95,18 @@
 	padding: 0;
 }
 
+.visually-hidden:where(:not(:focus-within, :active)) {
+	position: absolute !important;
+	clip-path: inset(50%) !important;
+	overflow: hidden !important;
+	width: 1px !important;
+	height: 1px !important;
+	margin: -1px !important;
+	padding: 0 !important;
+	border: 0 !important;
+	white-space: nowrap !important;
+}
+
 html,
 body {
 	width: 100%;
@@ -101,7 +115,6 @@ body {
 	background-color: var(--cds-background);
 	color: var(--cds-text-primary);
 	font-family: var(--cds-font-sans);
-	font-size: 14px;
 	line-height: 1.42857;
 	-webkit-font-smoothing: subpixel-antialiased;
 	-moz-osx-font-smoothing: auto;
@@ -110,6 +123,10 @@ body {
 	font-synthesis: none;
 	user-select: none;
 	-webkit-user-select: none;
+}
+
+body {
+	font-size: 0.875rem;
 }
 
 /* Text Clarity & Font Smoothing Modes for Multi-Monitor Crispness */
@@ -543,9 +560,6 @@ body.is-reading .controls-wrapper:focus-within {
 }
 
 .rsvp-chunk-menu {
-	position: absolute;
-	bottom: calc(100% + var(--cds-spacing-03));
-	left: 0;
 	min-width: 140px;
 	background-color: var(--cds-layer-01);
 	border: 1px solid var(--cds-border-subtle);
@@ -553,8 +567,30 @@ body.is-reading .controls-wrapper:focus-within {
 	border-radius: 0;
 	z-index: 60;
 	padding: var(--cds-spacing-02) 0;
-	display: flex;
 	flex-direction: column;
+}
+
+.rsvp-chunk-menu:not([popover]) {
+	position: absolute;
+	bottom: calc(100% + var(--cds-spacing-03));
+	left: 0;
+	display: flex;
+}
+
+.rsvp-chunk-menu[popover]:popover-open,
+.rsvp-highlight-menu[popover]:popover-open {
+	display: flex;
+}
+
+@supports (position-area: block-start) {
+	.rsvp-chunk-menu[popover],
+	.rsvp-highlight-menu[popover] {
+		position: fixed;
+		inset: auto;
+		margin: 0 0 var(--cds-spacing-03) 0;
+		position-area: block-start span-inline-end;
+		position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+	}
 }
 
 .rsvp-chunk-item {
@@ -609,9 +645,6 @@ body.is-reading .controls-wrapper:focus-within {
 }
 
 .rsvp-highlight-menu {
-	position: absolute;
-	bottom: calc(100% + var(--cds-spacing-03));
-	left: 0;
 	min-width: 250px;
 	background-color: var(--cds-layer-01);
 	border: 1px solid var(--cds-border-subtle);
@@ -619,8 +652,14 @@ body.is-reading .controls-wrapper:focus-within {
 	border-radius: 0;
 	z-index: 60;
 	padding: var(--cds-spacing-02) 0;
-	display: flex;
 	flex-direction: column;
+}
+
+.rsvp-highlight-menu:not([popover]) {
+	position: absolute;
+	bottom: calc(100% + var(--cds-spacing-03));
+	left: 0;
+	display: flex;
 }
 
 .rsvp-highlight-item {
@@ -760,6 +799,9 @@ body.is-reading .controls-wrapper:focus-within {
 	transform: translateX(-100%);
 	transition: transform var(--cds-motion-moderate);
 	pointer-events: auto;
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
 }
 
 .rsvp-sidebar.is-open {
@@ -971,7 +1013,7 @@ body.is-reading .controls-wrapper:focus-within {
 	top: var(--cds-spacing-09);
 	bottom: 0;
 	width: 360px;
-	max-height: calc(100vh - var(--cds-spacing-09));
+	max-height: calc(100dvh - var(--cds-spacing-09));
 	overflow-y: auto;
 	background-color: var(--cds-layer-01);
 	border: 1px solid var(--cds-border-subtle);
@@ -1539,6 +1581,9 @@ body.is-reading .controls-wrapper:focus-within {
 	background-color: #ffffff;
 	transition: transform var(--cds-motion-fast);
 	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
 }
 
 .rsvp-toggle-track.is-checked {
@@ -2268,9 +2313,11 @@ body.is-reading .controls-wrapper:focus-within {
 		color: #ffffff;
 	}
 
-	.rsvp-highlight-menu {
+	.rsvp-highlight-menu:not([popover]) {
 		left: auto;
 		right: 0;
+	}
+	.rsvp-highlight-menu {
 		max-width: calc(100vw - 24px);
 	}
 	.rsvp-typography-studio,
@@ -2644,9 +2691,11 @@ body.is-reading .controls-wrapper:focus-within {
 		max-height: calc(100dvh - 100px);
 		overflow-y: auto;
 	}
-	.rsvp-highlight-menu {
+	.rsvp-highlight-menu:not([popover]) {
 		left: auto;
 		right: 0;
+	}
+	.rsvp-highlight-menu {
 		max-width: calc(100vw - 24px);
 	}
 	.rsvp-context-action-btn {
@@ -2730,9 +2779,15 @@ body.is-reading .controls-wrapper:focus-within {
 	cursor: pointer;
 	padding: 0;
 	transition: transform 0.1s ease;
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
 }
 .rsvp-color-btn:hover {
 	transform: scale(1.2);
+	@media (prefers-reduced-motion: reduce) {
+		transform: none;
+	}
 }
 
 .rsvp-note-btn {
@@ -2987,7 +3042,7 @@ body.is-reading .controls-wrapper:focus-within {
 	flex-direction: column;
 	gap: var(--cds-spacing-03, 12px);
 	overflow-y: auto;
-	max-height: calc(100vh - 180px);
+	max-height: calc(100dvh - 180px);
 }
 
 .rsvp-notes-item {
@@ -3108,16 +3163,14 @@ body.is-reading .controls-wrapper:focus-within {
 	color: #ffffff;
 }
 
-/* Integrated Confirmation Modal Dialog (Carbon v11) */
-.rsvp-confirm-dialog-backdrop {
-	position: fixed;
-	inset: 0;
-	background-color: rgba(0, 0, 0, 0.7);
-	z-index: 9999;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: var(--cds-spacing-04, 12px);
+/* Integrated Confirmation Modal Dialog (Carbon v11, Native <dialog>) */
+dialog:modal {
+	overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+	overflow: hidden;
+	overscroll-behavior: contain;
 }
 
 .rsvp-confirm-dialog {
@@ -3125,12 +3178,27 @@ body.is-reading .controls-wrapper:focus-within {
 	border: 1px solid var(--cds-border-subtle, #393939);
 	border-radius: 0;
 	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+	color: var(--cds-text-primary, #f4f4f4);
 	width: 90%;
 	max-width: 420px;
+	margin: auto;
 	padding: 16px;
+}
+
+.rsvp-confirm-dialog[open] {
+	display: flex;
+	flex-direction: column;
+}
+
+.rsvp-confirm-dialog::backdrop {
+	background-color: rgba(0, 0, 0, 0.7);
+}
+
+.rsvp-confirm-dialog__form {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
+	width: 100%;
 }
 
 .rsvp-dialog__input {
@@ -3327,25 +3395,31 @@ body.is-reading .controls-wrapper:focus-within {
    Carbon v11 Modal & Sync Conflict Dialog
    ========================================================================== */
 .cds--modal {
-	position: fixed;
-	inset: 0;
-	z-index: 9000;
+	margin: auto;
+	padding: var(--cds-spacing-05, 16px);
+	border: none;
+	background: transparent;
+	max-width: 100vw;
+	max-height: 100dvh;
+	box-sizing: border-box;
+	overflow: visible;
+	opacity: 0;
+	transition: opacity var(--cds-motion-fast, 0.15s) ease;
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
+}
+
+.cds--modal[open],
+.cds--modal.is-visible {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	background-color: rgba(0, 0, 0, 0.75);
-	opacity: 0;
-	visibility: hidden;
-	transition:
-		opacity var(--cds-motion-fast, 0.15s) ease,
-		visibility var(--cds-motion-fast, 0.15s) ease;
-	padding: var(--cds-spacing-05, 16px);
-	box-sizing: border-box;
+	opacity: 1;
 }
 
-.cds--modal.is-visible {
-	opacity: 1;
-	visibility: visible;
+.cds--modal::backdrop {
+	background-color: rgba(0, 0, 0, 0.75);
 }
 
 .cds--modal-container {
@@ -3354,13 +3428,26 @@ body.is-reading .controls-wrapper:focus-within {
 	color: var(--cds-text-primary, #f4f4f4);
 	width: 100%;
 	max-width: 640px;
-	max-height: 90vh;
+	max-height: 90dvh;
 	display: flex;
 	flex-direction: column;
 	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
 	font-family: var(--cds-font-sans, inherit);
 	overflow: hidden;
 	box-sizing: border-box;
+}
+
+@supports not (height: 100dvh) {
+	.rsvp-typography-studio,
+	.rsvp-library-drawer {
+		max-height: calc(100vh - var(--cds-spacing-09));
+	}
+	.rsvp-notes-list {
+		max-height: calc(100vh - 180px);
+	}
+	.cds--modal-container {
+		max-height: 90vh;
+	}
 }
 
 .cds--modal-header {
@@ -3521,4 +3608,29 @@ body.is-reading .controls-wrapper:focus-within {
 
 .cds--btn--primary:hover {
 	background-color: var(--cds-interactive-hover, #0353e9);
+}
+
+@media (forced-colors: active) {
+	:where(button, a:any-link, input, select, textarea):focus-visible {
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
+
+	.rsvp-pill-badge,
+	.rsvp-chunk-item,
+	.rsvp-highlight-item,
+	.rsvp-confirm-dialog,
+	.cds--modal-container,
+	.rsvp-chunk-menu,
+	.rsvp-highlight-menu {
+		border-color: CanvasText;
+	}
+
+	.rsvp-chunk-item.is-active,
+	.rsvp-highlight-item.is-active,
+	.rsvp-toggle-track.is-checked {
+		forced-color-adjust: none;
+		background-color: Highlight;
+		color: HighlightText;
+	}
 }

@@ -63,10 +63,12 @@ describe("Carbon Conflict Dialog", () => {
 		});
 
 		const el = handle.element;
+		expect(el.tagName).toBe("DIALOG");
+		expect(el.hasAttribute("open")).toBe(true);
 		expect(el.classList.contains("cds--modal")).toBe(true);
 		expect(el.classList.contains("is-visible")).toBe(true);
-		expect(el.getAttribute("role")).toBe("dialog");
-		expect(el.getAttribute("aria-modal")).toBe("true");
+		expect(el.getAttribute("role")).toBeNull();
+		expect(el.getAttribute("aria-modal")).toBeNull();
 		expect(el.getAttribute("aria-labelledby")).toBe(
 			"rsvp-conflict-dialog-heading",
 		);

@@ -1,9 +1,10 @@
 /**
  * Unified Carbon v11 In-App Dialog System
  *
- * Provides Promise-based, accessible replacement modals for browser native dialogs
- * (confirm, alert, prompt) with high contrast, sharp corners, keyboard trapping,
- * and responsive layout.
+ * Uses the native HTML `<dialog>` element (`showModal()`) for top-layer
+ * rendering, page inertness, focus management, Esc/back-gesture dismissal,
+ * and focus restoration, with feature-detected fallbacks for environments
+ * lacking `closedby` or `HTMLDialogElement.prototype.showModal`.
  */
 
 export interface ConfirmDialogOptions {
@@ -42,7 +43,7 @@ function isDomTarget(value: unknown): value is HTMLElement | Document {
 	if (typeof value !== "object" || value === null) return false;
 	if ("nodeType" in value) {
 		const nt = (value as { nodeType: number }).nodeType;
-		return nt === 1 || nt === 9; // ELEMENT_NODE or DOCUMENT_NODE
+		return nt === 1 || nt === 9;
 	}
 	return false;
 }
@@ -73,27 +74,200 @@ function resolveTargetAndOptions<T extends object>(
 	return { container, doc, options };
 }
 
-function trapFocus(ev: KeyboardEvent, dialog: HTMLElement): void {
-	if (ev.key !== "Tab") return;
-	const focusable = dialog.querySelectorAll<HTMLElement>(
-		'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-	);
-	if (focusable.length === 0) return;
-	const first = focusable[0];
-	const last = focusable[focusable.length - 1];
-	if (!first || !last) return;
-
-	if (ev.shiftKey) {
-		if (document.activeElement === first) {
-			ev.preventDefault();
-			last.focus();
-		}
-	} else {
-		if (document.activeElement === last) {
-			ev.preventDefault();
-			first.focus();
-		}
+function attachClosedByFallback(dialog: HTMLDialogElement): void {
+	if (
+		typeof HTMLDialogElement !== "undefined" &&
+		"closedBy" in HTMLDialogElement.prototype
+	) {
+		return;
 	}
+	const isOutside = (e: PointerEvent): boolean => {
+		const r = dialog.getBoundingClientRect();
+		return (
+			e.clientX < r.left ||
+			e.clientX > r.right ||
+			e.clientY < r.top ||
+			e.clientY > r.bottom
+		);
+	};
+	let pressedOutside = false;
+	dialog.addEventListener("pointerdown", (e) => {
+		pressedOutside = isOutside(e);
+	});
+	dialog.addEventListener("pointerup", (e) => {
+		if (pressedOutside && isOutside(e)) {
+			dialog.close("");
+		}
+	});
+}
+
+interface ModalFrameConfig<TResult> {
+	readonly titleId: string;
+	readonly messageId: string;
+	readonly titleText: string;
+	readonly messageText: string;
+	readonly variantClass?: string | undefined;
+	readonly buildBody?: (
+		form: HTMLFormElement,
+		doc: Document,
+	) => {
+		focusTarget?: HTMLElement | undefined;
+		selectOnOpen?: HTMLInputElement | undefined;
+	};
+	readonly buildActions: (
+		form: HTMLFormElement,
+		doc: Document,
+		requestCancel: () => void,
+	) => {
+		focusTarget?: HTMLElement | undefined;
+		cancelBtn?: HTMLButtonElement | undefined;
+		submitBtn?: HTMLButtonElement | undefined;
+	};
+	readonly onResolve: (confirmed: boolean) => {
+		value: TResult;
+		callback?: (() => void | Promise<void>) | undefined;
+	};
+}
+
+function openModalDialog<TResult, TOpts extends object>(
+	targetOrOptions: HTMLElement | Document | TOpts,
+	maybeOptions: TOpts | undefined,
+	createConfig: (options: TOpts) => ModalFrameConfig<TResult>,
+): Promise<TResult> {
+	const { container, doc, options } = resolveTargetAndOptions(
+		targetOrOptions,
+		maybeOptions,
+	);
+	const cfg = createConfig(options);
+
+	if (activeDialogCleanup) {
+		activeDialogCleanup();
+		activeDialogCleanup = null;
+	}
+
+	container.querySelector(".rsvp-confirm-dialog")?.remove();
+
+	return new Promise<TResult>((resolve) => {
+		let settled = false;
+
+		const dialog = doc.createElement("dialog");
+		dialog.className = cfg.variantClass
+			? `rsvp-confirm-dialog ${cfg.variantClass}`
+			: "rsvp-confirm-dialog";
+		dialog.setAttribute("closedby", "any");
+		dialog.setAttribute("aria-labelledby", cfg.titleId);
+		dialog.setAttribute("aria-describedby", cfg.messageId);
+
+		const form = doc.createElement("form");
+		form.method = "dialog";
+		form.className = "rsvp-confirm-dialog__form";
+
+		const titleEl = doc.createElement("h3");
+		titleEl.id = cfg.titleId;
+		titleEl.className = "rsvp-confirm-dialog__title";
+		titleEl.textContent = cfg.titleText;
+
+		const messageEl = doc.createElement("p");
+		messageEl.id = cfg.messageId;
+		messageEl.className = "rsvp-confirm-dialog__message";
+		messageEl.textContent = cfg.messageText;
+
+		form.append(titleEl, messageEl);
+
+		const bodyResult = cfg.buildBody?.(form, doc);
+
+		const hasNativeModal = typeof dialog.showModal === "function";
+
+		function settle(confirmed: boolean): void {
+			if (settled) return;
+			settled = true;
+			if (!hasNativeModal) {
+				doc.removeEventListener("keydown", handleFallbackKey);
+			}
+			if (activeDialogCleanup === cleanupFn) {
+				activeDialogCleanup = null;
+			}
+			dialog.remove();
+			const out = cfg.onResolve(confirmed);
+			void out.callback?.();
+			resolve(out.value);
+		}
+
+		function requestCancel(): void {
+			if (hasNativeModal && dialog.open) {
+				dialog.close("cancel");
+			} else {
+				settle(false);
+			}
+		}
+
+		const actionsResult = cfg.buildActions(form, doc, requestCancel);
+		dialog.append(form);
+		container.append(dialog);
+
+		function cleanupFn(): void {
+			if (hasNativeModal && dialog.open) {
+				dialog.close("");
+			} else {
+				settle(false);
+			}
+		}
+		activeDialogCleanup = cleanupFn;
+
+		function handleFallbackKey(ev: KeyboardEvent): void {
+			if (ev.key === "Escape") {
+				ev.preventDefault();
+				ev.stopPropagation();
+				settle(false);
+			} else if (ev.key === "Enter") {
+				if (doc.activeElement === actionsResult.cancelBtn) {
+					return;
+				}
+				if (ev.isComposing || ev.keyCode === 229) return;
+				ev.preventDefault();
+				ev.stopPropagation();
+				settle(true);
+			}
+		}
+
+		const initialFocus =
+			bodyResult?.focusTarget ?? actionsResult.focusTarget;
+		if (initialFocus) {
+			initialFocus.autofocus = true;
+		}
+
+		if (hasNativeModal) {
+			attachClosedByFallback(dialog);
+			dialog.addEventListener("close", () => {
+				const rv = dialog.returnValue;
+				dialog.returnValue = "";
+				settle(rv === "confirm");
+			});
+			dialog.showModal();
+			if (bodyResult?.selectOnOpen) {
+				bodyResult.selectOnOpen.select();
+			}
+		} else {
+			dialog.setAttribute("open", "");
+			actionsResult.submitBtn?.addEventListener("click", (ev) => {
+				ev.preventDefault();
+				ev.stopPropagation();
+				settle(true);
+			});
+			form.addEventListener("submit", (ev) => {
+				ev.preventDefault();
+				settle(true);
+			});
+			dialog.addEventListener("click", (ev) => {
+				if (ev.target === dialog) {
+					settle(false);
+				}
+			});
+			doc.addEventListener("keydown", handleFallbackKey);
+			initialFocus?.focus();
+			bodyResult?.selectOnOpen?.select();
+		}
+	});
 }
 
 /**
@@ -111,135 +285,53 @@ export function showConfirmDialog(
 	targetOrOptions: HTMLElement | Document | ConfirmDialogOptions,
 	maybeOptions?: ConfirmDialogOptions,
 ): Promise<boolean> {
-	const { container, doc, options } = resolveTargetAndOptions(
-		targetOrOptions,
-		maybeOptions,
-	);
-
-	if (activeDialogCleanup) {
-		activeDialogCleanup();
-		activeDialogCleanup = null;
-	}
-
-	const existing = container.querySelector(".rsvp-confirm-dialog-backdrop");
-	existing?.remove();
-
-	return new Promise<boolean>((resolve) => {
-		let closed = false;
-
-		const backdrop = doc.createElement("div");
-		backdrop.className = "rsvp-confirm-dialog-backdrop";
-
-		const dialog = doc.createElement("div");
-		dialog.className = "rsvp-confirm-dialog";
-		dialog.setAttribute("role", "dialog");
-		dialog.setAttribute("aria-modal", "true");
-		dialog.setAttribute("aria-labelledby", "rsvp-confirm-dialog-title");
-		dialog.setAttribute("aria-describedby", "rsvp-confirm-dialog-message");
-
-		const titleEl = doc.createElement("h3");
-		titleEl.id = "rsvp-confirm-dialog-title";
-		titleEl.className = "rsvp-confirm-dialog__title";
-		titleEl.textContent = options.title;
-
-		const messageEl = doc.createElement("p");
-		messageEl.id = "rsvp-confirm-dialog-message";
-		messageEl.className = "rsvp-confirm-dialog__message";
-		messageEl.textContent = options.message;
-
-		const actions = doc.createElement("div");
-		actions.className = "rsvp-confirm-dialog__actions";
-
-		const cancelBtn = doc.createElement("button");
-		cancelBtn.type = "button";
-		cancelBtn.className =
-			"rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--cancel";
-		cancelBtn.setAttribute("data-action", "dialog-cancel");
-		cancelBtn.textContent = options.cancelText ?? "Cancel";
-
-		const confirmBtn = doc.createElement("button");
-		confirmBtn.type = "button";
+	return openModalDialog(targetOrOptions, maybeOptions, (options) => {
 		const isDanger =
 			options.variant === "danger" || options.confirmVariant === "danger";
-		const variantClass = isDanger
-			? "rsvp-confirm-dialog__btn--danger"
-			: "rsvp-confirm-dialog__btn--primary";
-		confirmBtn.className = `rsvp-confirm-dialog__btn ${variantClass}`;
-		confirmBtn.setAttribute("data-action", "dialog-confirm");
-		confirmBtn.textContent = options.confirmText ?? "Confirm";
+		return {
+			titleId: "rsvp-confirm-dialog-title",
+			messageId: "rsvp-confirm-dialog-message",
+			titleText: options.title,
+			messageText: options.message,
+			buildActions: (form, doc, requestCancel) => {
+				const actions = doc.createElement("div");
+				actions.className = "rsvp-confirm-dialog__actions";
 
-		function closeDialog(): void {
-			if (closed) return;
-			closed = true;
-			backdrop.remove();
-			doc.removeEventListener("keydown", handleKey);
-			if (activeDialogCleanup === cleanupFn) {
-				activeDialogCleanup = null;
-			}
-		}
+				const cancelBtn = doc.createElement("button");
+				cancelBtn.type = "button";
+				cancelBtn.className =
+					"rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--cancel";
+				cancelBtn.setAttribute("data-action", "dialog-cancel");
+				cancelBtn.textContent = options.cancelText ?? "Cancel";
+				cancelBtn.addEventListener("click", (ev) => {
+					ev.stopPropagation();
+					requestCancel();
+				});
 
-		function cleanupFn(): void {
-			closeDialog();
-			void options.onCancel?.();
-			resolve(false);
-		}
-		activeDialogCleanup = cleanupFn;
+				const confirmBtn = doc.createElement("button");
+				confirmBtn.type = "submit";
+				confirmBtn.value = "confirm";
+				const variantClass = isDanger
+					? "rsvp-confirm-dialog__btn--danger"
+					: "rsvp-confirm-dialog__btn--primary";
+				confirmBtn.className = `rsvp-confirm-dialog__btn ${variantClass}`;
+				confirmBtn.setAttribute("data-action", "dialog-confirm");
+				confirmBtn.textContent = options.confirmText ?? "Confirm";
 
-		function handleKey(ev: KeyboardEvent): void {
-			if (ev.key === "Escape") {
-				ev.preventDefault();
-				ev.stopPropagation();
-				closeDialog();
-				void options.onCancel?.();
-				resolve(false);
-			} else if (ev.key === "Enter") {
-				if (doc.activeElement === cancelBtn) {
-					// Let button click handle cancel
-					return;
-				}
-				ev.preventDefault();
-				ev.stopPropagation();
-				closeDialog();
-				void options.onConfirm?.();
-				resolve(true);
-			} else if (ev.key === "Tab") {
-				trapFocus(ev, dialog);
-			}
-		}
+				actions.append(cancelBtn, confirmBtn);
+				form.append(actions);
 
-		cancelBtn.addEventListener("click", (ev) => {
-			ev.stopPropagation();
-			closeDialog();
-			void options.onCancel?.();
-			resolve(false);
-		});
-
-		confirmBtn.addEventListener("click", (ev) => {
-			ev.stopPropagation();
-			closeDialog();
-			void options.onConfirm?.();
-			resolve(true);
-		});
-
-		backdrop.addEventListener("click", (ev) => {
-			if (ev.target === backdrop) {
-				closeDialog();
-				void options.onCancel?.();
-				resolve(false);
-			}
-		});
-
-		actions.append(cancelBtn, confirmBtn);
-		dialog.append(titleEl, messageEl, actions);
-		backdrop.append(dialog);
-		container.append(backdrop);
-		doc.addEventListener("keydown", handleKey);
-
-		if (isDanger) {
-			cancelBtn.focus();
-		} else {
-			confirmBtn.focus();
-		}
+				return {
+					focusTarget: isDanger ? cancelBtn : confirmBtn,
+					cancelBtn,
+					submitBtn: confirmBtn,
+				};
+			},
+			onResolve: (confirmed) => ({
+				value: confirmed,
+				callback: confirmed ? options.onConfirm : options.onCancel,
+			}),
+		};
 	});
 }
 
@@ -256,112 +348,42 @@ export function showAlertDialog(
 	targetOrOptions: HTMLElement | Document | AlertDialogOptions,
 	maybeOptions?: AlertDialogOptions,
 ): Promise<void> {
-	const { container, doc, options } = resolveTargetAndOptions(
-		targetOrOptions,
-		maybeOptions,
-	);
-
-	if (activeDialogCleanup) {
-		activeDialogCleanup();
-		activeDialogCleanup = null;
-	}
-
-	const existing = container.querySelector(".rsvp-confirm-dialog-backdrop");
-	existing?.remove();
-
-	return new Promise<void>((resolve) => {
-		let closed = false;
-
-		const backdrop = doc.createElement("div");
-		backdrop.className = "rsvp-confirm-dialog-backdrop";
-
-		const dialog = doc.createElement("div");
-		dialog.className = "rsvp-confirm-dialog";
-		if (options.variant) {
-			dialog.classList.add(`rsvp-dialog--${options.variant}`);
-		}
-		dialog.setAttribute("role", "alertdialog");
-		dialog.setAttribute("aria-modal", "true");
-		dialog.setAttribute("aria-labelledby", "rsvp-alert-dialog-title");
-		dialog.setAttribute("aria-describedby", "rsvp-alert-dialog-message");
-
-		const titleEl = doc.createElement("h3");
-		titleEl.id = "rsvp-alert-dialog-title";
-		titleEl.className = "rsvp-confirm-dialog__title";
-		titleEl.textContent =
+	return openModalDialog(targetOrOptions, maybeOptions, (options) => {
+		const titleText =
 			options.title ??
 			(options.variant === "error"
 				? "Error"
 				: options.variant === "warning"
 					? "Warning"
 					: "Notice");
+		return {
+			titleId: "rsvp-alert-dialog-title",
+			messageId: "rsvp-alert-dialog-message",
+			titleText,
+			messageText: options.message,
+			...(options.variant ? { variantClass: `rsvp-dialog--${options.variant}` } : {}),
+			buildActions: (form, doc) => {
+				const actions = doc.createElement("div");
+				actions.className = "rsvp-confirm-dialog__actions";
 
-		const messageEl = doc.createElement("p");
-		messageEl.id = "rsvp-alert-dialog-message";
-		messageEl.className = "rsvp-confirm-dialog__message";
-		messageEl.textContent = options.message;
+				const okBtn = doc.createElement("button");
+				okBtn.type = "submit";
+				okBtn.value = "confirm";
+				okBtn.className =
+					"rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--primary";
+				okBtn.setAttribute("data-action", "dialog-ok");
+				okBtn.textContent = options.okText ?? "OK";
 
-		const actions = doc.createElement("div");
-		actions.className = "rsvp-confirm-dialog__actions";
+				actions.append(okBtn);
+				form.append(actions);
 
-		const okBtn = doc.createElement("button");
-		okBtn.type = "button";
-		okBtn.className =
-			"rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--primary";
-		okBtn.setAttribute("data-action", "dialog-ok");
-		okBtn.textContent = options.okText ?? "OK";
-
-		function closeDialog(): void {
-			if (closed) return;
-			closed = true;
-			backdrop.remove();
-			doc.removeEventListener("keydown", handleKey);
-			if (activeDialogCleanup === cleanupFn) {
-				activeDialogCleanup = null;
-			}
-		}
-
-		function cleanupFn(): void {
-			closeDialog();
-			void options.onOk?.();
-			resolve();
-		}
-		activeDialogCleanup = cleanupFn;
-
-		function handleKey(ev: KeyboardEvent): void {
-			if (ev.key === "Escape" || ev.key === "Enter") {
-				ev.preventDefault();
-				ev.stopPropagation();
-				closeDialog();
-				void options.onOk?.();
-				resolve();
-			} else if (ev.key === "Tab") {
-				trapFocus(ev, dialog);
-			}
-		}
-
-		okBtn.addEventListener("click", (ev) => {
-			ev.stopPropagation();
-			closeDialog();
-			void options.onOk?.();
-			resolve();
-		});
-
-		backdrop.addEventListener("click", (ev) => {
-			if (ev.target === backdrop) {
-				closeDialog();
-				void options.onOk?.();
-				resolve();
-			}
-		});
-
-		actions.append(okBtn);
-		dialog.append(titleEl, messageEl, actions);
-		backdrop.append(dialog);
-		container.append(backdrop);
-		doc.addEventListener("keydown", handleKey);
-
-		okBtn.focus();
+				return { focusTarget: okBtn, submitBtn: okBtn };
+			},
+			onResolve: () => ({
+				value: undefined,
+				callback: options.onOk,
+			}),
+		};
 	});
 }
 
@@ -380,136 +402,65 @@ export function showPromptDialog(
 	targetOrOptions: HTMLElement | Document | PromptDialogOptions,
 	maybeOptions?: PromptDialogOptions,
 ): Promise<string | null> {
-	const { container, doc, options } = resolveTargetAndOptions(
-		targetOrOptions,
-		maybeOptions,
-	);
+	let inputEl: HTMLInputElement | undefined;
 
-	if (activeDialogCleanup) {
-		activeDialogCleanup();
-		activeDialogCleanup = null;
-	}
-
-	const existing = container.querySelector(".rsvp-confirm-dialog-backdrop");
-	existing?.remove();
-
-	return new Promise<string | null>((resolve) => {
-		let closed = false;
-
-		const backdrop = doc.createElement("div");
-		backdrop.className = "rsvp-confirm-dialog-backdrop";
-
-		const dialog = doc.createElement("div");
-		dialog.className = "rsvp-confirm-dialog";
-		dialog.setAttribute("role", "dialog");
-		dialog.setAttribute("aria-modal", "true");
-		dialog.setAttribute("aria-labelledby", "rsvp-prompt-dialog-title");
-		dialog.setAttribute("aria-describedby", "rsvp-prompt-dialog-message");
-
-		const titleEl = doc.createElement("h3");
-		titleEl.id = "rsvp-prompt-dialog-title";
-		titleEl.className = "rsvp-confirm-dialog__title";
-		titleEl.textContent = options.title;
-
-		const messageEl = doc.createElement("p");
-		messageEl.id = "rsvp-prompt-dialog-message";
-		messageEl.className = "rsvp-confirm-dialog__message";
-		messageEl.textContent = options.message;
-
-		const inputEl = doc.createElement("input");
-		inputEl.type = "text";
-		inputEl.className = "rsvp-dialog__input";
-		inputEl.value = options.defaultValue ?? "";
-		if (options.placeholder) {
-			inputEl.placeholder = options.placeholder;
-		}
-
-		const actions = doc.createElement("div");
-		actions.className = "rsvp-confirm-dialog__actions";
-
-		const cancelBtn = doc.createElement("button");
-		cancelBtn.type = "button";
-		cancelBtn.className =
-			"rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--cancel";
-		cancelBtn.setAttribute("data-action", "dialog-cancel");
-		cancelBtn.textContent = options.cancelText ?? "Cancel";
-
-		const submitBtn = doc.createElement("button");
-		submitBtn.type = "button";
-		submitBtn.className =
-			"rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--primary";
-		submitBtn.setAttribute("data-action", "dialog-confirm");
-		submitBtn.textContent = options.confirmText ?? "Submit";
-
-		function closeDialog(): void {
-			if (closed) return;
-			closed = true;
-			backdrop.remove();
-			doc.removeEventListener("keydown", handleKey);
-			if (activeDialogCleanup === cleanupFn) {
-				activeDialogCleanup = null;
+	return openModalDialog(targetOrOptions, maybeOptions, (options) => ({
+		titleId: "rsvp-prompt-dialog-title",
+		messageId: "rsvp-prompt-dialog-message",
+		titleText: options.title,
+		messageText: options.message,
+		buildBody: (form, doc) => {
+			inputEl = doc.createElement("input");
+			inputEl.type = "text";
+			inputEl.className = "rsvp-dialog__input";
+			inputEl.setAttribute("aria-label", options.title);
+			inputEl.value = options.defaultValue ?? "";
+			if (options.placeholder) {
+				inputEl.placeholder = options.placeholder;
 			}
-		}
+			form.append(inputEl);
+			return { focusTarget: inputEl, selectOnOpen: inputEl };
+		},
+		buildActions: (form, doc, requestCancel) => {
+			const actions = doc.createElement("div");
+			actions.className = "rsvp-confirm-dialog__actions";
 
-		function cleanupFn(): void {
-			closeDialog();
-			void options.onCancel?.();
-			resolve(null);
-		}
-		activeDialogCleanup = cleanupFn;
-
-		function handleKey(ev: KeyboardEvent): void {
-			if (ev.key === "Escape") {
-				ev.preventDefault();
+			const cancelBtn = doc.createElement("button");
+			cancelBtn.type = "button";
+			cancelBtn.className =
+				"rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--cancel";
+			cancelBtn.setAttribute("data-action", "dialog-cancel");
+			cancelBtn.textContent = options.cancelText ?? "Cancel";
+			cancelBtn.addEventListener("click", (ev) => {
 				ev.stopPropagation();
-				closeDialog();
-				void options.onCancel?.();
-				resolve(null);
-			} else if (ev.key === "Enter") {
-				if (doc.activeElement === cancelBtn) {
-					return;
-				}
-				ev.preventDefault();
-				ev.stopPropagation();
-				const val = inputEl.value;
-				closeDialog();
-				void options.onConfirm?.(val);
-				resolve(val);
-			} else if (ev.key === "Tab") {
-				trapFocus(ev, dialog);
+				requestCancel();
+			});
+
+			const submitBtn = doc.createElement("button");
+			submitBtn.type = "submit";
+			submitBtn.value = "confirm";
+			submitBtn.className =
+				"rsvp-confirm-dialog__btn rsvp-confirm-dialog__btn--primary";
+			submitBtn.setAttribute("data-action", "dialog-confirm");
+			submitBtn.textContent = options.confirmText ?? "Submit";
+
+			actions.append(cancelBtn, submitBtn);
+			form.append(actions);
+
+			return { cancelBtn, submitBtn };
+		},
+		onResolve: (confirmed) => {
+			if (confirmed) {
+				const val = inputEl?.value ?? "";
+				return {
+					value: val,
+					callback: options.onConfirm ? () => options.onConfirm?.(val) : undefined,
+				};
 			}
-		}
-
-		cancelBtn.addEventListener("click", (ev) => {
-			ev.stopPropagation();
-			closeDialog();
-			void options.onCancel?.();
-			resolve(null);
-		});
-
-		submitBtn.addEventListener("click", (ev) => {
-			ev.stopPropagation();
-			const val = inputEl.value;
-			closeDialog();
-			void options.onConfirm?.(val);
-			resolve(val);
-		});
-
-		backdrop.addEventListener("click", (ev) => {
-			if (ev.target === backdrop) {
-				closeDialog();
-				void options.onCancel?.();
-				resolve(null);
-			}
-		});
-
-		actions.append(cancelBtn, submitBtn);
-		dialog.append(titleEl, messageEl, inputEl, actions);
-		backdrop.append(dialog);
-		container.append(backdrop);
-		doc.addEventListener("keydown", handleKey);
-
-		inputEl.focus();
-		inputEl.select();
-	});
+			return {
+				value: null,
+				callback: options.onCancel,
+			};
+		},
+	}));
 }

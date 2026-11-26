@@ -1,3 +1,4 @@
+import { createBrandElement } from "./brand";
 import { iconFullscreen, iconFullscreenExit, iconMenu } from "./icons";
 
 export interface TopBarOptions {
@@ -37,9 +38,7 @@ export function createTopBar(doc: Document, options: TopBarOptions): TopBar {
 		options.onToggleMenu();
 	});
 
-	const brand = doc.createElement("div");
-	brand.className = "app-brand";
-	brand.innerHTML = 'RSVP <span class="app-brand-badge">SPEED</span>';
+	const brand = createBrandElement(doc);
 
 	const divider = doc.createElement("span");
 	divider.className = "top-bar-divider";
@@ -65,12 +64,9 @@ export function createTopBar(doc: Document, options: TopBarOptions): TopBar {
 	fullscreenButton.addEventListener("click", toggleFullscreen);
 
 	doc.addEventListener("fullscreenchange", () => {
-		fullscreenButton.innerHTML = "";
-		if (doc.fullscreenElement) {
-			fullscreenButton.append(iconFullscreenExit());
-		} else {
-			fullscreenButton.append(iconFullscreen());
-		}
+		fullscreenButton.replaceChildren(
+			doc.fullscreenElement ? iconFullscreenExit() : iconFullscreen(),
+		);
 	});
 
 	topBarRight.append(fullscreenButton);

@@ -182,6 +182,12 @@ describe("createControlsBar", () => {
 		if (!input) throw new Error("Input not found");
 
 		input.value = "600";
+		// IME composition Enter must not commit early
+		input.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Enter", isComposing: true }),
+		);
+		expect(onSetWpm).not.toHaveBeenCalled();
+
 		input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
 
 		expect(onSetWpm).toHaveBeenCalledWith(600);

@@ -28,7 +28,10 @@ describe("createChunkPicker", () => {
 
 		expect(handle.btn.textContent).toBe("3 WORDS ▼");
 		expect(handle.btn.getAttribute("aria-label")).toBe("Chunk size: 3 words");
-		expect(handle.btn.getAttribute("aria-haspopup")).toBe("true");
+		expect(handle.btn.getAttribute("aria-haspopup")).toBeNull();
+		expect(handle.btn.getAttribute("popovertarget")).toBe(handle.menu.id);
+		expect(handle.menu.getAttribute("popover")).toBe("auto");
+		expect(handle.menu.getAttribute("role")).toBeNull();
 		expect(handle.btn.getAttribute("aria-expanded")).toBe("false");
 
 		handle.destroy();

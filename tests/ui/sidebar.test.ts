@@ -706,7 +706,9 @@ describe("createNotesPanel", () => {
 		deleteBtn?.click();
 		const dialog = panel.element.querySelector(".rsvp-confirm-dialog");
 		expect(dialog).not.toBeNull();
-		expect(dialog?.getAttribute("role")).toBe("dialog");
+		expect(dialog?.tagName).toBe("DIALOG");
+		expect(dialog?.hasAttribute("open")).toBe(true);
+		expect(dialog?.getAttribute("role")).toBeNull();
 		expect(
 			dialog?.querySelector(".rsvp-confirm-dialog__title")?.textContent,
 		).toBe("Delete note/highlight?");

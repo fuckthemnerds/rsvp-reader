@@ -252,6 +252,14 @@ describe("attachKeyboardControls", () => {
 		expect(actions.onTogglePlay).not.toHaveBeenCalled();
 
 		modal.remove();
+
+		const nativeDialog = document.createElement("dialog");
+		nativeDialog.setAttribute("open", "");
+		document.body.append(nativeDialog);
+		fireKey(" ");
+		expect(actions.onTogglePlay).not.toHaveBeenCalled();
+
+		nativeDialog.remove();
 		fireKey(" ");
 		expect(actions.onTogglePlay).toHaveBeenCalledTimes(1);
 	});

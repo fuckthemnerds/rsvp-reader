@@ -96,7 +96,7 @@ export function assignColumns(
 
 	const boundaries = (
 		candidateGaps.length > 2
-			? [...candidateGaps].sort((a, b) => b.gap - a.gap).slice(0, 2)
+			? candidateGaps.toSorted((a, b) => b.gap - a.gap).slice(0, 2)
 			: candidateGaps
 	)
 		.map((g) => g.mid)
@@ -113,7 +113,7 @@ export function assignColumns(
 		groups[col]?.push({ ...it, column: col });
 	}
 	const sortedGroups = groups.map((g) =>
-		[...g].sort((a, b) => a.y - b.y || a.x - b.x),
+		g.toSorted((a, b) => a.y - b.y || a.x - b.x),
 	);
 	return {
 		items: sortedGroups.flat(),
@@ -358,7 +358,7 @@ export function groupLines(
 ): Line[] {
 	const hasColumns = items.some((it) => it.column !== undefined);
 	if (!hasColumns) {
-		const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+		const sorted = items.toSorted((a, b) => a.y - b.y || a.x - b.x);
 		return mergeBucketLines(sorted, lineHeight);
 	}
 	const buckets = new Map<number, PdfTextItem[]>();
@@ -373,7 +373,7 @@ export function groupLines(
 	for (const col of cols) {
 		const bucket = buckets.get(col);
 		if (!bucket) continue;
-		const sorted = [...bucket].sort((a, b) => a.y - b.y || a.x - b.x);
+		const sorted = bucket.toSorted((a, b) => a.y - b.y || a.x - b.x);
 		lines.push(...mergeBucketLines(sorted, lineHeight, col));
 	}
 	return lines;

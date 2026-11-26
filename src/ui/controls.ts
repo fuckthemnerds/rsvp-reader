@@ -2,8 +2,8 @@
  * RSVP Controls Component (Carbon v11).
  *
  * Provides:
- * 1. Chunk size control group with direct numeric input (1-7) & cycling pill.
- * 2. Highlight mode dropdown popover with all 5 modes, descriptions & active checkmarks.
+ * 1. Chunk size control group with popover picker & cycling pill.
+ * 2. Highlight mode dropdown popover with mode descriptions & active checkmarks.
  */
 
 import type { HighlightMode } from "../engine/types";
@@ -65,12 +65,23 @@ export interface ChunkControlHandle {
 	destroy(): void;
 }
 
+let popoverIdSeq = 0;
+
+function supportsNativePopover(): boolean {
+	return (
+		typeof HTMLElement !== "undefined" &&
+		"showPopover" in HTMLElement.prototype
+	);
+}
+
 export function createChunkPicker(
 	doc: Document,
 	options: ChunkControlOptions,
 ): ChunkControlHandle {
 	let wordsPerChunk = clampChunkSize(options.initialWordsPerChunk ?? 3);
 	let isOpen = false;
+	const hasPopover = supportsNativePopover();
+	const menuId = `rsvp-chunk-popover-${++popoverIdSeq}`;
 
 	const container = doc.createElement("div");
 	container.className = "rsvp-chunk-container";
@@ -78,7 +89,7 @@ export function createChunkPicker(
 	const btn = doc.createElement("button");
 	btn.type = "button";
 	btn.className = "rsvp-pill-badge rsvp-chunk-btn";
-	btn.setAttribute("aria-haspopup", "true");
+	btn.setAttribute("popovertarget", menuId);
 	btn.setAttribute("aria-expanded", "false");
 	btn.title = "Chunk size: click to choose words per chunk (or [ / ])";
 
@@ -92,18 +103,20 @@ export function createChunkPicker(
 	updateButtonLabel();
 
 	const menu = doc.createElement("div");
+	menu.id = menuId;
 	menu.className = "rsvp-chunk-menu";
-	menu.setAttribute("role", "menu");
+	menu.setAttribute("popover", "auto");
 	menu.setAttribute("aria-label", "Chunk Sizes");
-	menu.style.display = "none";
+	if (!hasPopover) {
+		menu.style.display = "none";
+	}
 
 	function renderMenu(): void {
-		menu.innerHTML = "";
+		const items: HTMLButtonElement[] = [];
 		for (const opt of CHUNK_SIZE_OPTIONS) {
 			const item = doc.createElement("button");
 			item.type = "button";
 			item.className = "rsvp-chunk-item";
-			item.setAttribute("role", "menuitem");
 			item.setAttribute("data-words", String(opt.words));
 			if (opt.words === wordsPerChunk) {
 				item.classList.add("is-active");
@@ -127,8 +140,9 @@ export function createChunkPicker(
 				close();
 			});
 
-			menu.append(item);
+			items.push(item);
 		}
+		menu.replaceChildren(...items);
 	}
 
 	function applyValue(newVal: number, trigger: boolean): void {
@@ -144,17 +158,36 @@ export function createChunkPicker(
 		}
 	}
 
+	function syncOpenState(nextOpen: boolean): void {
+		isOpen = nextOpen;
+		btn.setAttribute("aria-expanded", String(isOpen));
+		if (isOpen) {
+			renderMenu();
+		}
+	}
+
 	function open(): void {
-		isOpen = true;
+		if (hasPopover && menu.isConnected) {
+			if (!menu.matches(":popover-open")) {
+				menu.showPopover();
+			}
+			return;
+		}
 		menu.style.display = "flex";
-		btn.setAttribute("aria-expanded", "true");
-		renderMenu();
+		syncOpenState(true);
 	}
 
 	function close(): void {
-		isOpen = false;
-		menu.style.display = "none";
-		btn.setAttribute("aria-expanded", "false");
+		if (hasPopover && menu.isConnected) {
+			if (menu.matches(":popover-open")) {
+				menu.hidePopover();
+			}
+			return;
+		}
+		if (!hasPopover) {
+			menu.style.display = "none";
+		}
+		syncOpenState(false);
 	}
 
 	function toggle(): void {
@@ -165,19 +198,28 @@ export function createChunkPicker(
 		}
 	}
 
-	btn.addEventListener("click", (e) => {
-		e.stopPropagation();
-		toggle();
-	});
+	if (hasPopover) {
+		menu.addEventListener("toggle", (ev) => {
+			const nextOpen =
+				(ev as ToggleEvent).newState === "open" ||
+				menu.matches(":popover-open");
+			syncOpenState(nextOpen);
+		});
+	} else {
+		btn.addEventListener("click", (e) => {
+			e.stopPropagation();
+			toggle();
+		});
+	}
 
 	const onDocClick = (e: MouseEvent) => {
-		if (isOpen && !container.contains(e.target as Node)) {
+		if (!hasPopover && isOpen && !container.contains(e.target as Node)) {
 			close();
 		}
 	};
 
 	const onDocKeydown = (e: KeyboardEvent) => {
-		if (e.key === "Escape" && isOpen) {
+		if (!hasPopover && e.key === "Escape" && isOpen) {
 			e.stopPropagation();
 			close();
 		} else if (isOpen && (e.key === "[" || e.key === "]")) {
@@ -187,7 +229,9 @@ export function createChunkPicker(
 		}
 	};
 
-	doc.addEventListener("click", onDocClick);
+	if (!hasPopover) {
+		doc.addEventListener("click", onDocClick);
+	}
 	doc.addEventListener("keydown", onDocKeydown);
 
 	container.append(btn, menu);
@@ -209,7 +253,9 @@ export function createChunkPicker(
 			applyValue(wordsPerChunk + delta, true);
 		},
 		destroy: () => {
-			doc.removeEventListener("click", onDocClick);
+			if (!hasPopover) {
+				doc.removeEventListener("click", onDocClick);
+			}
 			doc.removeEventListener("keydown", onDocKeydown);
 			container.remove();
 		},
@@ -242,6 +288,8 @@ export function createHighlightControl(
 ): HighlightMenuHandle {
 	let currentMode: HighlightMode = options.initialMode ?? "orp";
 	let isOpen = false;
+	const hasPopover = supportsNativePopover();
+	const menuId = `rsvp-highlight-popover-${++popoverIdSeq}`;
 
 	const container = doc.createElement("div");
 	container.className = "rsvp-highlight-container";
@@ -251,22 +299,24 @@ export function createHighlightControl(
 	pill.className = "rsvp-pill-badge rsvp-mode-pill";
 	pill.textContent = currentMode.toUpperCase();
 	pill.title = "Highlight mode: click to choose mode";
-	pill.setAttribute("aria-haspopup", "true");
+	pill.setAttribute("popovertarget", menuId);
 	pill.setAttribute("aria-expanded", "false");
 
 	const menu = doc.createElement("div");
+	menu.id = menuId;
 	menu.className = "rsvp-highlight-menu";
-	menu.setAttribute("role", "menu");
+	menu.setAttribute("popover", "auto");
 	menu.setAttribute("aria-label", "Highlight Modes");
-	menu.style.display = "none";
+	if (!hasPopover) {
+		menu.style.display = "none";
+	}
 
 	function renderMenu(): void {
-		menu.innerHTML = "";
+		const items: HTMLButtonElement[] = [];
 		for (const opt of HIGHLIGHT_MODE_DEFS) {
 			const item = doc.createElement("button");
 			item.type = "button";
 			item.className = "rsvp-highlight-item";
-			item.setAttribute("role", "menuitem");
 			item.setAttribute("data-mode", opt.id);
 			if (opt.id === currentMode) {
 				item.classList.add("is-active");
@@ -300,21 +350,41 @@ export function createHighlightControl(
 				close();
 			});
 
-			menu.append(item);
+			items.push(item);
+		}
+		menu.replaceChildren(...items);
+	}
+
+	function syncOpenState(nextOpen: boolean): void {
+		isOpen = nextOpen;
+		pill.setAttribute("aria-expanded", String(isOpen));
+		if (isOpen) {
+			renderMenu();
 		}
 	}
 
 	function open(): void {
-		isOpen = true;
+		if (hasPopover && menu.isConnected) {
+			if (!menu.matches(":popover-open")) {
+				menu.showPopover();
+			}
+			return;
+		}
 		menu.style.display = "flex";
-		pill.setAttribute("aria-expanded", "true");
-		renderMenu();
+		syncOpenState(true);
 	}
 
 	function close(): void {
-		isOpen = false;
-		menu.style.display = "none";
-		pill.setAttribute("aria-expanded", "false");
+		if (hasPopover && menu.isConnected) {
+			if (menu.matches(":popover-open")) {
+				menu.hidePopover();
+			}
+			return;
+		}
+		if (!hasPopover) {
+			menu.style.display = "none";
+		}
+		syncOpenState(false);
 	}
 
 	function toggle(): void {
@@ -333,26 +403,37 @@ export function createHighlightControl(
 		}
 	}
 
-	pill.addEventListener("click", (e) => {
-		e.stopPropagation();
-		toggle();
-	});
+	if (hasPopover) {
+		menu.addEventListener("toggle", (ev) => {
+			const nextOpen =
+				(ev as ToggleEvent).newState === "open" ||
+				menu.matches(":popover-open");
+			syncOpenState(nextOpen);
+		});
+	} else {
+		pill.addEventListener("click", (e) => {
+			e.stopPropagation();
+			toggle();
+		});
+	}
 
 	const onDocClick = (e: MouseEvent) => {
-		if (isOpen && !container.contains(e.target as Node)) {
+		if (!hasPopover && isOpen && !container.contains(e.target as Node)) {
 			close();
 		}
 	};
 
 	const onDocKeydown = (e: KeyboardEvent) => {
-		if (e.key === "Escape" && isOpen) {
+		if (!hasPopover && e.key === "Escape" && isOpen) {
 			e.stopPropagation();
 			close();
 		}
 	};
 
-	doc.addEventListener("click", onDocClick);
-	doc.addEventListener("keydown", onDocKeydown);
+	if (!hasPopover) {
+		doc.addEventListener("click", onDocClick);
+		doc.addEventListener("keydown", onDocKeydown);
+	}
 
 	container.append(pill, menu);
 
@@ -367,8 +448,10 @@ export function createHighlightControl(
 		getMode: () => currentMode,
 		setMode,
 		destroy: () => {
-			doc.removeEventListener("click", onDocClick);
-			doc.removeEventListener("keydown", onDocKeydown);
+			if (!hasPopover) {
+				doc.removeEventListener("click", onDocClick);
+				doc.removeEventListener("keydown", onDocKeydown);
+			}
 			container.remove();
 		},
 	};
