@@ -30,7 +30,7 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 - [x] **Phase 23: Critical Runtime Bug Fixes** — Fix EPUB worker `DOMParser` crash, PDF multi-column ordering & 300-DPI OCR scaling, chunk `paragraphEnd` boundaries, Readability inline-tag splitting, `.txt` import, annotation tombstone sync & safe conflict cleanup, pause-view touch/wheel isolation, keyboard modifier/modal guards, active-book deletion, XSS & dialog overload bugs, and Rust/Nix GTK3/NVIDIA/curl fixes
 - [x] **Phase 24: Performance, Settings Persistence & Security Hardening** — Main-bundle code splitting (`worker-client`), `viewport.ts` reflow reduction, `pause-view` O(1)/windowed rendering, Dashboard N+1 & token-based progress fix, paused write-storm elimination, token caching, Default Starting WPM & full settings persistence, native Tauri exports, real DOMPurify for EPUB, Rust path scoping & `/nix/store` short-circuit, SQLite WAL + transactional backup import, and Sync Folder deduplication
 - [x] **Phase 25: Codebase Pruning, Offline Fonts, Spec Sync & CI** — Remove unwired WebView iframe clipper & browser extension scaffolding, prune unused npm/Rust deps/plugins/commands/icons/aliases/browser fallbacks, trim typography dropdown to bundled fonts + system stacks, sync `AGENTS.md` to streamlined Phase 14 UI, unify on Biome (0 warnings), fix `verify-rsvp.cjs` & move to `scripts/`, and add GitHub Actions CI + coverage gates
-- [ ] **Phase 26: Real Android Tauri v2 Target & Share Intent Plugin** — Initialize real Tauri v2 Android scaffolding (`src-tauri/gen/android/`), replace nonexistent `AndroidActivity` API with real JNI/Kotlin `ACTION_SEND` + `VIEW` intent bridge, gate `open_devtools()` with `#[cfg(desktop)]`, and document/verify Android APK build & Syncthing SAF/storage flow
+- [x] **Phase 26: Real Android Tauri v2 Target & Share Intent Plugin** — Repeatable Tauri v2 Android scaffolding & idempotent patcher (`scripts/patch-android-project.mjs`), real Kotlin/Rust `ShareIntentPlugin` (`ACTION_SEND` + `ACTION_VIEW` intent bridge with `read_shared_file` allowlist & runtime `shared-intent` events), `#[cfg(all(debug_assertions, desktop))]` devtools gating, `android-check` CI job, and Android build/intent docs (`docs/android-build.md`)
 
 ## Phase Details
 
@@ -359,10 +359,12 @@ RSVP Reader is a substantially implemented brownfield codebase (Phases 1–6 of 
 **Success Criteria** (what must be TRUE):
   1. `src-tauri/src/lib.rs` gates `window.open_devtools()` with `#[cfg(all(debug_assertions, desktop))]` and replaces the nonexistent `tauri::plugin::android::activity::AndroidActivity` import with a valid Tauri v2 Android plugin/JNI bridge (or clean `android` module) that compiles under Android targets.
   2. Android project scaffolding (`src-tauri/gen/android/` or documented repeatable init/patch script + manifest/Kotlin intent receiver) wires `ACTION_SEND` (`text/plain`) and `ACTION_VIEW` (EPUB/PDF) into `get_initial_shared_text` / runtime event delivery and passes Rust checks cleanly.
+**Plans**: 2 executed (`26-01`, `26-02`, verified)
+**Status**: ✅ Complete
 
 ## Progress
 
 **Execution Order:**
 Phases execute in numeric order: 1 → ... → 22 → 23 → 24 → 25 → 26
 
-[██████████] 96% (25/26 phases complete)
+[██████████] 100% (26/26 phases complete)

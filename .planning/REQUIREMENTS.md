@@ -161,8 +161,8 @@
 
 ### Real Android Tauri v2 Target & Share Intent Plugin (Phase 26)
 
-- [ ] **ANDR-01**: Gate `open_devtools()` with `#[cfg(all(debug_assertions, desktop))]` and replace nonexistent `AndroidActivity` with a valid Tauri v2 Android JNI/Kotlin bridge
-- [ ] **ANDR-02**: Wire Android Tauri v2 target scaffolding and `ACTION_SEND` / `ACTION_VIEW` intent delivery end-to-end with verified build/test documentation
+- [x] **ANDR-01**: Gate `open_devtools()` with `#[cfg(all(debug_assertions, desktop))]` and replace nonexistent `AndroidActivity` with a valid Tauri v2 Android JNI/Kotlin bridge
+- [x] **ANDR-02**: Wire Android Tauri v2 target scaffolding and `ACTION_SEND` / `ACTION_VIEW` intent delivery end-to-end with verified build/test documentation
 
 ### Future
 
@@ -276,8 +276,8 @@
 | CLEAN-03 | Phase 25 | Complete |
 | CLEAN-04 | Phase 25 | Complete |
 | CLEAN-05 | Phase 25 | Complete |
-| ANDR-01 | Phase 26 | Pending |
-| ANDR-02 | Phase 26 | Pending |
+| ANDR-01 | Phase 26 | Complete |
+| ANDR-02 | Phase 26 | Complete |
 
 **Coverage:**
 - Requirements: 93 total
@@ -286,4 +286,4 @@
 
 ---
 *Requirements defined: 2026-10-25*
-*Last updated: 2026-11-26 — Phase 25 requirements (`CLEAN-01`–`CLEAN-05`) completed & verified*
+*Last updated: 2026-11-26 — All 26 phases (93/93 requirements) completed & verified*

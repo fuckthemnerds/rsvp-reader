@@ -12,7 +12,7 @@ If everything else fails, the RSVP viewport must keep the pivot glyph pinned to 
 
 ### Validated
 
-<!-- Verified through Phases 1–25. -->
+<!-- Verified through Phases 1–26. -->
 - ✓ RSVP engine: `Intl.Segmenter` tokenizer, multi-word chunker (1–7 engine / 1–4 streamlined UI, punctuation/line/paragraph/width stops), ORP pivot math, cadence controller, WPM step/clamp/numeric entry (default 300) — `src/engine/*`
 - ✓ Three-column anti-jitter ORP grid with `ResizeObserver` zero-reflow sizing verified by Playwright (`<=0.05px` desktop + mobile viewports) — `src/ui/viewport.ts`, `scripts/verify-rsvp.cjs`, `scripts/verify-mobile-rsvp.cjs`
 - ✓ Worker-thread ingest offloading EPUB/PDF/OCR & 10 MB MD5 hashing from main thread (main bundle < 250 KB, 500-page benchmark < 1.5 s) — `src/ingest/*`
@@ -25,11 +25,12 @@ If everything else fails, the RSVP viewport must keep the pivot glyph pinned to 
 - ✓ Server-free Syncthing local folder sync with canonicalized `set_sync_root` path scoping, atomic writes, pull-on-open, close flush (`onCloseRequested`), tombstone notes sync, and interactive conflict resolution dialog — `src/sync/*`, `src/ui/conflict-dialog.ts`
 - ✓ Mobile-responsive UI & touch HUD (360px–960px portrait & landscape, zero horizontal overflow) — `src/ui/touch.ts`, `src/styles/mobile.css`
 - ✓ Native Web scraping & text sharing (Readability + `DOMPurify`, Rust `fetch_url` + `curl -fsL`, Android `ACTION_SEND`/CLI intake) — `src/scraper/*`
-- ✓ Biome zero-warning lint & format + strict TypeScript + GitHub Actions CI + expanded coverage thresholds — `biome.json`, `tsconfig.json`, `vitest.config.ts`, `.github/workflows/ci.yml`
+- ✓ Biome zero-warning lint & format + strict TypeScript + GitHub Actions CI (`frontend`, `rust`, `android-check`, `e2e`) + expanded coverage gates — `biome.json`, `tsconfig.json`, `vitest.config.ts`, `.github/workflows/ci.yml`
+- ✓ Android Tauri v2 target & Share/View intent bridge: `ShareIntentPlugin.kt` + `src-tauri/src/share_intent.rs` (`ACTION_SEND` text/URL/EPUB/PDF & `ACTION_VIEW` with allowlisted `read_shared_file` and warm-start `shared-intent` events), `#[cfg(all(debug_assertions, desktop))]` devtools gating, idempotent `scripts/patch-android-project.mjs`, and `docs/android-build.md`
 
 ### Active
 
-- [ ] Phase 26: Real Android Tauri v2 Target & Share Intent Plugin (`ANDR-01`, `ANDR-02`)
+- None — all 26 roadmap phases complete (`93/93` requirements verified)
 
 ### Out of Scope
 
@@ -40,7 +41,7 @@ If everything else fails, the RSVP viewport must keep the pivot glyph pinned to 
 
 ## Context
 
-- Complete TypeScript + Rust application with 690+ Vitest tests across 47 files, 14 Rust unit tests, and desktop/mobile Playwright E2E gates.
+- Complete TypeScript + Rust application with 701 Vitest tests across 48 files, 19 Rust unit tests, and desktop/mobile Playwright E2E gates.
 - Locked product spec: `AGENTS.md` (source of truth for engine math, streamlined UI, input map, typography, and Wayland/Android traps).
 - Rust toolchain and Node/Biome accessible via `nix-shell shell.nix`.
 
@@ -69,4 +70,4 @@ If everything else fails, the RSVP viewport must keep the pivot glyph pinned to 
 | `commit_docs: false` | User chose local-only planning docs | Complete |
 
 ---
-*Last updated: 2026-11-26 after Phase 25 pruning & spec sync*
+*Last updated: 2026-11-26 after Phase 26 completion (all 26 roadmap phases verified)*
