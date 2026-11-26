@@ -5,6 +5,8 @@ commands.allow = [
   "fetch_url",
   "hash_file_md5",
   "get_initial_shared_text",
+  "get_initial_shared_intent",
+  "read_shared_file",
   "sync_read",
   "sync_write",
   "sync_delete",

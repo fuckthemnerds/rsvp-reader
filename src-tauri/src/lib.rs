@@ -1,5 +1,7 @@
-#[cfg(debug_assertions)]
 use tauri::Manager;
+
+pub mod share_intent;
+pub use share_intent::extract_shared_text_from_args;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -10,10 +12,13 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(share_intent::init())
         .invoke_handler(tauri::generate_handler![
             fetch_url,
             hash_file_md5,
             get_initial_shared_text,
+            get_initial_shared_intent,
+            read_shared_file,
             sync_read,
             sync_write,
             sync_delete,
@@ -24,15 +29,9 @@ pub fn run() {
             get_platform_diagnostics
         ])
         .setup(|_app| {
-            #[cfg(debug_assertions)]
-            {
-                let window = _app.get_webview_window("main").unwrap();
+            #[cfg(all(debug_assertions, desktop))]
+            if let Some(window) = _app.get_webview_window("main") {
                 window.open_devtools();
-            }
-            #[cfg(target_os = "android")]
-            {
-                // Android Share Intent handling is configured via AndroidManifest.xml
-                // The plugin handles ACTION_SEND for text/plain
             }
             Ok(())
         })
@@ -166,47 +165,23 @@ fn hash_file_md5(path: String) -> Result<String, String> {
     Ok(format!("{:x}", digest))
 }
 
-pub fn extract_shared_text_from_args(args: &[String]) -> Option<String> {
-    for (i, arg) in args.iter().enumerate() {
-        if (arg == "--shared-text" || arg == "--share") && i + 1 < args.len() {
-            return Some(args[i + 1].clone());
-        }
-        if let Some(stripped) = arg.strip_prefix("--shared-text=") {
-            return Some(stripped.to_string());
-        }
-        if let Some(stripped) = arg.strip_prefix("--share=") {
-            return Some(stripped.to_string());
-        }
-    }
-    for arg in args.iter().skip(1) {
-        if arg.starts_with("http://") || arg.starts_with("https://") {
-            return Some(arg.clone());
-        }
-    }
-    None
+#[tauri::command]
+fn get_initial_shared_text(app: tauri::AppHandle) -> Option<String> {
+    share_intent::take_initial_shared_text(&app)
 }
 
 #[tauri::command]
-fn get_initial_shared_text() -> Option<String> {
-    #[cfg(target_os = "android")]
-    {
-        use tauri::plugin::android::activity::AndroidActivity;
-        let activity = AndroidActivity::new();
-        let intent = activity.get_intent();
-        if let Some(action) = intent.get_action() {
-            if action == "android.intent.action.SEND" {
-                if let Some(text) = intent.get_string_extra("android.intent.extra.TEXT") {
-                    return Some(text);
-                }
-                if let Some(url) = intent.get_string_extra("android.intent.extra.STREAM") {
-                    return Some(url.to_string());
-                }
-            }
-        }
-    }
+fn get_initial_shared_intent(app: tauri::AppHandle) -> Option<share_intent::SharedIntentPayload> {
+    share_intent::take_initial_shared_intent(&app)
+}
 
-    let args: Vec<String> = std::env::args().collect();
-    extract_shared_text_from_args(&args)
+#[tauri::command]
+fn read_shared_file(app: tauri::AppHandle, path: String) -> Result<tauri::ipc::Response, String> {
+    let state = app
+        .try_state::<share_intent::ShareIntentState>()
+        .ok_or_else(|| "ShareIntentState is not initialized".to_string())?;
+    let bytes = state.read_allowed_file(&path)?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 use std::fs;
@@ -707,7 +682,9 @@ mod tests {
 
     #[test]
     fn test_get_initial_shared_text_does_not_panic() {
-        let _ = get_initial_shared_text();
+        let state = share_intent::ShareIntentState::default();
+        assert_eq!(state.take_next_text(), None);
+        assert_eq!(share_intent::extract_shared_intent_from_args(&[]), None);
     }
 
     #[test]
