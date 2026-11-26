@@ -307,6 +307,24 @@ export async function startupApp(
 	}
 }
 
+export async function syncBookNotes(
+	bookId: string,
+	annotations: readonly Annotation[],
+	syncEngine: SyncEngine,
+): Promise<void> {
+	if (!syncEngine.isConfigured()) return;
+	try {
+		const allAnnos = await getAllAnnotationsForBookIncludingDeleted(bookId);
+		await syncNotesWithRemote(
+			bookId,
+			allAnnos.length > 0 ? allAnnos : annotations,
+			syncEngine.getTransport(),
+		);
+	} catch {
+		// ignore background notes sync failures
+	}
+}
+
 export function persistReadingProgress(
 	bookId: string,
 	chunkIndex: number,
@@ -315,6 +333,7 @@ export function persistReadingProgress(
 	wpm: number,
 	annotations: Annotation[],
 	syncEngine: SyncEngine,
+	options?: { syncNotes?: boolean },
 ): void {
 	void saveProgress({
 		bookId,
@@ -335,16 +354,8 @@ export function persistReadingProgress(
 		version: 1,
 	};
 	syncEngine.queueSave(syncState);
-	if (syncEngine.isConfigured()) {
-		void getAllAnnotationsForBookIncludingDeleted(bookId)
-			.then((allAnnos) =>
-				syncNotesWithRemote(
-					bookId,
-					allAnnos.length > 0 ? allAnnos : annotations,
-					syncEngine.getTransport(),
-				),
-			)
-			.catch(() => {});
+	if (options?.syncNotes === true) {
+		void syncBookNotes(bookId, annotations, syncEngine);
 	}
 }
 

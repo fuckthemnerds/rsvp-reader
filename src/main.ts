@@ -18,7 +18,7 @@ import { buildChunks, findChunkIndexForToken } from "./engine/chunk";
 import type { Player, PlayerState } from "./engine/player";
 import { createPlayer, createRealClock } from "./engine/player";
 import { tokenizeParagraphs } from "./engine/tokenize";
-import type { Chunk, HighlightMode, SourceLocator } from "./engine/types";
+import type { Chunk, HighlightMode, SourceLocator, Token } from "./engine/types";
 import { DEFAULT_WPM, stepWpm } from "./engine/wpm";
 import type { DocumentBook, Paragraph } from "./ingest/types";
 import {
@@ -67,6 +67,73 @@ let sidebar: ReturnType<typeof createSidebar> | undefined;
 let activeView: "hub" | "reader" = "reader";
 let hubView: ReturnType<typeof createHubView> | undefined;
 let isRebuilding = false;
+let wasPlaying = false;
+
+interface PendingProgressPayload {
+	readonly bookId: string;
+	readonly chunkIndex: number;
+	readonly tokenIndex: number;
+	readonly locator: SourceLocator;
+	readonly wpm: number;
+}
+
+const tokenCache = new Map<
+	string,
+	{ readonly paragraphs: readonly Paragraph[]; readonly tokens: readonly Token[] }
+>();
+
+function getCachedTokens(
+	bookId: string,
+	bookParagraphs: readonly Paragraph[],
+): readonly Token[] {
+	const cached = tokenCache.get(bookId);
+	if (cached && cached.paragraphs === bookParagraphs) {
+		return cached.tokens;
+	}
+	const tokens = tokenizeParagraphs(bookParagraphs);
+	tokenCache.set(bookId, { paragraphs: bookParagraphs, tokens });
+	return tokens;
+}
+
+let progressWriteTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingProgressPayload: PendingProgressPayload | null = null;
+let lastPersistedKey = "";
+
+function flushPendingProgress(options?: { syncNotes?: boolean }): void {
+	if (progressWriteTimer !== null) {
+		clearTimeout(progressWriteTimer);
+		progressWriteTimer = null;
+	}
+	const payload = pendingProgressPayload;
+	if (!payload) return;
+	pendingProgressPayload = null;
+	lastPersistedKey = `${payload.bookId}:${payload.tokenIndex}:${payload.wpm}`;
+	persistReadingProgress(
+		payload.bookId,
+		payload.chunkIndex,
+		payload.tokenIndex,
+		payload.locator,
+		payload.wpm,
+		bookAnnotations,
+		syncEngine,
+		options,
+	);
+}
+
+function scheduleProgressWrite(payload: PendingProgressPayload): void {
+	const key = `${payload.bookId}:${payload.tokenIndex}:${payload.wpm}`;
+	if (key === lastPersistedKey && pendingProgressPayload === null) {
+		return;
+	}
+	pendingProgressPayload = payload;
+	if (progressWriteTimer !== null) {
+		clearTimeout(progressWriteTimer);
+	}
+	progressWriteTimer = setTimeout(() => {
+		progressWriteTimer = null;
+		flushPendingProgress({ syncNotes: false });
+	}, 250);
+}
 
 export const syncEngine = createSyncEngine();
 const sessionTracker = createSessionTracker();
@@ -177,6 +244,9 @@ function render(state: PlayerState): void {
 			true;
 	pauseCue.style.display = state.playing || isContextOpen ? "none" : "";
 
+	const transitionedToPaused = wasPlaying && !state.playing;
+	wasPlaying = state.playing;
+
 	if (idx >= 0 && state.chunk) {
 		const tok = state.chunk.tokens[0];
 		const loc: SourceLocator = tok
@@ -184,16 +254,20 @@ function render(state: PlayerState): void {
 			: { kind: "cfi" as const, cfi: "" };
 		if (!state.playing && !isRebuilding) {
 			sessionTracker.end(currentBookId, state, state.chunk);
-			persistReadingProgress(
-				currentBookId,
-				idx,
-				tok?.index ?? 0,
-				loc,
-				state.wpm,
-				bookAnnotations,
-				syncEngine,
-			);
-		} else if (!sessionTracker.isTracking()) {
+			const payload: PendingProgressPayload = {
+				bookId: currentBookId,
+				chunkIndex: idx,
+				tokenIndex: tok?.index ?? 0,
+				locator: loc,
+				wpm: state.wpm,
+			};
+			if (transitionedToPaused) {
+				pendingProgressPayload = payload;
+				flushPendingProgress({ syncNotes: true });
+			} else {
+				scheduleProgressWrite(payload);
+			}
+		} else if (state.playing && !sessionTracker.isTracking()) {
 			sessionTracker.start(state, state.chunk);
 		}
 	}
@@ -204,7 +278,10 @@ function rebuild(initialTokenIndex = 0): void {
 	try {
 		player?.destroy();
 		viewport.element.dataset.chunkWords = String(wordsPerChunk);
-		chunks = buildChunks(tokenizeParagraphs(paragraphs), wordsPerChunk);
+		chunks = buildChunks(
+			getCachedTokens(currentBookId, paragraphs),
+			wordsPerChunk,
+		);
 		player = createPlayer({
 			chunks,
 			clock: createRealClock(),
@@ -290,10 +367,7 @@ const bookLoader: BookLoader = createBookLoader({
 				conflict.stateConflicts[0] ?? conflict.notesConflicts[0],
 			local: {
 				tokenIndex: conflict.localState.tokenIndex,
-				totalTokens: paragraphs.reduce(
-					(sum, p) => sum + p.text.split(/\s+/).length,
-					0,
-				),
+				totalTokens: getCachedTokens(currentBookId, paragraphs).length,
 				lastModified: conflict.localState.lastModified,
 				annotationCount: conflict.localAnnotations.length,
 				wpm: conflict.localState.wpm,
@@ -302,10 +376,7 @@ const bookLoader: BookLoader = createBookLoader({
 				tokenIndex:
 					conflict.remoteConflictState?.tokenIndex ??
 					conflict.localState.tokenIndex,
-				totalTokens: paragraphs.reduce(
-					(sum, p) => sum + p.text.split(/\s+/).length,
-					0,
-				),
+				totalTokens: getCachedTokens(currentBookId, paragraphs).length,
 				lastModified: conflict.remoteConflictState?.lastModified ?? Date.now(),
 				annotationCount: conflict.remoteConflictAnnotations?.length ?? 0,
 				wpm: conflict.remoteConflictState?.wpm ?? conflict.localState.wpm,
@@ -313,6 +384,17 @@ const bookLoader: BookLoader = createBookLoader({
 		});
 	},
 	onBookLoaded: (loaded) => {
+		if (loaded.bookId !== currentBookId) {
+			flushPendingProgress({ syncNotes: false });
+		} else {
+			if (progressWriteTimer !== null) {
+				clearTimeout(progressWriteTimer);
+				progressWriteTimer = null;
+			}
+			pendingProgressPayload = null;
+		}
+		lastPersistedKey = "";
+		wasPlaying = false;
 		currentBookId = loaded.bookId;
 		currentBookTitle = loaded.title;
 		topBar.setTitle(loaded.title);
@@ -335,6 +417,7 @@ export const loadDocumentBook = (
 export const getCurrentBookId = (): string => currentBookId;
 
 export async function handleBookDeleted(deletedBookId: string): Promise<void> {
+	tokenCache.delete(deletedBookId);
 	if (deletedBookId === currentBookId) {
 		if (player?.getState().playing) {
 			player.pause();
@@ -411,7 +494,10 @@ window.addEventListener("blur", onBlur);
 doc.addEventListener("visibilitychange", () => {
 	if (doc.visibilityState !== "visible") onBlur();
 });
-window.addEventListener("beforeunload", () => void syncEngine.flush());
+window.addEventListener("beforeunload", () => {
+	flushPendingProgress({ syncNotes: false });
+	void syncEngine.flush();
+});
 
 rebuild();
 if (player === undefined) throw new Error("player failed to initialize");
