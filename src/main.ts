@@ -16,6 +16,10 @@ import {
 	syncBookNotes,
 } from "./app/book-loader";
 import { registerCloseFlushHandler } from "./app/close-flush";
+import {
+	handleSharedIntentPayload,
+	registerSharedIntentListener,
+} from "./app/shared-intent";
 import { SAMPLE_BOOK } from "./data/sample-book";
 import { buildChunks, findChunkIndexForToken } from "./engine/chunk";
 import type { Player, PlayerState } from "./engine/player";
@@ -713,4 +717,19 @@ async function restoreReaderSettings(): Promise<void> {
 	}
 }
 
-void startupApp(syncEngine, loadDocumentBook, restoreReaderSettings);
+void registerSharedIntentListener(async (payload) => {
+	const ok = await handleSharedIntentPayload(payload, {
+		onBook: async (book) => {
+			await saveBook(book);
+			await loadDocumentBook(book);
+		},
+		onImportBytes: bookLoader.handleRawFileImport,
+	});
+	if (ok) {
+		setView("reader");
+	}
+});
+
+void startupApp(syncEngine, loadDocumentBook, restoreReaderSettings, {
+	onImportRawFile: bookLoader.handleRawFileImport,
+});

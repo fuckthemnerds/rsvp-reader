@@ -3,10 +3,10 @@
 Cross-platform RSVP (Rapid Serial Visual Presentation) speed reader: Linux Wayland (AMD + NVIDIA)
 and Android (Tauri v2). One codebase.
 
-**Status: Brownfield implementation. 25 phases completed, 690+ Vitest tests & 14 Rust unit tests passing, Nix-based Rust/Cargo + Node toolchain available.**
+**Status: Brownfield implementation. All 26 roadmap phases completed, Vitest + Rust + Playwright suites passing, Nix-based Rust/Cargo + Node toolchain available.**
 Tooling pinned (`typescript@7.0.2`, `vite@8.3.4`, `vitest@5.0.5`, `@biomejs/biome@2.6.3`). Full application code implemented
 across `src/` (engine, UI, ingest, storage, sync, scraper) and verified against Playwright jitter/mobile and Vitest/Cargo suites.
-Everything below is the locked product/architecture spec handed down by the user (updated through Phase 25). Treat it as the
+Everything below is the locked product/architecture spec handed down by the user (updated through Phase 26). Treat it as the
 source of truth, not as suggestions to be re-litigated.
 
 ---
@@ -31,6 +31,9 @@ All Node/npm/Cargo commands must run inside `nix-shell shell.nix` when not alrea
 | `npm run test:rust` | Run `cargo test` inside `nix-shell shell.nix` (do NOT call from inside an outer `nix-shell`) |
 | `npm run test:jitter` | Playwright desktop anti-jitter + keyboard toggle E2E gate (`scripts/verify-rsvp.cjs`) |
 | `npm run test:mobile` | Playwright mobile responsive + anti-jitter E2E gate (`scripts/verify-mobile-rsvp.cjs`) |
+| `npm run android:init` | Initialize Tauri v2 Android Gradle project (`src-tauri/gen/android/`) |
+| `npm run android:patch` | Apply tracked `ShareIntentPlugin.kt`, `AndroidManifest.xml`, and ProGuard rules idempotently (`scripts/patch-android-project.mjs`) |
+| `npm run android:build` | Patch Android project and build APK/AAB (`npx tauri android build`) |
 
 `tsconfig.json` is deliberately strict: `noUncheckedIndexedAccess`, `noImplicitOverride`, `verbatimModuleSyntax`,
 and `exactOptionalPropertyTypes` are on. Token/chunk code indexes arrays constantly, so handle `undefined` explicitly.
@@ -161,7 +164,7 @@ While actively reading (`body.is-reading`), chrome (`.top-bar`, `.controls-wrapp
 **Web & text clipping — active Tauri routes (all funnel through DOMPurify + Mozilla Readability):**
 1. Direct URL paste bar → native Rust HTTP `fetch_url` (with `curl -fsL` fallback).
 2. Direct plain-text paste → HTML-escaped `<p>` ingestion without network calls.
-3. Android `ACTION_SEND` `text/plain` intent & CLI `--shared-text` / `--share` / URL arguments (`get_initial_shared_text`).
+3. Android `ACTION_SEND` (`text/plain`, EPUB, PDF) & `ACTION_VIEW` (EPUB, PDF, text) intents via Kotlin `ShareIntentPlugin.kt` (`get_initial_shared_intent`, `get_initial_shared_text`, `read_shared_file`, runtime `shared-intent` event) + CLI `--shared-text` / `--share` / URL / file arguments. See [android-build.md](docs/android-build.md).
 *(Unwired iframe WebView clipper and browser-extension scaffolding were removed in Phase 25.)*
 
 ---

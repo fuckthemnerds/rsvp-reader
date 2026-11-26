@@ -128,13 +128,32 @@ export async function ingestAndroidShare(
 			lines.length > 1
 				? lines.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n")
 				: `<p>${escapeHtml(input.text.trim())}</p>`;
+		const trimmedTitle = input.title?.trim();
+		const head = trimmedTitle
+			? `<head><title>${escapeHtml(trimmedTitle)}</title></head>`
+			: "";
 		const clip: RawClip = {
-			html: `<html><body>${html}</body></html>`,
+			html: `<html>${head}<body>${html}</body></html>`,
 			url: input.url ?? "android-share:text",
 			timestamp: Date.now(),
 			route: "android-share",
 		};
-		return processWebClip(clip);
+		const res = await processWebClip(clip);
+		if (res.ok && trimmedTitle) {
+			const updatedChapters = res.book.chapters.map((ch) => ({
+				...ch,
+				title: trimmedTitle,
+			}));
+			return {
+				ok: true,
+				book: {
+					...res.book,
+					title: trimmedTitle,
+					chapters: updatedChapters,
+				},
+			};
+		}
+		return res;
 	}
 	if (input.url) {
 		return fetchAndIngestUrl(input.url, options);

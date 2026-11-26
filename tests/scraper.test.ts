@@ -102,6 +102,32 @@ describe("Web clip processor", () => {
 			"This is an article shared",
 		);
 	});
+
+	it("preserves Android share subject as book title while HTML-escaping special chars", async () => {
+		const sharedText =
+			"Shared paragraph body explaining RSVP focal presentation without horizontal jitter.";
+		const res = await ingestAndroidShare({
+			text: sharedText,
+			title: "Shared Subject",
+		});
+		expect(res.ok).toBe(true);
+		if (res.ok) {
+			expect(res.book.title).toBe("Shared Subject");
+			expect(res.book.chapters[0]?.title).toBe("Shared Subject");
+		}
+
+		const escapedTitle = '</title><p>Injected</p> & "Title"';
+		const escapedRes = await ingestAndroidShare({
+			text: sharedText,
+			title: escapedTitle,
+		});
+		expect(escapedRes.ok).toBe(true);
+		if (escapedRes.ok) {
+			expect(escapedRes.book.title).toBe(escapedTitle);
+			expect(escapedRes.book.paragraphs).toHaveLength(1);
+			expect(escapedRes.book.paragraphs[0]?.text).not.toContain("Injected");
+		}
+	});
 });
 
 describe("fetchAndIngestUrl pipeline", () => {

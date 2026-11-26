@@ -47,7 +47,7 @@ For sideloaded builds on Android 11+:
 As noted in `AGENTS.md`:
 - The development environment uses `nix-shell shell.nix` to provide pinned Node.js (`v24.21.0`), `npm` (`11.19.0`), `rustc`, `cargo`, and desktop WebKitGTK/GTK3 libraries.
 - **Verification protocol**:
-  - Rust backend commands (`sync_write`, `sync_read`, `sync_delete`, `sync_list`, `set_sync_root`, `write_export_file`, and `hash_file_md5`) are verified via `nix-shell shell.nix --run "cd src-tauri && cargo test"`.
-  - Tauri capabilities (`src-tauri/capabilities/default.json`) and Android manifest definitions (`src-tauri/android/AndroidManifest.xml`) are tracked and validated against Tauri v2 specifications (requiring both `"linux"` and `"android"` in `platforms`).
+  - Rust backend commands (`sync_write`, `sync_read`, `sync_delete`, `sync_list`, `set_sync_root`, `write_export_file`, `hash_file_md5`, `get_initial_shared_intent`, and `read_shared_file`) are verified via `nix-shell shell.nix --run "cd src-tauri && cargo test"`.
+  - Tauri capabilities (`src-tauri/capabilities/default.json`), tracked Android native assets (`src-tauri/android/AndroidManifest.xml`, `src-tauri/android/kotlin/com/rsvp/reader/ShareIntentPlugin.kt`, `src-tauri/android/proguard-rules.pro`), and the idempotent patcher (`scripts/patch-android-project.mjs`) are verified via `tests/android-intent.test.ts`.
   - TypeScript transport integration, conflict handling, and atomic-write IPC contracts (`LocalSyncTransport`) are empirically verified in Vitest via `tests/sync/atomic-write.test.ts`, `tests/sync/syncthing-wiring.test.ts`, and `tests/sync.test.ts`.
-  - Full Android APK compilation requires Android SDK/NDK setup (`cargo tauri android build`, addressed in Phase 26 / Android-capable CI runners).
+  - Android Rust target cross-check (`cargo check --lib --target aarch64-linux-android`) runs in `.github/workflows/ci.yml` (`android-check`), and full Android APK builds require an Android SDK/NDK environment (`npm run android:init && npm run android:patch && npx tauri android build --apk`; see `docs/android-build.md`).

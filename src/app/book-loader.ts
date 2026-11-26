@@ -21,6 +21,11 @@ import {
 	saveBook,
 	saveProgress,
 } from "../storage/db";
+import {
+	getInitialSharedIntent,
+	handleSharedIntentPayload,
+	type SharedFileImportInput,
+} from "./shared-intent";
 
 export { getAnnotationsForBook } from "../storage/db";
 
@@ -70,6 +75,7 @@ export interface BookLoader {
 		resumeTokenIndex?: number,
 	): Promise<void>;
 	handleFileImport(file: File): Promise<void>;
+	handleRawFileImport(input: SharedFileImportInput): Promise<boolean>;
 	handleClipUrl(url: string): Promise<boolean>;
 }
 
@@ -206,17 +212,17 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 		});
 	}
 
-	async function handleFileImport(file: File): Promise<void> {
+	async function handleRawFileImport(
+		input: SharedFileImportInput,
+	): Promise<boolean> {
 		try {
-			const buffer = await file.arrayBuffer();
-			const bytes = new Uint8Array(buffer);
-			const md5Hex = await hashDocumentInWorker(new Uint8Array(bytes));
+			const md5Hex = await hashDocumentInWorker(new Uint8Array(input.bytes));
 
 			const res = await ingestInWorker({
-				bytes,
+				bytes: input.bytes,
 				md5Hex,
-				mime: file.type || "application/octet-stream",
-				filename: file.name,
+				mime: input.mime || "application/octet-stream",
+				filename: input.filename,
 			});
 
 			if (!res.ok) {
@@ -225,18 +231,29 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 					message: `Ingestion failed: ${res.error.kind} ${"reason" in res.error ? res.error.reason : ""}`,
 					variant: "error",
 				});
-				return;
+				return false;
 			}
 
 			await saveBook(res.book);
 			await loadDocumentBook(res.book);
+			return true;
 		} catch (err) {
 			await showAlertDialog({
 				title: "Import Error",
 				message: `Import error: ${String(err)}`,
 				variant: "error",
 			});
+			return false;
 		}
+	}
+
+	async function handleFileImport(file: File): Promise<void> {
+		const buffer = await file.arrayBuffer();
+		await handleRawFileImport({
+			bytes: new Uint8Array(buffer),
+			filename: file.name,
+			mime: file.type || "application/octet-stream",
+		});
 	}
 
 	async function handleClipUrl(url: string): Promise<boolean> {
@@ -257,6 +274,7 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 	return {
 		loadDocumentBook,
 		handleFileImport,
+		handleRawFileImport,
 		handleClipUrl,
 	};
 }
@@ -284,6 +302,11 @@ export async function startupApp(
 	syncEngine: SyncEngine,
 	loadBook: (book: StoredBookRecord | DocumentBook) => Promise<void>,
 	onBeforeLoadBook?: () => Promise<void>,
+	options?: {
+		readonly onImportRawFile?: (
+			input: SharedFileImportInput,
+		) => Promise<boolean>;
+	},
 ): Promise<void> {
 	try {
 		const driver = await getDbDriver();
@@ -314,6 +337,18 @@ export async function startupApp(
 			// ignore
 		}
 		await loadBook(SAMPLE_BOOK);
+	}
+
+	const initialIntent = await getInitialSharedIntent();
+	if (initialIntent) {
+		await handleSharedIntentPayload(initialIntent, {
+			onBook: async (book) => {
+				await saveBook(book);
+				await loadBook(book);
+			},
+			onImportBytes: options?.onImportRawFile ?? (async () => false),
+		});
+		return;
 	}
 
 	const shared = await handleSharedIntake();

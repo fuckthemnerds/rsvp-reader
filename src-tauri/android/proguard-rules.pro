@@ -1,0 +1,1 @@
+-keep class com.rsvp.reader.ShareIntentPlugin { *; }
