@@ -18,11 +18,8 @@ export interface PauseViewHandle {
 	close(): void;
 	isOpen(): boolean;
 	setAutoMode(enabled: boolean, options?: { silent?: boolean }): void;
-	setAuto(enabled: boolean, options?: { silent?: boolean }): void;
 	setOnAutoModeChange?(cb: (enabled: boolean) => void): void;
 	isAutoMode(): boolean;
-	peek(): void;
-	togglePeek(): boolean;
 	setParagraphs(paragraphs: readonly StructuredParagraphInput[]): void;
 	setChunks(chunks: readonly Chunk[]): void;
 	setAnnotations(annotations: readonly Annotation[]): void;
@@ -39,8 +36,6 @@ export interface PauseViewHandle {
 			selectedText: string;
 		}) => void,
 	): void;
-	setSource(paragraphs: readonly StructuredParagraphInput[]): void;
-	setChapters(paragraphs: readonly StructuredParagraphInput[]): void;
 	setPlayer(player: Player): void;
 	destroy(): void;
 }
@@ -847,13 +842,10 @@ export function createPauseView(
 		close: closeView,
 		isOpen: () => open,
 		setAutoMode,
-		setAuto: setAutoMode,
 		setOnAutoModeChange: (cb) => {
 			onAutoModeChangeCallback = cb;
 		},
 		isAutoMode: () => autoMode,
-		peek: openView,
-		togglePeek: toggleView,
 		setParagraphs: setParagraphsImpl,
 		setChunks: setChunksImpl,
 		setAnnotations: (annos: readonly Annotation[]) => {
@@ -866,8 +858,6 @@ export function createPauseView(
 		setOnOpenNoteInSidebar: (cb) => {
 			onOpenNoteInSidebarCallback = cb;
 		},
-		setSource: setParagraphsImpl,
-		setChapters: setParagraphsImpl,
 		setPlayer,
 		destroy: () => {
 			if (unsubscribe !== null) unsubscribe();

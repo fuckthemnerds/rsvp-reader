@@ -19,31 +19,17 @@ export interface TypographyStudioOptions {
 
 export interface TypographyStudio {
 	readonly element: HTMLElement;
-	applyPreset(name: string): void;
 	setWeight(n: number): void;
 	setFontFamily(name: string): void;
 	setFontSize(px: number): void;
 	setLetterSpacing(em: number): void;
 	setReticleOffset(px: number): void;
 	setContextLines(n: number): void;
-	setContextLineCount(n: number): void;
 	setContextChunks(
 		previous?: Chunk | readonly Chunk[] | null,
 		next?: Chunk | readonly Chunk[] | null,
 	): void;
-	setContext(
-		previous?: Chunk | readonly Chunk[] | null,
-		next?: Chunk | readonly Chunk[] | null,
-	): void;
-	setContextData(data?: {
-		previous?: Chunk | readonly Chunk[] | null;
-		next?: Chunk | readonly Chunk[] | null;
-		count?: number;
-	}): void;
 	setIrlenOverlay(name: string): void;
-	setOverlay(name: string): void;
-	setIrlen(name: string): void;
-	toggleIrlen(name: string): void;
 	setTextClarity(mode: TextClarityMode): void;
 	getTextClarity(): TextClarityMode;
 	setDefaultStartingWpm(wpm: number): void;
@@ -52,9 +38,6 @@ export interface TypographyStudio {
 	toggle(): boolean;
 	open(): void;
 	close(): void;
-	openDrawer(): void;
-	closeDrawer(): void;
-	toggleDrawer(): boolean;
 	isOpen(): boolean;
 	getContextLineCount(): number;
 	destroy(): void;
@@ -72,79 +55,6 @@ const FONT_STACKS: Readonly<Record<string, string>> = {
 	Inter: '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif',
 	"JetBrains Mono": '"JetBrains Mono", "Fira Code", "Cascadia Code", monospace',
 	OpenDyslexic: '"OpenDyslexic", "Comic Sans MS", cursive',
-};
-
-const PRESETS: Readonly<
-	Record<
-		string,
-		{
-			readonly bg: string;
-			readonly fg: string;
-			readonly accent: string;
-			readonly scheme: "dark" | "light";
-		}
-	>
-> = {
-	"Carbon (g100)": {
-		bg: "#161616",
-		fg: "#f4f4f4",
-		accent: "#0f62fe",
-		scheme: "dark",
-	},
-	"Carbon (g10)": {
-		bg: "#f4f4f4",
-		fg: "#161616",
-		accent: "#0f62fe",
-		scheme: "light",
-	},
-	"Pure Dark OLED": {
-		bg: "#000000",
-		fg: "#e6e6e6",
-		accent: "#7aa2f7",
-		scheme: "dark",
-	},
-	"Warm Espresso": {
-		bg: "#1e1a17",
-		fg: "#e8dcc8",
-		accent: "#d4a373",
-		scheme: "dark",
-	},
-	"Solarized Dark": {
-		bg: "#002b36",
-		fg: "#839496",
-		accent: "#268bd2",
-		scheme: "dark",
-	},
-	"Solarized Light": {
-		bg: "#fdf6e3",
-		fg: "#657b83",
-		accent: "#268bd2",
-		scheme: "light",
-	},
-	"Sepia Paper": {
-		bg: "#f4ecd8",
-		fg: "#5b4636",
-		accent: "#8b5a2b",
-		scheme: "light",
-	},
-	"E-Ink Contrast": {
-		bg: "#ffffff",
-		fg: "#000000",
-		accent: "#000000",
-		scheme: "light",
-	},
-	Nord: {
-		bg: "#2e3440",
-		fg: "#d8dee9",
-		accent: "#88c0d0",
-		scheme: "dark",
-	},
-	Gruvbox: {
-		bg: "#282828",
-		fg: "#ebdbb2",
-		accent: "#fabd2f",
-		scheme: "dark",
-	},
 };
 
 const IRLLEN: Readonly<Record<string, string>> = {
@@ -619,23 +529,6 @@ export function createTypographyStudio(
 		}
 	}
 
-	function applyPreset(name: string): void {
-		const preset = PRESETS[name];
-		if (preset === undefined) return;
-		const docEl = doc.documentElement;
-		docEl.style.colorScheme = preset.scheme;
-		docEl.style.setProperty("--rsvp-bg", preset.bg);
-		docEl.style.setProperty("--rsvp-fg", preset.fg);
-		docEl.style.setProperty("--rsvp-accent", preset.accent);
-		if (doc.body) {
-			doc.body.style.backgroundColor = preset.bg;
-			doc.body.style.color = preset.fg;
-		}
-		root.style.backgroundColor = "transparent";
-		root.style.color = preset.fg;
-		setRootVar("--rsvp-accent", preset.accent);
-	}
-
 	function openStudio(): void {
 		open = true;
 		element.classList.add("is-open");
@@ -741,7 +634,6 @@ export function createTypographyStudio(
 		setReticleOffset(0);
 		setContextLines(1);
 		setIrlenOverlay("none");
-		applyPreset("Carbon (g100)");
 		setTextClarity("subpixel");
 	} finally {
 		suppressPersist = false;
@@ -765,28 +657,14 @@ export function createTypographyStudio(
 
 	return {
 		element,
-		applyPreset,
 		setWeight,
 		setFontFamily,
 		setFontSize,
 		setLetterSpacing,
 		setReticleOffset,
 		setContextLines,
-		setContextLineCount: setContextLines,
 		setContextChunks,
-		setContext: setContextChunks,
-		setContextData: (data?: {
-			previous?: Chunk | readonly Chunk[] | null;
-			next?: Chunk | readonly Chunk[] | null;
-			count?: number;
-		}) => {
-			if (data?.count !== undefined) setContextLines(data.count);
-			setContextChunks(data?.previous, data?.next);
-		},
 		setIrlenOverlay,
-		setOverlay: setIrlenOverlay,
-		setIrlen: setIrlenOverlay,
-		toggleIrlen: setIrlenOverlay,
 		setTextClarity,
 		getTextClarity: () => clarityMode,
 		setDefaultStartingWpm,
@@ -795,9 +673,6 @@ export function createTypographyStudio(
 		toggle: toggleStudio,
 		open: openStudio,
 		close: closeStudio,
-		openDrawer: openStudio,
-		closeDrawer: closeStudio,
-		toggleDrawer: toggleStudio,
 		isOpen: () => open,
 		getContextLineCount: () => contextLineCount,
 		destroy: () => {
@@ -805,23 +680,5 @@ export function createTypographyStudio(
 			contextBelow.remove();
 			element.remove();
 		},
-	};
-}
-
-/**
- * Creates and returns typography studio elements for embedding directly
- * inside the sidebar subpanel or standalone.
- */
-export function createTypographyContent(
-	viewport: ViewportHandle,
-	options?: TypographyStudioOptions,
-): {
-	readonly element: HTMLElement;
-	readonly studio: TypographyStudio;
-} {
-	const studio = createTypographyStudio(viewport, options);
-	return {
-		element: studio.element,
-		studio,
 	};
 }

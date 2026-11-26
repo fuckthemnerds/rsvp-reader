@@ -193,16 +193,6 @@ export function iconDownload(): SVGSVGElement {
 	);
 }
 
-/** Carbon Edit / Pen 16px */
-export function iconEdit(): SVGSVGElement {
-	return createSvg(
-		16,
-		16,
-		"0 0 32 32",
-		"M2 26h5.2l14.1-14.1-5.2-5.2L2 20.8V26zm3-3.2v-1.6l11.1-11.1 1.6 1.6L6.6 22.8H5zM27.7 7.5c.4-.4.4-1.1 0-1.5l-3.7-3.7c-.4-.4-1.1-.4-1.5 0l-2.9 2.9 5.2 5.2 2.9-2.9z",
-	);
-}
-
 /** Carbon Highlight Marker 16px */
 export function iconHighlight(): SVGSVGElement {
 	return createSvg(
@@ -211,34 +201,4 @@ export function iconHighlight(): SVGSVGElement {
 		"0 0 32 32",
 		"M2 27h28v2H2zM22.2 4.2l5.6 5.6-12.4 12.4H9.8v-5.6L22.2 4.2zm0 2.8l-10.4 10.4v2.8h2.8L25 9.8 22.2 7z",
 	);
-}
-
-/** Carbon Play 20px */
-export function iconPlay(): SVGSVGElement {
-	return createSvg(20, 20, "0 0 32 32", "M11 8l14 8-14 8V8z");
-}
-
-/** Carbon Pause 20px */
-export function iconPause(): SVGSVGElement {
-	return createSvg(20, 20, "0 0 32 32", "M10 6h4v20h-4zm8 0h4v20h-4z");
-}
-
-/** Carbon Skip Back (Restart Paragraph) 20px */
-export function iconSkipBack(): SVGSVGElement {
-	return createSvg(20, 20, "0 0 32 32", "M8 6h3v20H8zm15 14l-9-6 9-6v12z");
-}
-
-/** Carbon Rewind (Previous Chunk) 20px */
-export function iconRewind(): SVGSVGElement {
-	return createSvg(20, 20, "0 0 32 32", "M16 8l-9 8 9 8V8zm11 0l-9 8 9 8V8z");
-}
-
-/** Carbon Fast Forward (Next Chunk) 20px */
-export function iconFastForward(): SVGSVGElement {
-	return createSvg(20, 20, "0 0 32 32", "M16 8v16l9-8-9-8zm-11 0v16l9-8-9-8z");
-}
-
-/** Carbon Skip Forward (Next Paragraph) 20px */
-export function iconSkipForward(): SVGSVGElement {
-	return createSvg(20, 20, "0 0 32 32", "M9 8l9 8-9 8V8zm12-2h3v20h-3z");
 }

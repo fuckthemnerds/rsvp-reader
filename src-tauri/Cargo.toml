@@ -22,15 +22,9 @@ log = "0.4"
 tauri = { version = "2", features = ["image", "tray-icon"] }
 tauri-plugin-log = "2"
 tauri-plugin-fs = "2"
-tauri-plugin-http = "2"
-tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
-tauri-plugin-opener = "2"
-tauri-plugin-clipboard-manager = "2"
-anyhow = "1.0"
 tokio = { version = "1.40", features = ["full"] }
 reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
-url = "2.5"
 md5 = "0.7"
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 uuid = { version = "1.10", features = ["v4"] }

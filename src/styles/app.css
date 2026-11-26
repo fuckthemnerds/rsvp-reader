@@ -353,6 +353,9 @@ body.is-reading .controls-wrapper:focus-within {
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
+	background-color: transparent;
+	color: var(--rsvp-fg);
+	--rsvp-accent: var(--cds-interactive);
 	font-size: var(--rsvp-user-font-size, 48px);
 }
 

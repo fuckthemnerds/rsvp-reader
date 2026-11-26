@@ -9,16 +9,10 @@ pub fn run() {
             .build())
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_http::init())
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(tauri::generate_handler![
-            greet,
             fetch_url,
             hash_file_md5,
-            check_android_intent,
             get_initial_shared_text,
             sync_read,
             sync_write,
@@ -44,11 +38,6 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
-}
-
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
 pub fn curl_fetch_args(url: &str) -> Vec<String> {
@@ -218,11 +207,6 @@ fn get_initial_shared_text() -> Option<String> {
 
     let args: Vec<String> = std::env::args().collect();
     extract_shared_text_from_args(&args)
-}
-
-#[tauri::command]
-fn check_android_intent() -> Result<Option<String>, String> {
-    Ok(get_initial_shared_text())
 }
 
 use std::fs;
