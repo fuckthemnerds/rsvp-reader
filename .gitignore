@@ -5,6 +5,8 @@ node_modules/
 dist/
 dist-ssr/
 *.local
+result
+result-*
 
 # Tauri
 src-tauri/target/
@@ -18,12 +20,8 @@ playwright-report/
 blob-report/
 .playwright/
 
-# agent / editor state
-.omo/
+# OS / editor state
 .DS_Store
-
-# GSD planning docs (commit_docs: true)
-.opencode/
 .idea/
 .vscode/*
 !.vscode/extensions.json

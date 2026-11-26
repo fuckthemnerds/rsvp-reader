@@ -1,0 +1,121 @@
+# RSVP Reader
+
+Cross-platform **Rapid Serial Visual Presentation (RSVP)** speed reader for **Linux Wayland (AMD + NVIDIA)** and **Android**, built on **Tauri v2 + TypeScript + Vite**.
+
+---
+
+## Features & Architecture
+
+- **Anti-Jitter Three-Column ORP Grid** — Anchors the optimal recognition point (ORP) pivot glyph horizontally using a fixed three-column layout (`<= 0.05 px` variance verified in Playwright across desktop and mobile viewports), hiding chrome and dimmed context lines while reading.
+- **Unicode-Aware Tokenizer & Cadence Controller** — Uses `Intl.Segmenter` across scripts (Latin, Cyrillic, Arabic, Hebrew, CJK), mandatory early chunk stops on punctuation/line/paragraph breaks (`1–4` words in UI, `1–7` in engine), slow-start ramp (`1.60 → 1.00` over 10 frames), word-length & clause/sentence/paragraph pauses, and **±10 WPM** step control (`50–1500` WPM, default `300`).
+- **Multi-Format Document & Web Ingestion** —
+  - **EPUB / MOBI / AZW3 / FB2** via `foliate-js` + `fflate`, HTML-sanitized with `DOMPurify`, running in a Web Worker with OPF metadata & paragraph CFIs.
+  - **PDF** via `PDF.js` (selectable text with multi-column `[x, x+width]` gutter detection, top/bottom 6% header/footer filtering, and hyphen rejoining) plus lazy-loaded 300-DPI `Tesseract.js` OCR fallback.
+  - **Web Articles & Text Sharing** via Mozilla Readability + `DOMPurify`, native Rust HTTP (`fetch_url` with `curl -fsL` fallback), plain-text paste, desktop CLI flags (`--shared-text` / `--share` / file path), and Android `ACTION_SEND` / `ACTION_VIEW` intents (`ShareIntentPlugin.kt`).
+- **SQLite Storage & Server-Free Syncthing Sync** — Local SQLite (`tauri-plugin-sql` in WAL mode) for library metadata, reading progress, annotations/highlights, sessions, and persisted typography/reader settings, paired with compact per-book state (`<md5>.json` < 15 KB) and `<md5>.notes.json` tombstone sync over any local Syncthing folder with interactive conflict resolution.
+- **Pause Context ("Show on Pause")** — Reveals the surrounding chapter/article in place when paused so you can scroll, tap any word to seek, or drag-select text to highlight or add notes.
+- **Linux Wayland & Typography Studio** — Bundles offline `iA Writer Quattro` (variable weight `300–800`, SIL OFL 1.1) plus system font stacks and Irlen color overlays; automatically guards proprietary NVIDIA drivers on Wayland (`__NV_DISABLE_EXPLICIT_SYNC=1`) and retries EGL initialization failures without touching pure-AMD DMABUF acceleration.
+
+---
+
+## Development
+
+Enter the Nix development shell (either Flake or `shell.nix`):
+
+```bash
+nix develop
+# or:
+nix-shell shell.nix
+```
+
+Then install JS dependencies and run checks or dev mode:
+
+```bash
+npm install
+npx tauri dev                  # Launch native Tauri dev window (Vite on http://localhost:5173)
+
+npm run typecheck              # Strict TypeScript check
+npm run check                  # Biome lint + format check (0 errors/warnings)
+npm run test:coverage          # Vitest suite + v8 coverage thresholds
+npm run test:jitter            # Playwright desktop anti-jitter + shortcut gate
+npm run test:mobile            # Playwright mobile responsive + anti-jitter gate
+cd src-tauri && cargo test     # Rust unit tests (do not nest nix-shell)
+```
+
+---
+
+## Building Binaries
+
+### 1. Reproducible Nix Binary Package (Linux)
+
+Build the wrapped binary (with GSettings schemas, WebKitGTK, GST/GLib runtime libs, `curl`, `.desktop` entry, and icons) directly via Nix:
+
+```bash
+nix build
+./result/bin/rsvp-reader
+```
+
+Or run without installing:
+
+```bash
+nix run github:fuckthemnerds/rsvp-reader
+```
+
+### 2. Linux Packages (`.deb` and `.AppImage`)
+
+Inside `nix-shell shell.nix` (or `nix develop`):
+
+```bash
+npm run tauri:build
+# Outputs:
+#   src-tauri/target/release/rsvp-reader
+#   src-tauri/target/release/bundle/deb/
+#   src-tauri/target/release/bundle/appimage/
+```
+
+For a standalone release binary without `.deb`/`.AppImage` bundling:
+
+```bash
+npm run build:tauri
+# Output: src-tauri/target/release/rsvp-reader
+```
+
+### 3. Android (`.apk` / `.aab`)
+
+Requires an Android SDK (API 34+), NDK (r26+), JDK 17+, and Rust Android targets (`nix develop` provides Android SDK/NDK tooling on nixpkgs; add Android Rust cross-targets via rustup/fenix/ci). See [docs/android-build.md](docs/android-build.md) and [docs/android-syncthing.md](docs/android-syncthing.md) for full details:
+
+```bash
+npm run android:init
+npm run android:patch
+npx tauri android build --apk
+# Or combined:
+npm run android:build
+```
+
+---
+
+## NixOS / Home Manager Module
+
+Add this flake as an input in your `flake.nix`:
+
+```nix
+{
+  inputs.rsvp-reader = {
+    url = "github:fuckthemnerds/rsvp-reader";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+}
+```
+
+Then import either `inputs.rsvp-reader.nixosModules.default` (NixOS) or `inputs.rsvp-reader.homeManagerModules.default` (Home Manager) and enable:
+
+```nix
+programs.rsvp-reader.enable = true;
+```
+
+---
+
+## License
+
+- Application code: **MIT** ([package.json](package.json), [src-tauri/Cargo.toml](src-tauri/Cargo.toml))
+- Bundled `iA Writer Quattro` fonts: **SIL Open Font License 1.1** ([public/fonts/OFL.txt](public/fonts/OFL.txt))
