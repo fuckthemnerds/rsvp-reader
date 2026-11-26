@@ -4,9 +4,13 @@ version = "0.1.0"
 description = "RSVP Reader - Cross-platform speed reader"
 authors = ["sisyphus"]
 license = "MIT"
-repository = "https://github.com/sisyphus/rsvp-reader"
+repository = "https://github.com/fuckthemnerds/rsvp-reader"
 edition = "2024"
 rust-version = "1.90"
+
+[[bin]]
+name = "rsvp-reader"
+path = "src/main.rs"
 
 [lib]
 name = "app_lib"

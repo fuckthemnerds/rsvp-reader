@@ -1,7 +1,7 @@
 {
   "name": "rsvp-reader",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "packageManager": "npm@11.19.0",
   "engines": {

@@ -200,4 +200,93 @@ describe("Legacy IndexedDB and localStorage to SQLite Migration", () => {
 		);
 		expect(settings[0]?.value).toBe("1");
 	});
+
+	it("skips orphaned progress and annotation rows without triggering foreign key failures", async () => {
+		const validBookId = "foliate:22222222222222222222222222222222";
+		const orphanBookId = "foliate:99999999999999999999999999999999";
+
+		(globalThis as unknown as { indexedDB: unknown }).indexedDB =
+			createMockIndexedDB({
+				books: [
+					{
+						id: validBookId,
+						title: "Valid Book",
+						author: "Author",
+						format: "epub",
+						byteSize: 1000,
+						virtualLocations: 1,
+						paragraphs: [],
+						addedAt: 1000,
+						lastReadAt: 2000,
+					},
+				],
+				progress: [
+					{
+						bookId: orphanBookId,
+						chunkIndex: 9,
+						tokenIndex: 27,
+						locator: { kind: "cfi", cfi: "/6/4" },
+						wpm: 420,
+						lastReadAt: 3000,
+					},
+					{
+						bookId: validBookId,
+						chunkIndex: 2,
+						tokenIndex: 6,
+						locator: { kind: "cfi", cfi: "/6/2" },
+						wpm: 320,
+						lastReadAt: 2500,
+					},
+				],
+				annotations: [
+					{
+						id: "anno-orphan",
+						bookId: orphanBookId,
+						startToken: 0,
+						endToken: 1,
+						locator: { kind: "cfi", cfi: "/6/4" },
+						color: "yellow",
+						note: "Orphan note",
+						selectedText: "Orphan",
+						createdAt: 1000,
+						updatedAt: 1000,
+					},
+					{
+						id: "anno-valid",
+						bookId: validBookId,
+						startToken: 0,
+						endToken: 1,
+						locator: { kind: "cfi", cfi: "/6/2" },
+						color: "green",
+						note: "Valid note",
+						selectedText: "Valid",
+						createdAt: 1000,
+						updatedAt: 1000,
+					},
+				],
+			});
+
+		const result = await migrateLegacyDataToSqlite(driver);
+		expect(result).toEqual({
+			books: 1,
+			progress: 1,
+			annotations: 1,
+			sessions: 0,
+		});
+
+		const progress = await driver.select<Array<{ book_id: string }>>(
+			"SELECT book_id FROM progress;",
+		);
+		expect(progress).toEqual([{ book_id: validBookId }]);
+
+		const annos = await driver.select<Array<{ id: string }>>(
+			"SELECT id FROM annotations;",
+		);
+		expect(annos).toEqual([{ id: "anno-valid" }]);
+
+		const settings = await driver.select<Array<{ value: string }>>(
+			"SELECT value FROM app_settings WHERE key = 'idb_migrated';",
+		);
+		expect(settings[0]?.value).toBe("1");
+	});
 });

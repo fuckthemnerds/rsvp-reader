@@ -45,6 +45,11 @@ export async function migrateLegacyDataToSqlite(
 	let annoCount = 0;
 	let sessionCount = 0;
 
+	const existingBooks = await driver.select<Array<{ id: string }>>(
+		"SELECT id FROM books;",
+	);
+	const knownBookIds = new Set<string>(existingBooks.map((row) => row.id));
+
 	// 1. Migrate from IndexedDB if available
 	if (typeof indexedDB !== "undefined") {
 		await new Promise<void>((resolve) => {
@@ -70,8 +75,9 @@ export async function migrateLegacyDataToSqlite(
 						);
 						for (const b of books) {
 							if (b && typeof b.id === "string") {
-								await driver.execute(
-									`INSERT INTO books (
+								try {
+									await driver.execute(
+										`INSERT INTO books (
                     id, title, author, format, byte_size, virtual_locations, paragraphs, added_at, last_read_at
                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                   ON CONFLICT(id) DO UPDATE SET
@@ -82,25 +88,29 @@ export async function migrateLegacyDataToSqlite(
                     virtual_locations = excluded.virtual_locations,
                     paragraphs = excluded.paragraphs,
                     last_read_at = excluded.last_read_at;`,
-									[
-										b.id,
-										typeof b.title === "string" ? b.title : "",
-										typeof b.author === "string" ? b.author : "",
-										typeof b.format === "string" ? b.format : "epub",
-										typeof b.byteSize === "number" ? b.byteSize : 0,
-										typeof b.virtualLocations === "number"
-											? b.virtualLocations
-											: 0,
-										JSON.stringify(
-											Array.isArray(b.paragraphs) ? b.paragraphs : [],
-										),
-										typeof b.addedAt === "number" ? b.addedAt : Date.now(),
-										typeof b.lastReadAt === "number"
-											? b.lastReadAt
-											: Date.now(),
-									],
-								);
-								bookCount += 1;
+										[
+											b.id,
+											typeof b.title === "string" ? b.title : "",
+											typeof b.author === "string" ? b.author : "",
+											typeof b.format === "string" ? b.format : "epub",
+											typeof b.byteSize === "number" ? b.byteSize : 0,
+											typeof b.virtualLocations === "number"
+												? b.virtualLocations
+												: 0,
+											JSON.stringify(
+												Array.isArray(b.paragraphs) ? b.paragraphs : [],
+											),
+											typeof b.addedAt === "number" ? b.addedAt : Date.now(),
+											typeof b.lastReadAt === "number"
+												? b.lastReadAt
+												: Date.now(),
+										],
+									);
+									knownBookIds.add(b.id);
+									bookCount += 1;
+								} catch {
+									// skip corrupted book row
+								}
 							}
 						}
 					}
@@ -113,8 +123,12 @@ export async function migrateLegacyDataToSqlite(
 						);
 						for (const p of progress) {
 							if (p && typeof p.bookId === "string") {
-								await driver.execute(
-									`INSERT INTO progress (
+								if (!knownBookIds.has(p.bookId)) {
+									continue;
+								}
+								try {
+									await driver.execute(
+										`INSERT INTO progress (
                     book_id, chunk_index, token_index, locator, wpm, last_read_at
                   ) VALUES (?, ?, ?, ?, ?, ?)
                   ON CONFLICT(book_id) DO UPDATE SET
@@ -123,18 +137,21 @@ export async function migrateLegacyDataToSqlite(
                     locator = excluded.locator,
                     wpm = excluded.wpm,
                     last_read_at = excluded.last_read_at;`,
-									[
-										p.bookId,
-										typeof p.chunkIndex === "number" ? p.chunkIndex : 0,
-										typeof p.tokenIndex === "number" ? p.tokenIndex : 0,
-										JSON.stringify(p.locator ?? {}),
-										typeof p.wpm === "number" ? p.wpm : 300,
-										typeof p.lastReadAt === "number"
-											? p.lastReadAt
-											: Date.now(),
-									],
-								);
-								progCount += 1;
+										[
+											p.bookId,
+											typeof p.chunkIndex === "number" ? p.chunkIndex : 0,
+											typeof p.tokenIndex === "number" ? p.tokenIndex : 0,
+											JSON.stringify(p.locator ?? {}),
+											typeof p.wpm === "number" ? p.wpm : 300,
+											typeof p.lastReadAt === "number"
+												? p.lastReadAt
+												: Date.now(),
+										],
+									);
+									progCount += 1;
+								} catch {
+									// skip corrupted progress row
+								}
 							}
 						}
 					}
@@ -151,8 +168,12 @@ export async function migrateLegacyDataToSqlite(
 								typeof a.id === "string" &&
 								typeof a.bookId === "string"
 							) {
-								await driver.execute(
-									`INSERT INTO annotations (
+								if (!knownBookIds.has(a.bookId)) {
+									continue;
+								}
+								try {
+									await driver.execute(
+										`INSERT INTO annotations (
                     id, book_id, start_token, end_token, locator, color, note, selected_text, created_at, updated_at, deleted_at
                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                   ON CONFLICT(id) DO UPDATE SET
@@ -166,24 +187,33 @@ export async function migrateLegacyDataToSqlite(
                     created_at = excluded.created_at,
                     updated_at = excluded.updated_at,
                     deleted_at = excluded.deleted_at;`,
-									[
-										a.id,
-										a.bookId,
-										typeof a.startToken === "number" ? a.startToken : 0,
-										typeof a.endToken === "number" ? a.endToken : 0,
-										JSON.stringify(a.locator ?? {}),
-										typeof a.color === "string" ? a.color : "yellow",
-										typeof a.note === "string" ? a.note : null,
-										typeof a.selectedText === "string" ? a.selectedText : "",
-										typeof a.createdAt === "number" ? a.createdAt : Date.now(),
-										typeof a.updatedAt === "number" ? a.updatedAt : Date.now(),
-										typeof a.deletedAt === "number" ? a.deletedAt : null,
-									],
-								);
-								annoCount += 1;
+										[
+											a.id,
+											a.bookId,
+											typeof a.startToken === "number" ? a.startToken : 0,
+											typeof a.endToken === "number" ? a.endToken : 0,
+											JSON.stringify(a.locator ?? {}),
+											typeof a.color === "string" ? a.color : "yellow",
+											typeof a.note === "string" ? a.note : null,
+											typeof a.selectedText === "string" ? a.selectedText : "",
+											typeof a.createdAt === "number"
+												? a.createdAt
+												: Date.now(),
+											typeof a.updatedAt === "number"
+												? a.updatedAt
+												: Date.now(),
+											typeof a.deletedAt === "number" ? a.deletedAt : null,
+										],
+									);
+									annoCount += 1;
+								} catch {
+									// skip corrupted annotation row
+								}
 							}
 						}
 					}
+				} catch {
+					// Ignore corrupted legacy IndexedDB migration errors so startup never rejects unhandled
 				} finally {
 					db.close();
 					resolve();
@@ -206,19 +236,25 @@ export async function migrateLegacyDataToSqlite(
 							typeof s.id === "string" &&
 							typeof s.bookId === "string"
 						) {
-							await driver.execute(
-								`INSERT OR IGNORE INTO analytics_sessions (id, book_id, started_at, duration_seconds, words_read, wpm)
+							try {
+								await driver.execute(
+									`INSERT OR IGNORE INTO analytics_sessions (id, book_id, started_at, duration_seconds, words_read, wpm)
                  VALUES (?, ?, ?, ?, ?, ?);`,
-								[
-									s.id,
-									s.bookId,
-									typeof s.startedAt === "number" ? s.startedAt : Date.now(),
-									typeof s.durationSeconds === "number" ? s.durationSeconds : 0,
-									typeof s.wordsRead === "number" ? s.wordsRead : 0,
-									typeof s.wpm === "number" ? s.wpm : 300,
-								],
-							);
-							sessionCount += 1;
+									[
+										s.id,
+										s.bookId,
+										typeof s.startedAt === "number" ? s.startedAt : Date.now(),
+										typeof s.durationSeconds === "number"
+											? s.durationSeconds
+											: 0,
+										typeof s.wordsRead === "number" ? s.wordsRead : 0,
+										typeof s.wpm === "number" ? s.wpm : 300,
+									],
+								);
+								sessionCount += 1;
+							} catch {
+								// skip corrupted session row
+							}
 						}
 					}
 				}
