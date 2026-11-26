@@ -10,11 +10,9 @@ import { LocalSyncTransport } from "../sync/local";
 import { getReadingStats, MAX_SESSIONS, type ReadingStats } from "./analytics";
 import {
 	type BookSummary,
-	getBook,
-	getProgress,
 	listBooks,
+	listProgress,
 	type ReadingProgressRecord,
-	type StoredBookRecord,
 } from "./db";
 
 export interface BookProgressSummary {
@@ -223,107 +221,66 @@ export async function fetchDashboardData(
 		bookSummaries = [];
 	}
 
-	const books: BookProgressSummary[] = await Promise.all(
-		bookSummaries.map(async (book) => {
-			let progress: ReadingProgressRecord | null = null;
-			try {
-				progress = await getProgress(book.id).catch(() => null);
-			} catch {
-				// ignore
-			}
+	let progressByBook = new Map<string, ReadingProgressRecord>();
+	try {
+		const allProgress = await listProgress();
+		progressByBook = new Map(allProgress.map((p) => [p.bookId, p]));
+	} catch {
+		progressByBook = new Map();
+	}
 
-			const summaryWithParagraphs = book as BookSummary & {
-				totalParagraphs?: number;
-			};
-			let totalParagraphs = summaryWithParagraphs.totalParagraphs ?? 0;
-			let fullBook: StoredBookRecord | null = null;
+	const books: BookProgressSummary[] = bookSummaries.map((book) => {
+		const progress = progressByBook.get(book.id) ?? null;
+		const totalParagraphs = book.paragraphCount;
+		const tokenCount = book.tokenCount;
 
-			// Only fetch full book if paragraph count is missing
-			if (totalParagraphs <= 0) {
-				try {
-					fullBook = await getBook(book.id).catch(() => null);
-					totalParagraphs = fullBook?.paragraphs?.length ?? 0;
-				} catch {
-					// ignore
-				}
-			}
+		let currentParagraph = 0;
+		let percentComplete = 0;
 
-			let currentParagraph = 0;
-			let percentComplete = 0;
-
-			if (progress && totalParagraphs > 0) {
-				if (fullBook?.paragraphs) {
-					const matchIndex = fullBook.paragraphs.findIndex((p) => {
-						if (p.locator.kind === "cfi" && progress.locator.kind === "cfi") {
-							return p.locator.cfi === progress.locator.cfi;
-						}
-						if (p.locator.kind === "pdf" && progress.locator.kind === "pdf") {
-							return (
-								p.locator.page === progress.locator.page &&
-								p.locator.charOffset === progress.locator.charOffset
-							);
-						}
-						if (
-							p.locator.kind === "web-clip" &&
-							progress.locator.kind === "web-clip"
-						) {
-							return p.locator.url === progress.locator.url;
-						}
-						try {
-							return (
-								JSON.stringify(p.locator) === JSON.stringify(progress.locator)
-							);
-						} catch {
-							return false;
-						}
-					});
-
-					if (matchIndex >= 0) {
-						currentParagraph = matchIndex + 1;
-					} else if (progress.chunkIndex > 0) {
-						currentParagraph = Math.min(
-							totalParagraphs,
-							Math.max(
-								1,
-								Math.round(
-									(progress.chunkIndex / Math.max(1, totalParagraphs * 3)) *
-										totalParagraphs,
-								),
-							),
-						);
-					}
-				} else if (progress.chunkIndex > 0) {
-					currentParagraph = Math.min(
-						totalParagraphs,
-						Math.max(
-							1,
-							Math.round(
-								(progress.chunkIndex / Math.max(1, totalParagraphs * 3)) *
-									totalParagraphs,
-							),
+		if (progress) {
+			if (tokenCount > 0 && progress.tokenIndex !== undefined) {
+				const ratio = Math.min(
+					1,
+					Math.max(0, progress.tokenIndex / tokenCount),
+				);
+				percentComplete = Math.round(ratio * 100);
+				currentParagraph =
+					totalParagraphs > 0
+						? Math.min(
+								totalParagraphs,
+								Math.max(0, Math.round(ratio * totalParagraphs)),
+							)
+						: 0;
+			} else if (totalParagraphs > 0 && progress.chunkIndex > 0) {
+				currentParagraph = Math.min(
+					totalParagraphs,
+					Math.max(
+						1,
+						Math.round(
+							(progress.chunkIndex / Math.max(1, totalParagraphs * 3)) *
+								totalParagraphs,
 						),
-					);
-				}
-
+					),
+				);
 				percentComplete = Math.min(
 					100,
 					Math.max(0, Math.round((currentParagraph / totalParagraphs) * 100)),
 				);
 			}
+		}
 
-			const lastReadAt = progress?.lastReadAt ?? book.lastReadAt;
+		const lastReadAt = progress?.lastReadAt ?? book.lastReadAt;
 
-			return {
-				bookId: book.id,
-				title: book.title,
-				author: book.author,
-				totalParagraphs,
-				currentParagraph,
-				percentComplete,
-				lastReadAt,
-			};
-		}),
-	);
+		return {
+			bookId: book.id,
+			title: book.title,
+			author: book.author,
+			totalParagraphs,
+			currentParagraph,
+			percentComplete,
+			lastReadAt,
+		};
+	});
 
 	books.sort((a, b) => b.lastReadAt - a.lastReadAt);
 

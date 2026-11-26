@@ -298,21 +298,21 @@ describe("Dashboard data aggregation", () => {
 		await saveBook(book1);
 		await saveBook(book2);
 
-		// Book 1: at paragraph 3 of 4 (75%), read earlier at t=1000
+		// Book 1: 4 tokens total, at token 3 of 4 (75%), read earlier at t=1000
 		await saveProgress({
 			bookId: book1.id,
 			chunkIndex: 3,
-			tokenIndex: 10,
+			tokenIndex: 3,
 			locator: { kind: "cfi", cfi: "/6/6" },
 			wpm: 320,
 			lastReadAt: 1000,
 		});
 
-		// Book 2: at paragraph 2 of 2 (100%), read more recently at t=2000
+		// Book 2: 2 tokens total, at token 2 of 2 (100%), read more recently at t=2000
 		await saveProgress({
 			bookId: book2.id,
 			chunkIndex: 2,
-			tokenIndex: 5,
+			tokenIndex: 2,
 			locator: { kind: "pdf", page: 2, charOffset: 0 },
 			wpm: 380,
 			lastReadAt: 2000,
@@ -336,6 +336,57 @@ describe("Dashboard data aggregation", () => {
 		expect(data.books[1]?.currentParagraph).toBe(3);
 		expect(data.books[1]?.percentComplete).toBe(75);
 		expect(data.books[1]?.lastReadAt).toBe(1000);
+	});
+
+	it("computes token-based percentComplete for multi-word paragraphs without fetching full books", async () => {
+		const { getDbDriver, resetDbForTesting } = await import(
+			"../src/storage/db"
+		);
+		resetDbForTesting();
+		const multiWordBook: DocumentBook = {
+			id: "foliate:multiword1111111111111111111111",
+			title: "Multi-Word Book",
+			author: "Author C",
+			format: "epub",
+			byteSize: 4096,
+			virtualLocations: 3,
+			chapters: [],
+			paragraphs: [
+				{
+					text: "One two three four five",
+					locator: { kind: "cfi", cfi: "/6/2" },
+				},
+				{
+					text: "Six seven eight nine ten",
+					locator: { kind: "cfi", cfi: "/6/4" },
+				},
+			],
+		};
+		await saveBook(multiWordBook);
+		await saveProgress({
+			bookId: multiWordBook.id,
+			chunkIndex: 1,
+			tokenIndex: 4,
+			locator: { kind: "cfi", cfi: "/6/2" },
+			wpm: 300,
+			lastReadAt: 5000,
+		});
+
+		const driver = await getDbDriver();
+		const selectSpy = vi.spyOn(driver, "select");
+		try {
+			const data = await fetchDashboardData(undefined, null);
+			expect(data.books).toHaveLength(1);
+			expect(data.books[0]?.totalParagraphs).toBe(2);
+			expect(data.books[0]?.percentComplete).toBe(40);
+			const queries = selectSpy.mock.calls.map(([sql]) => sql);
+			expect(
+				queries.some((sql) => sql.includes("FROM books WHERE id =")),
+			).toBe(false);
+		} finally {
+			selectSpy.mockRestore();
+			resetDbForTesting();
+		}
 	});
 
 	it("integrates with SyncEngine to report status, transportKind, and errors", async () => {
