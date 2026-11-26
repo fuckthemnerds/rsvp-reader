@@ -23,6 +23,8 @@ import type { DocumentBook, IngestResult, Paragraph } from "./types";
 
 export interface PdfTextItem {
 	readonly text: string;
+	/** Character offset in the page's extracted text content. */
+	readonly charOffset?: number;
 	readonly x: number;
 	readonly y: number;
 	readonly width: number;
@@ -38,6 +40,7 @@ export interface PdfPageGeometry {
 
 export interface NormalizedLine {
 	readonly text: string;
+	readonly charOffset?: number;
 	readonly y: number;
 	readonly column: number;
 }
@@ -183,25 +186,29 @@ export async function ingestPdfSelectable(
 			const page = await doc.getPage(pageNum);
 			const viewport = page.getViewport({ scale: 1 });
 			const content = await page.getTextContent();
-			const items: PdfTextItem[] = content.items
-				.filter(
-					(it): it is import("pdfjs-dist/types/src/display/api").TextItem =>
-						"str" in it && typeof (it as { str?: unknown }).str === "string",
-				)
-				.map((it) => ({
-					text: it.str,
-					x: it.transform[4] ?? 0,
-					y: viewport.height - (it.transform[5] ?? 0),
-					width: it.width ?? 0,
-					height: it.height ?? it.transform[0] ?? 12,
-					fontSize: Math.abs(it.transform[0] ?? 12),
-				}));
+			let sourceCharOffset = 0;
+			const items: PdfTextItem[] = content.items.flatMap((item) => {
+				if (!("str" in item) || typeof item.str !== "string") return [];
+				const charOffset = sourceCharOffset;
+				sourceCharOffset += item.str.length + 1;
+				return [
+					{
+						text: item.str,
+						charOffset,
+						x: item.transform[4] ?? 0,
+						y: viewport.height - (item.transform[5] ?? 0),
+						width: item.width ?? 0,
+						height: item.height ?? item.transform[0] ?? 12,
+						fontSize: Math.abs(item.transform[0] ?? 12),
+					},
+				];
+			});
 
 			const totalChars = items.reduce(
 				(acc, it) => acc + it.text.trim().length,
 				0,
 			);
-			let pageParagraphs: string[] = [];
+			let pageParagraphs: LocatedParagraph[] = [];
 
 			if (totalChars < 15) {
 				let hasImage = false;
@@ -225,11 +232,15 @@ export async function ingestPdfSelectable(
 						const canvas = await renderPageToCanvas(page, OCR_DPI);
 						const ocrResult = await ingestScannedPage(md5Hex, pageNum, canvas);
 						if (ocrResult.text.trim().length > 0) {
+							let ocrCharOffset = 0;
 							const ocrItems: PdfTextItem[] = ocrResult.lines.map((l) => {
 								const boxW = Math.max(0, l.bbox.x1 - l.bbox.x0);
 								const boxH = Math.max(0, l.bbox.y1 - l.bbox.y0);
+								const charOffset = ocrCharOffset;
+								ocrCharOffset += l.text.length + 1;
 								return {
 									text: l.text,
+									charOffset,
 									x: l.bbox.x0 * ocrToPageScale,
 									y: l.bbox.y0 * ocrToPageScale,
 									width: boxW * ocrToPageScale,
@@ -244,7 +255,7 @@ export async function ingestPdfSelectable(
 							);
 							const lineHeight = medianFontSize(ocrOrdered) * 1.2 || 14;
 							const lines = groupLines(ocrOrdered, lineHeight);
-							pageParagraphs = linesToParagraphs(lines, lineHeight);
+							pageParagraphs = linesToLocatedParagraphs(lines, lineHeight);
 						}
 					} catch {
 						// fallback to selectable text
@@ -257,17 +268,17 @@ export async function ingestPdfSelectable(
 				const { items: ordered } = assignColumns(filtered, viewport.width);
 				const lineHeight = medianFontSize(ordered) * 1.2 || 14;
 				const lines = groupLines(ordered, lineHeight);
-				pageParagraphs = linesToParagraphs(lines, lineHeight);
+				pageParagraphs = linesToLocatedParagraphs(lines, lineHeight);
 			}
 
-			for (const text of pageParagraphs) {
-				if (text.trim().length === 0) continue;
+			for (const paragraph of pageParagraphs) {
+				if (paragraph.text.trim().length === 0) continue;
 				const locator: SourceLocator = {
 					kind: "pdf",
 					page: pageNum,
-					charOffset: 0,
+					charOffset: paragraph.charOffset,
 				};
-				paragraphs.push({ text, locator });
+				paragraphs.push({ text: paragraph.text, locator });
 			}
 		}
 	} catch (err) {
@@ -311,7 +322,13 @@ function medianFontSize(items: readonly PdfTextItem[]): number {
 interface Line {
 	text: string;
 	y: number;
+	readonly charOffset?: number;
 	readonly column?: number;
+}
+
+interface LocatedParagraph {
+	readonly text: string;
+	readonly charOffset: number;
 }
 
 function mergeBucketLines(
@@ -322,34 +339,49 @@ function mergeBucketLines(
 	const lines: Line[] = [];
 	let current = "";
 	let currentY = 0;
+	let currentCharOffset: number | undefined;
 	let haveLine = false;
 	for (const it of sorted) {
 		if (!haveLine) {
 			current = it.text;
 			currentY = it.y;
+			currentCharOffset = it.charOffset;
 			haveLine = true;
 			continue;
 		}
 		if (Math.abs(it.y - currentY) > lineHeight * 0.5) {
-			lines.push(
-				column !== undefined
-					? { text: current.trim(), y: currentY, column }
-					: { text: current.trim(), y: currentY },
-			);
+			lines.push(makeLine(current.trim(), currentY, currentCharOffset, column));
 			current = it.text;
 			currentY = it.y;
+			currentCharOffset = it.charOffset;
 		} else {
 			current += (current.endsWith(" ") ? "" : " ") + it.text;
+			if (it.charOffset !== undefined) {
+				currentCharOffset =
+					currentCharOffset === undefined
+						? it.charOffset
+						: Math.min(currentCharOffset, it.charOffset);
+			}
 		}
 	}
 	if (haveLine && current.trim().length > 0) {
-		lines.push(
-			column !== undefined
-				? { text: current.trim(), y: currentY, column }
-				: { text: current.trim(), y: currentY },
-		);
+		lines.push(makeLine(current.trim(), currentY, currentCharOffset, column));
 	}
 	return lines;
+}
+
+function makeLine(
+	text: string,
+	y: number,
+	charOffset: number | undefined,
+	column: number | undefined,
+): Line {
+	return {
+		text,
+		y,
+		...(charOffset !== undefined ? { charOffset } : {}),
+		...(column !== undefined ? { column } : {}),
+	};
 }
 
 export function groupLines(
@@ -383,13 +415,30 @@ export function linesToParagraphs(
 	lines: readonly Line[],
 	lineHeight: number,
 ): string[] {
+	return linesToLocatedParagraphs(lines, lineHeight).map(
+		(paragraph) => paragraph.text,
+	);
+}
+
+function linesToLocatedParagraphs(
+	lines: readonly Line[],
+	lineHeight: number,
+): LocatedParagraph[] {
 	const paragraphs: string[] = [];
+	const offsets: number[] = [];
 	let current = "";
+	let currentCharOffset: number | undefined;
+	let fallbackOffset = 0;
 	let prevY = lines[0]?.y ?? 0;
 	let prevCol = lines[0]?.column;
 	for (let i = 0; i < lines.length; i += 1) {
 		const line = lines[i];
 		if (line === undefined) continue;
+		const lineOffset = line.charOffset ?? fallbackOffset;
+		fallbackOffset = Math.max(
+			fallbackOffset,
+			lineOffset + line.text.length + 1,
+		);
 		const colChanged =
 			line.column !== undefined &&
 			prevCol !== undefined &&
@@ -400,16 +449,25 @@ export function linesToParagraphs(
 			current.length > 0
 		) {
 			paragraphs.push(current.trim());
+			offsets.push(currentCharOffset ?? 0);
 			current = line.text;
+			currentCharOffset = lineOffset;
 		} else {
 			current += (current.length > 0 ? " " : "") + line.text;
+			if (currentCharOffset === undefined) currentCharOffset = lineOffset;
 		}
 		prevY = line.y;
 		prevCol = line.column;
 	}
-	if (current.trim().length > 0) paragraphs.push(current.trim());
+	if (current.trim().length > 0) {
+		paragraphs.push(current.trim());
+		offsets.push(currentCharOffset ?? 0);
+	}
 	// Rejoin hyphenated line breaks: drop the hyphen + following whitespace only
 	// when the hyphen terminates a word (word boundary), so spaced hyphens
 	// (e.g. "foo - bar") are preserved.
-	return paragraphs.map((p) => p.replace(/(\w)-\s+/g, "$1"));
+	return paragraphs.map((text, index) => ({
+		text: text.replace(/(\w)-\s+/g, "$1"),
+		charOffset: offsets[index] ?? 0,
+	}));
 }

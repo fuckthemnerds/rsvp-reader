@@ -1,5 +1,83 @@
 use tauri::Manager;
 
+const MAX_FETCH_BODY_BYTES: usize = 10 * 1024 * 1024;
+
+fn append_bounded_body(body: &mut Vec<u8>, chunk: &[u8], max_bytes: usize) -> Result<(), String> {
+    if chunk.len() > max_bytes.saturating_sub(body.len()) {
+        return Err(format!(
+            "Response body exceeds the {} byte limit",
+            max_bytes
+        ));
+    }
+    body.extend_from_slice(chunk);
+    Ok(())
+}
+
+async fn read_bounded<R: tokio::io::AsyncRead + Unpin>(reader: R) -> Result<Vec<u8>, String> {
+    use tokio::io::AsyncReadExt;
+
+    let mut limited = reader.take((MAX_FETCH_BODY_BYTES + 1) as u64);
+    let mut body = Vec::with_capacity(MAX_FETCH_BODY_BYTES.min(64 * 1024));
+    limited
+        .read_to_end(&mut body)
+        .await
+        .map_err(|e| format!("Failed to read response: {}", e))?;
+    if body.len() > MAX_FETCH_BODY_BYTES {
+        return Err(format!(
+            "Response body exceeds the {} byte limit",
+            MAX_FETCH_BODY_BYTES
+        ));
+    }
+    Ok(body)
+}
+
+fn decode_response_body(body: &[u8], content_type: Option<&str>) -> String {
+    let charset = content_type.and_then(|value| {
+        value.split(';').find_map(|parameter| {
+            let (name, value) = parameter.trim().split_once('=')?;
+            name.trim()
+                .eq_ignore_ascii_case("charset")
+                .then(|| value.trim().trim_matches(['"', '\'']))
+        })
+    });
+    let encoding = charset
+        .and_then(|label| encoding_rs::Encoding::for_label(label.as_bytes()))
+        .unwrap_or(encoding_rs::UTF_8);
+    encoding.decode(body).0.into_owned()
+}
+
+async fn fetch_response_text(mut response: reqwest::Response) -> Result<String, String> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_FETCH_BODY_BYTES as u64)
+    {
+        return Err(format!(
+            "Response body exceeds the {} byte limit",
+            MAX_FETCH_BODY_BYTES
+        ));
+    }
+
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let mut body = Vec::with_capacity(
+        response
+            .content_length()
+            .unwrap_or(0)
+            .min(MAX_FETCH_BODY_BYTES as u64) as usize,
+    );
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("Failed to read response: {}", e))?
+    {
+        append_bounded_body(&mut body, &chunk, MAX_FETCH_BODY_BYTES)?;
+    }
+    Ok(decode_response_body(&body, content_type.as_deref()))
+}
+
 pub mod share_intent;
 pub use share_intent::extract_shared_text_from_args;
 
@@ -57,14 +135,33 @@ pub fn curl_fetch_args(url: &str) -> Vec<String> {
 
 async fn fetch_via_curl(url: &str) -> Result<String, String> {
     let args = curl_fetch_args(url);
-    let output = tokio::process::Command::new("curl")
+    let mut child = tokio::process::Command::new("curl")
         .args(&args)
-        .output()
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("curl execution error: {}", e))?;
+
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "curl stdout unavailable".to_string())?;
+    let body = match read_bounded(stdout).await {
+        Ok(body) => body,
+        Err(err) => {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            return Err(err);
+        }
+    };
+    let status = child
+        .wait()
         .await
         .map_err(|e| format!("curl execution error: {}", e))?;
 
-    if output.status.success() {
-        let text = String::from_utf8_lossy(&output.stdout).to_string();
+    if status.success() {
+        let text = String::from_utf8_lossy(&body).to_string();
         if text.trim().len() > 50 {
             return Ok(text);
         }
@@ -133,12 +230,7 @@ async fn fetch_url(url: String) -> Result<String, String> {
         ));
     }
 
-    let text = response
-        .text()
-        .await
-        .map_err(|e| format!("Failed to read response: {}", e))?;
-
-    Ok(text)
+    fetch_response_text(response).await
 }
 
 #[tauri::command]
@@ -742,6 +834,49 @@ mod tests {
     fn test_curl_args_include_fail_flag() {
         let args = curl_fetch_args("https://example.com");
         assert!(args.iter().any(|a| a == "-f" || a == "-fsL"));
+    }
+
+    #[test]
+    fn test_append_bounded_body_rejects_chunk_without_growing_buffer() {
+        let mut body = b"abc".to_vec();
+        let err = append_bounded_body(&mut body, b"de", 4).unwrap_err();
+        assert!(err.contains("limit"));
+        assert_eq!(body, b"abc");
+    }
+
+    #[test]
+    fn test_curl_body_reader_stops_at_configured_limit() {
+        let body = vec![b'x'; MAX_FETCH_BODY_BYTES + 1];
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        let result = rt.block_on(read_bounded(&body[..]));
+        assert!(result.unwrap_err().contains("limit"));
+    }
+
+    #[test]
+    fn test_fetch_url_rejects_oversized_content_length() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
+        let addr = listener.local_addr().expect("local addr");
+        let server = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    MAX_FETCH_BODY_BYTES + 1,
+                );
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+
+        let url = format!("http://{}/large", addr);
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        let result = rt.block_on(fetch_url(url));
+        let _ = server.join();
+
+        assert!(result.unwrap_err().contains("limit"));
     }
 
     #[test]

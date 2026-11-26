@@ -59,6 +59,7 @@ function makeTestEpub(): Uint8Array {
 			"chapter1.xhtml": strToU8(`<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Ch1</title></head>
 <body><p>Hello from worker fallback.</p></body></html>`),
+			"padding.bin": new Uint8Array(2000),
 		},
 		{ level: 0 },
 	);
@@ -132,8 +133,11 @@ describe("worker client", () => {
 		class EpubFallbackMockWorker {
 			onmessage: ((e: MessageEvent) => void) | null = null;
 			onerror: ((e: ErrorEvent) => void) | null = null;
-			postMessage(msg: unknown): void {
-				const m = msg as { id: number; input: { bytes: Uint8Array } };
+			postMessage(msg: unknown, transfer?: Transferable[]): void {
+				const m = structuredClone(msg, transfer ? { transfer } : {}) as {
+					id: number;
+					input: { bytes: Uint8Array };
+				};
 				queueMicrotask(() => {
 					this.onmessage?.({
 						data: {
@@ -159,6 +163,10 @@ describe("worker client", () => {
 		expect(res.ok).toBe(true);
 		if (res.ok) {
 			expect(res.book.title).toBe("Worker EPUB");
+			expect(res.book.byteSize).toBe(epubBytes.byteLength);
+			expect(res.book.virtualLocations).toBe(
+				Math.ceil(epubBytes.byteLength / 1500),
+			);
 			expect(res.book.paragraphs.map((p) => p.text)).toEqual([
 				"Hello from worker fallback.",
 			]);

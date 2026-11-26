@@ -89,9 +89,11 @@ export async function ingestInWorker(
 		const id = nextId;
 		nextId += 1;
 		pendingIngest.set(id, { input, resolve });
-		getWorker().postMessage({ id, type: "ingest", input }, [
-			input.bytes.buffer,
-		]);
+		const workerBytes = input.bytes.slice();
+		getWorker().postMessage(
+			{ id, type: "ingest", input: { ...input, bytes: workerBytes } },
+			[workerBytes.buffer],
+		);
 	});
 }
 

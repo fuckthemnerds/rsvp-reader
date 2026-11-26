@@ -376,7 +376,7 @@ export async function syncBookNotes(
 	}
 }
 
-export function persistReadingProgress(
+export async function persistReadingProgress(
 	bookId: string,
 	chunkIndex: number,
 	tokenIndex: number,
@@ -385,8 +385,8 @@ export function persistReadingProgress(
 	annotations: Annotation[],
 	syncEngine: SyncEngine,
 	options?: { syncNotes?: boolean },
-): void {
-	void saveProgress({
+): Promise<void> {
+	await saveProgress({
 		bookId,
 		chunkIndex,
 		tokenIndex,

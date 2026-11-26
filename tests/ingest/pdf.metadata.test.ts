@@ -18,6 +18,12 @@ vi.mock("pdfjs-dist", () => {
 								width: 100,
 								height: 12,
 							},
+							{
+								str: "Second paragraph starts later.",
+								transform: [12, 0, 0, 12, 10, 650],
+								width: 100,
+								height: 12,
+							},
 						],
 					}),
 					getOperatorList: async () => ({ fnArray: [] }),
@@ -42,6 +48,18 @@ describe("pdf metadata extraction", () => {
 		if (!res.ok) return;
 		expect(res.book.title).toBe("Real Title");
 		expect(res.book.author).toBe("Real Author");
+		expect(res.book.paragraphs.map((paragraph) => paragraph.text)).toEqual([
+			"Hello world paragraph text here.",
+			"Second paragraph starts later.",
+		]);
+		expect(res.book.paragraphs.map((paragraph) => paragraph.locator)).toEqual([
+			{ kind: "pdf", page: 1, charOffset: 0 },
+			{
+				kind: "pdf",
+				page: 1,
+				charOffset: "Hello world paragraph text here.".length + 1,
+			},
+		]);
 	});
 });
 

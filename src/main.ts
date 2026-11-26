@@ -119,26 +119,38 @@ function getCachedTokens(
 let progressWriteTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingProgressPayload: PendingProgressPayload | null = null;
 let lastPersistedKey = "";
+let progressPersistence: Promise<void> = Promise.resolve();
 
-function flushPendingProgress(options?: { syncNotes?: boolean }): void {
+async function flushPendingProgress(options?: {
+	syncNotes?: boolean;
+}): Promise<void> {
 	if (progressWriteTimer !== null) {
 		clearTimeout(progressWriteTimer);
 		progressWriteTimer = null;
 	}
 	const payload = pendingProgressPayload;
-	if (!payload) return;
+	if (!payload) {
+		await progressPersistence;
+		return;
+	}
 	pendingProgressPayload = null;
 	lastPersistedKey = `${payload.bookId}:${payload.tokenIndex}:${payload.wpm}`;
-	persistReadingProgress(
-		payload.bookId,
-		payload.chunkIndex,
-		payload.tokenIndex,
-		payload.locator,
-		payload.wpm,
-		bookAnnotations,
-		syncEngine,
-		options,
-	);
+	const write = progressPersistence
+		.catch(() => {})
+		.then(() =>
+			persistReadingProgress(
+				payload.bookId,
+				payload.chunkIndex,
+				payload.tokenIndex,
+				payload.locator,
+				payload.wpm,
+				bookAnnotations,
+				syncEngine,
+				options,
+			),
+		);
+	progressPersistence = write.catch(() => {});
+	await progressPersistence;
 }
 
 function scheduleProgressWrite(payload: PendingProgressPayload): void {
@@ -152,7 +164,7 @@ function scheduleProgressWrite(payload: PendingProgressPayload): void {
 	}
 	progressWriteTimer = setTimeout(() => {
 		progressWriteTimer = null;
-		flushPendingProgress({ syncNotes: false });
+		void flushPendingProgress({ syncNotes: false });
 	}, 250);
 }
 
@@ -340,7 +352,7 @@ function render(state: PlayerState): void {
 			};
 			if (transitionedToPaused) {
 				pendingProgressPayload = payload;
-				flushPendingProgress({ syncNotes: true });
+				void flushPendingProgress({ syncNotes: true });
 			} else {
 				scheduleProgressWrite(payload);
 			}
@@ -454,7 +466,7 @@ const bookLoader: BookLoader = createBookLoader({
 	},
 	onBookLoaded: (loaded) => {
 		if (loaded.bookId !== currentBookId) {
-			flushPendingProgress({ syncNotes: false });
+			void flushPendingProgress({ syncNotes: false });
 		} else {
 			if (progressWriteTimer !== null) {
 				clearTimeout(progressWriteTimer);
@@ -564,12 +576,12 @@ doc.addEventListener("visibilitychange", () => {
 	if (doc.visibilityState !== "visible") onBlur();
 });
 window.addEventListener("beforeunload", () => {
-	flushPendingProgress({ syncNotes: false });
+	void flushPendingProgress({ syncNotes: false });
 	void syncEngine.flush();
 });
 
 void registerCloseFlushHandler(async () => {
-	flushPendingProgress({ syncNotes: false });
+	await flushPendingProgress({ syncNotes: false });
 	await syncEngine.flush();
 	await syncBookNotes(currentBookId, bookAnnotations, syncEngine);
 });
