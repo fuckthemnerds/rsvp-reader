@@ -2,6 +2,8 @@
  * Schema migrations for RSVP Reader SQLite database.
  */
 
+import { tokenizeParagraphs } from "../engine/tokenize";
+import type { Paragraph } from "../ingest/types";
 import type { SqlDriver } from "./driver";
 
 export interface Migration {
@@ -70,13 +72,60 @@ export const MIGRATIONS: readonly Migration[] = [
 			"ALTER TABLE books ADD COLUMN chapters TEXT NOT NULL DEFAULT '[]';",
 		],
 	},
+	{
+		version: 3,
+		name: "add_book_counts",
+		statements: [
+			"ALTER TABLE books ADD COLUMN paragraph_count INTEGER NOT NULL DEFAULT 0;",
+			"ALTER TABLE books ADD COLUMN token_count INTEGER NOT NULL DEFAULT 0;",
+		],
+	},
 ];
+
+/**
+ * Populates `paragraph_count` / `token_count` for rows written before
+ * migration v3 (or by older builds). Runs once per upgrade; tokenizing is the
+ * only exact way to get the same token indexes the reader uses.
+ */
+async function backfillBookCounts(driver: SqlDriver): Promise<void> {
+	try {
+		const rows = await driver.select<
+			Array<{ id: string; paragraphs: string }>
+		>(
+			"SELECT id, paragraphs FROM books WHERE paragraph_count = 0 AND token_count = 0;",
+		);
+		for (const row of rows) {
+			let paragraphs: readonly Paragraph[];
+			try {
+				const parsed: unknown = JSON.parse(row.paragraphs);
+				if (!Array.isArray(parsed)) continue;
+				paragraphs = parsed as Paragraph[];
+			} catch {
+				continue;
+			}
+			await driver.execute(
+				"UPDATE books SET paragraph_count = ?, token_count = ? WHERE id = ?;",
+				[paragraphs.length, tokenizeParagraphs(paragraphs).length, row.id],
+			);
+		}
+	} catch {
+		// Counts are best-effort; dashboard degrades when they are missing.
+	}
+}
 
 /**
  * Runs pending schema migrations against the given driver.
  */
 export async function runMigrations(driver: SqlDriver): Promise<void> {
 	await driver.execute("PRAGMA foreign_keys = ON;");
+
+	// WAL keeps readers from blocking the writer. Some drivers reject
+	// row-returning pragmas (or run on read-only media), so failure is benign.
+	try {
+		await driver.execute("PRAGMA journal_mode = WAL;");
+	} catch {
+		// Ignore: fall back to the driver's default journal mode.
+	}
 
 	await driver.execute(`
     CREATE TABLE IF NOT EXISTS _migrations (
@@ -102,4 +151,6 @@ export async function runMigrations(driver: SqlDriver): Promise<void> {
 			);
 		}
 	}
+
+	await backfillBookCounts(driver);
 }

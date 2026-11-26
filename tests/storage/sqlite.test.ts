@@ -38,13 +38,16 @@ describe("SQLite Storage with NodeSqliteDriver", () => {
 		const migrationRecords = await driver.select<Array<{ version: number }>>(
 			"SELECT version FROM _migrations ORDER BY version ASC;",
 		);
-		expect(migrationRecords).toHaveLength(2);
-		expect(migrationRecords.map((m) => m.version)).toEqual([1, 2]);
+		expect(migrationRecords).toHaveLength(3);
+		expect(migrationRecords.map((m) => m.version)).toEqual([1, 2, 3]);
 
 		const columns = await driver.select<Array<{ name: string }>>(
 			"PRAGMA table_info(books);",
 		);
-		expect(columns.map((c) => c.name)).toContain("chapters");
+		const columnNames = columns.map((c) => c.name);
+		expect(columnNames).toContain("chapters");
+		expect(columnNames).toContain("paragraph_count");
+		expect(columnNames).toContain("token_count");
 	});
 
 	it("supports parameter binding for execute and select", async () => {

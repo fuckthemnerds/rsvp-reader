@@ -73,6 +73,62 @@ describe("SQLite Library Storage", () => {
 		expect(summaries[0]?.title).toBe(sampleBook.title);
 	});
 
+	it("persists and lists paragraph and token counts", async () => {
+		await saveBook(sampleBook);
+
+		const summaries = await listBooks();
+		expect(summaries[0]?.paragraphCount).toBe(1);
+		expect(summaries[0]?.tokenCount).toBe(3); // "Sample paragraph text."
+
+		const retrieved = await getBook(sampleBook.id);
+		expect(retrieved?.paragraphCount).toBe(1);
+		expect(retrieved?.tokenCount).toBe(3);
+	});
+
+	it("backfills counts for books written before migration v3", async () => {
+		const { runMigrations } = await import("../src/storage/migrations");
+		const driver = await getDbDriver();
+		await driver.execute(
+			`INSERT INTO books (id, title, author, format, byte_size, virtual_locations, paragraphs, added_at, last_read_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+			[
+				"legacy-book",
+				"Legacy",
+				"Author",
+				"epub",
+				10,
+				1,
+				JSON.stringify([
+					{ text: "One two three four", locator: { kind: "cfi", cfi: "/1" } },
+					{ text: "Five six", locator: { kind: "cfi", cfi: "/2" } },
+				]),
+				1,
+				2,
+			],
+		);
+
+		await runMigrations(driver);
+
+		const rows = await driver.select<
+			Array<{ paragraph_count: number; token_count: number }>
+		>("SELECT paragraph_count, token_count FROM books WHERE id = ?;", [
+			"legacy-book",
+		]);
+		expect(rows[0]?.paragraph_count).toBe(2);
+		expect(rows[0]?.token_count).toBe(6);
+	});
+
+	it("reads numeric app settings with fallback", async () => {
+		const { getAppSettingNumber, setAppSetting } = await import(
+			"../src/storage/db"
+		);
+		expect(await getAppSettingNumber("missing_key", 300)).toBe(300);
+		await setAppSetting("default_starting_wpm", "420");
+		expect(await getAppSettingNumber("default_starting_wpm", 300)).toBe(420);
+		await setAppSetting("default_starting_wpm", "not-a-number");
+		expect(await getAppSettingNumber("default_starting_wpm", 300)).toBe(300);
+	});
+
 	it("saves and retrieves reading progress", async () => {
 		await saveBook(sampleBook);
 		await saveProgress({

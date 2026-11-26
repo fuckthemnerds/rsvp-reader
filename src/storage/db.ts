@@ -6,6 +6,7 @@
  */
 
 import type { SourceLocator } from "../engine/types";
+import { tokenizeParagraphs } from "../engine/tokenize";
 import type { DocumentBook } from "../ingest/types";
 import {
 	getSqlDriver,
@@ -22,6 +23,10 @@ export interface BookSummary {
 	readonly format: DocumentBook["format"];
 	readonly byteSize: number;
 	readonly virtualLocations: number;
+	/** Stored paragraph count (migration v3); avoids parsing the full book. */
+	readonly paragraphCount: number;
+	/** Stored token count (migration v3); used for token-based progress. */
+	readonly tokenCount: number;
 	readonly addedAt: number;
 	readonly lastReadAt: number;
 }
@@ -38,6 +43,10 @@ export interface ReadingProgressRecord {
 export interface StoredBookRecord extends DocumentBook {
 	readonly addedAt: number;
 	readonly lastReadAt: number;
+	/** Stored paragraph count (migration v3). */
+	readonly paragraphCount?: number;
+	/** Stored token count (migration v3). */
+	readonly tokenCount?: number;
 }
 
 export type HighlightColor = "yellow" | "green" | "blue" | "pink" | "purple";
@@ -102,11 +111,14 @@ export async function saveBook(book: DocumentBook): Promise<void> {
 
 	const now = Date.now();
 	const addedAt = existing[0]?.added_at ?? now;
+	const paragraphCount = book.paragraphs.length;
+	const tokenCount = tokenizeParagraphs(book.paragraphs).length;
 
 	await driver.execute(
 		`INSERT INTO books (
-      id, title, author, format, byte_size, virtual_locations, chapters, paragraphs, added_at, last_read_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      id, title, author, format, byte_size, virtual_locations, chapters, paragraphs,
+      paragraph_count, token_count, added_at, last_read_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
       author = excluded.author,
@@ -115,6 +127,8 @@ export async function saveBook(book: DocumentBook): Promise<void> {
       virtual_locations = excluded.virtual_locations,
       chapters = excluded.chapters,
       paragraphs = excluded.paragraphs,
+      paragraph_count = excluded.paragraph_count,
+      token_count = excluded.token_count,
       last_read_at = excluded.last_read_at;`,
 		[
 			book.id,
@@ -125,6 +139,8 @@ export async function saveBook(book: DocumentBook): Promise<void> {
 			book.virtualLocations,
 			JSON.stringify(book.chapters ?? []),
 			JSON.stringify(book.paragraphs),
+			paragraphCount,
+			tokenCount,
 			addedAt,
 			now,
 		],
@@ -144,6 +160,8 @@ export async function getBook(id: string): Promise<StoredBookRecord | null> {
 			virtual_locations: number;
 			chapters?: string | null;
 			paragraphs: string;
+			paragraph_count?: number | null;
+			token_count?: number | null;
 			added_at: number;
 			last_read_at: number;
 		}>
@@ -161,6 +179,8 @@ export async function getBook(id: string): Promise<StoredBookRecord | null> {
 		virtualLocations: row.virtual_locations,
 		chapters: parseChaptersJson(row.chapters),
 		paragraphs: JSON.parse(row.paragraphs) as DocumentBook["paragraphs"],
+		paragraphCount: row.paragraph_count ?? 0,
+		tokenCount: row.token_count ?? 0,
 		addedAt: row.added_at,
 		lastReadAt: row.last_read_at,
 	};
@@ -177,11 +197,14 @@ export async function listBooks(): Promise<BookSummary[]> {
 			format: DocumentBook["format"];
 			byte_size: number;
 			virtual_locations: number;
+			paragraph_count: number;
+			token_count: number;
 			added_at: number;
 			last_read_at: number;
 		}>
 	>(
-		`SELECT id, title, author, format, byte_size, virtual_locations, added_at, last_read_at
+		`SELECT id, title, author, format, byte_size, virtual_locations,
+            paragraph_count, token_count, added_at, last_read_at
      FROM books
      ORDER BY last_read_at DESC;`,
 	);
@@ -193,8 +216,34 @@ export async function listBooks(): Promise<BookSummary[]> {
 		format: r.format,
 		byteSize: r.byte_size,
 		virtualLocations: r.virtual_locations,
+		paragraphCount: r.paragraph_count ?? 0,
+		tokenCount: r.token_count ?? 0,
 		addedAt: r.added_at,
 		lastReadAt: r.last_read_at,
+	}));
+}
+
+/** List every stored reading progress row (single query, no per-book N+1). */
+export async function listProgress(): Promise<ReadingProgressRecord[]> {
+	const driver = await getDbDriver();
+	const rows = await driver.select<
+		Array<{
+			book_id: string;
+			chunk_index: number;
+			token_index: number;
+			locator: string;
+			wpm: number;
+			last_read_at: number;
+		}>
+	>("SELECT * FROM progress;");
+
+	return rows.map((row) => ({
+		bookId: row.book_id,
+		chunkIndex: row.chunk_index,
+		tokenIndex: row.token_index,
+		locator: JSON.parse(row.locator) as SourceLocator,
+		wpm: row.wpm,
+		lastReadAt: row.last_read_at,
 	}));
 }
 
@@ -414,6 +463,8 @@ export async function exportBackup(): Promise<string> {
 			virtual_locations: number;
 			chapters?: string | null;
 			paragraphs: string;
+			paragraph_count?: number | null;
+			token_count?: number | null;
 			added_at: number;
 			last_read_at: number;
 		}>
@@ -455,6 +506,8 @@ export async function exportBackup(): Promise<string> {
 		virtualLocations: r.virtual_locations,
 		chapters: parseChaptersJson(r.chapters),
 		paragraphs: JSON.parse(r.paragraphs) as DocumentBook["paragraphs"],
+		paragraphCount: r.paragraph_count ?? 0,
+		tokenCount: r.token_count ?? 0,
 		addedAt: r.added_at,
 		lastReadAt: r.last_read_at,
 	}));
@@ -605,6 +658,17 @@ export async function getAppSetting(key: string): Promise<string | null> {
 	} catch {
 		return null;
 	}
+}
+
+/** Retrieve an application setting parsed as a finite number, with fallback. */
+export async function getAppSettingNumber(
+	key: string,
+	fallback: number,
+): Promise<number> {
+	const raw = await getAppSetting(key);
+	if (raw === null) return fallback;
+	const parsed = Number(raw);
+	return Number.isFinite(parsed) ? parsed : fallback;
 }
 
 /** Store or update an application setting in app_settings table. */
