@@ -1,11 +1,37 @@
 const fs = require('node:fs');
+const path = require('node:path');
 const { chromium } = require('playwright');
 
+function resolveChromiumExecutablePath() {
+  if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
+    return process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  }
+  try {
+    const bundled = chromium.executablePath();
+    if (bundled && fs.existsSync(bundled)) {
+      return undefined;
+    }
+  } catch {
+    // Fall back to system binaries on PATH
+  }
+  const pathEntries = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const bin of ['chromium', 'chromium-browser', 'google-chrome', 'helium']) {
+    for (const dir of pathEntries) {
+      const candidate = path.join(dir, bin);
+      try {
+        if (fs.statSync(candidate).isFile()) {
+          return candidate;
+        }
+      } catch {
+        // ignore missing candidate
+      }
+    }
+  }
+  return undefined;
+}
+
 (async () => {
-  const defaultHelium = '/etc/profiles/per-user/sisyphus/bin/helium';
-  const executablePath =
-    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
-    (fs.existsSync(defaultHelium) ? defaultHelium : undefined);
+  const executablePath = resolveChromiumExecutablePath();
 
   const browser = await chromium.launch({
     headless: true,
@@ -398,17 +424,9 @@ const { chromium } = require('playwright');
       await page.waitForTimeout(200);
       console.log('Full Text touch selection & highlight controls: OK');
 
-      // 12. Open Dashboard: assert .rsvp-hub-view displays with scrollWidth <= innerWidth
-      await page.keyboard.press('H');
-      await page.waitForTimeout(100);
-      let hubVisible = await page.evaluate(() => {
-        const hub = document.querySelector('.rsvp-hub-view');
-        return hub && window.getComputedStyle(hub).display !== 'none';
-      });
-      if (!hubVisible) {
-        await page.keyboard.press('Escape');
-        await page.waitForTimeout(300);
-      }
+      // 12. Open Dashboard via Escape: assert .rsvp-hub-view displays with scrollWidth <= innerWidth
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
       const hubMetrics = await page.evaluate(() => {
         const hub = document.querySelector('.rsvp-hub-view');
         if (!hub) return null;

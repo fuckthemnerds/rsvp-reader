@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     coverage: {
       provider: 'v8',
-      include: ['src/engine/**/*.ts', 'src/storage/**/*.ts', 'src/sync/**/*.ts'],
+      include: ['src/engine/**/*.ts', 'src/storage/**/*.ts', 'src/sync/**/*.ts', 'src/scraper/**/*.ts'],
       thresholds: {
         'src/engine/**/*.ts': {
           statements: 90,
@@ -23,6 +23,12 @@ export default defineConfig({
           branches: 65,
           functions: 80,
           lines: 80,
+        },
+        'src/scraper/**/*.ts': {
+          statements: 75,
+          branches: 65,
+          functions: 75,
+          lines: 75,
         },
       },
     },

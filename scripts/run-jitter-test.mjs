@@ -55,7 +55,7 @@ try {
   process.exit(1);
 }
 
-const testProc = spawn('node', ['verify-rsvp.cjs'], {
+const testProc = spawn('node', ['scripts/verify-rsvp.cjs'], {
   stdio: 'inherit',
 });
 

@@ -1,11 +1,37 @@
 const fs = require('node:fs');
+const path = require('node:path');
 const { chromium } = require('playwright');
 
+function resolveChromiumExecutablePath() {
+  if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
+    return process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  }
+  try {
+    const bundled = chromium.executablePath();
+    if (bundled && fs.existsSync(bundled)) {
+      return undefined;
+    }
+  } catch {
+    // Fall back to system binaries on PATH
+  }
+  const pathEntries = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const bin of ['chromium', 'chromium-browser', 'google-chrome', 'helium']) {
+    for (const dir of pathEntries) {
+      const candidate = path.join(dir, bin);
+      try {
+        if (fs.statSync(candidate).isFile()) {
+          return candidate;
+        }
+      } catch {
+        // ignore missing candidate
+      }
+    }
+  }
+  return undefined;
+}
+
 (async () => {
-  const defaultHelium = '/etc/profiles/per-user/sisyphus/bin/helium';
-  const executablePath =
-    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
-    (fs.existsSync(defaultHelium) ? defaultHelium : undefined);
+  const executablePath = resolveChromiumExecutablePath();
 
   const browser = await chromium.launch({
     headless: true,
@@ -81,18 +107,52 @@ const { chromium } = require('playwright');
   await page.keyboard.press('V');
   await page.waitForTimeout(200);
 
-  // Test Hub toggle (H) and return to reader view
+  // Verify H (vim prev-chunk) does NOT open Hub
   await page.keyboard.press('H');
-  await page.waitForTimeout(200);
-  const hubActive = await page.evaluate(() => document.querySelector('.rsvp-hub-view') !== null);
-  console.log('Hub active after H:', hubActive);
-  if (!hubActive) {
-    throw new Error('Expected Hub view to be open after pressing H');
+  await page.waitForTimeout(150);
+  const hubAfterH = await page.evaluate(() => {
+    const hub = document.querySelector('.rsvp-hub-view');
+    if (!hub) return { display: 'none', active: false };
+    return {
+      display: window.getComputedStyle(hub).display,
+      active: hub.classList.contains('is-active'),
+    };
+  });
+  if (hubAfterH.display !== 'none' || hubAfterH.active) {
+    throw new Error(`Expected H (prev-chunk) not to open Hub view, got ${JSON.stringify(hubAfterH)}`);
   }
-  await page.keyboard.press('H');
+
+  // Test Hub toggle (Escape) and return to reader view
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
+  const hubOpenState = await page.evaluate(() => {
+    const hub = document.querySelector('.rsvp-hub-view');
+    if (!hub) return { display: 'none', active: false };
+    return {
+      display: window.getComputedStyle(hub).display,
+      active: hub.classList.contains('is-active'),
+    };
+  });
+  console.log('Hub state after Escape:', hubOpenState);
+  if (hubOpenState.display === 'none' || !hubOpenState.active) {
+    throw new Error('Expected Hub view to be visible after pressing Escape');
+  }
+
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  const hubClosedState = await page.evaluate(() => {
+    const hub = document.querySelector('.rsvp-hub-view');
+    if (!hub) return { display: 'none', active: false };
+    return {
+      display: window.getComputedStyle(hub).display,
+      active: hub.classList.contains('is-active'),
+    };
+  });
+  if (hubClosedState.display !== 'none' || hubClosedState.active) {
+    throw new Error('Expected Hub view to close back to reader after second Escape press');
+  }
 
   await browser.close({ timeout: 10000 });
-  console.log('ALL PHASE 18 VERIFICATION CHECKS PASSED: Zero jitter and clean Space/pause/Hub toggles confirmed.');
+  console.log('ALL PLAYWRIGHT JITTER & TOGGLE VERIFICATION CHECKS PASSED: Zero jitter and clean Space/pause/Hub toggles confirmed.');
   process.exit(0);
 })();
