@@ -44,11 +44,10 @@ For sideloaded builds on Android 11+:
 
 ## 3. Host Toolchain & Verification Status
 
-As noted in `AGENTS.md` and `.gsd/STATE.md`:
-- The primary development host currently operates with `node v24.21.0`, `npm 11.19.0`, `bun 1.4.2`, and `git 2.55.0`.
-- Native Rust toolchains (`cargo`, `rustc`) and `tauri-cli` are not installed on this specific environment.
+As noted in `AGENTS.md`:
+- The development environment uses `nix-shell shell.nix` to provide pinned Node.js (`v24.21.0`), `npm` (`11.19.0`), `rustc`, `cargo`, and desktop WebKitGTK/GTK3 libraries.
 - **Verification protocol**:
-  - Rust shell commands (`sync_write`, `sync_read`, `sync_delete`, `sync_list`, and `hash_file_md5`) are statically verified and tested via `#[cfg(test)]` harness blocks in `src-tauri/src/lib.rs`.
-  - Tauri capabilities (`src-tauri/capabilities/default.json`) and Android manifest definitions (`src-tauri/android/AndroidManifest.xml`) are tracked and strictly validated against Tauri v2 specifications.
-  - TypeScript transport integration and parameter contracts (`LocalSyncTransport`, atomic writes, IPC argument keys) are empirically verified in Vitest via `tests/sync/atomic-write.test.ts` and `tests/sync.test.ts`.
-  - Android APK compilation and Wayland native builds are executed on build machines or CI environments equipped with the Android NDK and Rust toolchain.
+  - Rust backend commands (`sync_write`, `sync_read`, `sync_delete`, `sync_list`, `set_sync_root`, `write_export_file`, and `hash_file_md5`) are verified via `nix-shell shell.nix --run "cd src-tauri && cargo test"`.
+  - Tauri capabilities (`src-tauri/capabilities/default.json`) and Android manifest definitions (`src-tauri/android/AndroidManifest.xml`) are tracked and validated against Tauri v2 specifications (requiring both `"linux"` and `"android"` in `platforms`).
+  - TypeScript transport integration, conflict handling, and atomic-write IPC contracts (`LocalSyncTransport`) are empirically verified in Vitest via `tests/sync/atomic-write.test.ts`, `tests/sync/syncthing-wiring.test.ts`, and `tests/sync.test.ts`.
+  - Full Android APK compilation requires Android SDK/NDK setup (`cargo tauri android build`, addressed in Phase 26 / Android-capable CI runners).

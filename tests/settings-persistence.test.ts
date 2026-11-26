@@ -77,7 +77,7 @@ describe("Reader Settings Persistence", () => {
 			chunk_size: 2,
 			highlight_mode: "bionic",
 			show_on_pause: true,
-			font_family: "Inter",
+			font_family: "System Sans",
 			font_weight: 625,
 			font_size: 56,
 			letter_spacing: 0.04,
@@ -133,6 +133,17 @@ describe("Reader Settings Persistence", () => {
 		expect(studio.getDefaultStartingWpm()).toBe(520);
 		expect(onDefaultStartingWpmChange).toHaveBeenCalledWith(520);
 		expect(onSettingChange).toHaveBeenCalledWith("default_starting_wpm", 520);
+
+		const fontSelect = studio.element.querySelector<HTMLSelectElement>(
+			"#rsvp-typo-font-family",
+		);
+		const options = Array.from(fontSelect?.options ?? []).map((o) => o.value);
+		expect(options).toEqual([
+			"iA Writer Quattro",
+			"System Sans",
+			"System Serif",
+			"System Mono",
+		]);
 
 		studio.destroy();
 		viewport.destroy();

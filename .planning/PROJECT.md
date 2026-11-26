@@ -2,7 +2,7 @@
 
 ## What This Is
 
-RSVP Reader is a cross-platform Rapid Serial Visual Presentation speed reader (Linux Wayland on AMD+NVIDIA and Android) built from a single TypeScript + Tauri v2 codebase (browser/PWA target dropped in Phase 16). It tokenizes source documents with `Intl.Segmenter`, groups them into punctuation-aware multi-word chunks, and displays them at a fixed ORP reticle with cadence-weighted timing, plus a full-page context view on pause. It ingests EPUB/MOBI/AZW3/FB2, selectable and scanned PDFs, web clips (four routes), and plain text, storing everything locally in SQLite (`tauri-plugin-sql`) with server-free sync via Syncthing local folder.
+RSVP Reader is a cross-platform Rapid Serial Visual Presentation speed reader (Linux Wayland on AMD + NVIDIA and Android) built from a single TypeScript + Tauri v2 codebase (browser/PWA target dropped in Phase 16). It tokenizes source documents with `Intl.Segmenter`, groups them into punctuation- and paragraph-aware multi-word chunks, and displays them at a fixed ORP reticle with cadence-weighted timing, plus a full-page chapter context view on pause. It ingests EPUB/MOBI/AZW3/FB2, selectable and scanned PDFs, web URLs (native Rust HTTP) and pasted/shared plain text, storing everything locally in SQLite (`tauri-plugin-sql` with WAL mode) with server-free sync via Syncthing local folder.
 
 ## Core Value
 
@@ -12,50 +12,42 @@ If everything else fails, the RSVP viewport must keep the pivot glyph pinned to 
 
 ### Validated
 
-<!-- Inferred from existing codebase and completed phases 1-18. -->
-- ✓ RSVP engine: Segmenter tokenizer, multi-word chunker (1–7, punctuation/line/width stops), ORP pivot math, cadence controller, WPM step/clamp/numeric entry (default 300) — `src/engine/*`
-- ✓ Three-column anti-jitter ORP grid with code-point offsets verified by Playwright (<0.05px) — `src/ui/viewport.ts`, `verify-rsvp.cjs`
-- ✓ Worker-thread ingest offloading EPUB/PDF/OCR from main thread (500-page benchmark <1.5 s) — `src/ingest/*`
-- ✓ 300-DPI real scanned PDF OCR with spatial normalization and caching — `src/ingest/ocr.ts`
-- ✓ 3-column PDF detection, info dictionary metadata, and lossless hyphen rejoining — `src/ingest/pdf.ts`
-- ✓ EPUB OPF metadata extraction and paragraph CFI tracking — `src/ingest/epub.ts`
-- ✓ Typography studio: variable font-weight slider 300–800, size/spacing, reticle offset, 1–3 context lines, dark theme styling — `src/ui/typography.ts`
-- ✓ Pause-view full-page context with word click-to-jump, selection toolbar, and page-on-pause toggle — `src/ui/pause-view.ts`
-- ✓ SQLite storage (`tauri-plugin-sql`) with migrations, typed repository, and legacy IndexedDB import — `src/storage/db.ts`
-- ✓ Server-free Syncthing local folder sync with atomic writes, pull-on-open, push-on-pause, and conflict file resolution — `src/sync/*`
-- ✓ Notes & multi-color highlights with sidebar drill-down manager and Markdown export — `src/ui/sidebar.ts`, `src/storage/export-notes.ts`
-- ✓ Position-stable chunk resizing anchored to token index — `src/engine/chunk.ts`, `src/main.ts`
-- ✓ Dedicated Dashboard full-page view, navigation sidebar, and sample primer book — `src/ui/hub-view.ts`
-- ✓ Web scraper pipeline (4 routes via Mozilla Readability) — `src/scraper/*`
-- ✓ Modular keyboard event router and shortcut dispatcher — `src/ui/key-bindings.ts`
-- ✓ Biome zero-warning linting and strict TypeScript — `biome.json`, `tsconfig.json`
-- ✓ 569 passing Vitest tests across 38 files and 3 passing Rust tests — `tests/`, `src-tauri/`
+<!-- Verified through Phases 1–25. -->
+- ✓ RSVP engine: `Intl.Segmenter` tokenizer, multi-word chunker (1–7 engine / 1–4 streamlined UI, punctuation/line/paragraph/width stops), ORP pivot math, cadence controller, WPM step/clamp/numeric entry (default 300) — `src/engine/*`
+- ✓ Three-column anti-jitter ORP grid with `ResizeObserver` zero-reflow sizing verified by Playwright (`<=0.05px` desktop + mobile viewports) — `src/ui/viewport.ts`, `scripts/verify-rsvp.cjs`, `scripts/verify-mobile-rsvp.cjs`
+- ✓ Worker-thread ingest offloading EPUB/PDF/OCR & 10 MB MD5 hashing from main thread (main bundle < 250 KB, 500-page benchmark < 1.5 s) — `src/ingest/*`
+- ✓ 300-DPI scanned PDF OCR with 72-DPI coordinate scaling, spatial normalization, and caching — `src/ingest/ocr.ts`
+- ✓ Multi-column PDF gutter detection with `[x, x+width]` spans, metadata extraction, and lossless hyphen rejoining — `src/ingest/pdf.ts`
+- ✓ EPUB OPF metadata extraction, `DOMPurify` HTML sanitization, and paragraph CFI tracking — `src/ingest/epub.ts`
+- ✓ Typography studio: bundled offline `iA Writer Quattro` + system stacks + local font import, variable font-weight slider 300–800, size/spacing, reticle offset, Default Starting WPM (300), Irlen tint overlays, Text Clarity modes, all persisted in SQLite `app_settings` — `src/ui/typography.ts`, `src/storage/settings.ts`
+- ✓ Pause-view chapter context with click-to-seek, drag-to-select annotation toolbar, windowed/chapter rendering, and "Show on Pause" switch — `src/ui/pause-view.ts`
+- ✓ SQLite storage (`tauri-plugin-sql`, WAL mode, transactional backup import/export, book count columns, native save dialogs) — `src/storage/*`
+- ✓ Server-free Syncthing local folder sync with canonicalized `set_sync_root` path scoping, atomic writes, pull-on-open, close flush (`onCloseRequested`), tombstone notes sync, and interactive conflict resolution dialog — `src/sync/*`, `src/ui/conflict-dialog.ts`
+- ✓ Mobile-responsive UI & touch HUD (360px–960px portrait & landscape, zero horizontal overflow) — `src/ui/touch.ts`, `src/styles/mobile.css`
+- ✓ Native Web scraping & text sharing (Readability + `DOMPurify`, Rust `fetch_url` + `curl -fsL`, Android `ACTION_SEND`/CLI intake) — `src/scraper/*`
+- ✓ Biome zero-warning lint & format + strict TypeScript + GitHub Actions CI + expanded coverage thresholds — `biome.json`, `tsconfig.json`, `vitest.config.ts`, `.github/workflows/ci.yml`
 
 ### Active
 
-<!-- Remaining roadmap goals (Phases 19-20). -->
-- [ ] Phase 19: Tauri Native Packaging & Platform Hardening (Linux Wayland bundle build via nix-shell, GPU/Wayland diagnostics telemetry PLAT-06, Android target setup with storage permissions & ACTION_SEND intent filter PLAT-08)
-- [ ] Phase 20: Sync Conflict UI & Reading Precision (Interactive visual sync conflict resolution UI SYNC-04, deep Foliate CFI round-trip positioning ING-08, and CI coverage enforcement QA-04)
+- [ ] Phase 26: Real Android Tauri v2 Target & Share Intent Plugin (`ANDR-01`, `ANDR-02`)
 
 ### Out of Scope
 
 - Flutter/Dart secondary path — not started; do not begin unless reopened by the user
 - GPL-3.0 code reuse from Ember/Foliate — licensing hard rule (MIT/Apache only)
-- Server-side sync backend — server-free by design (local folder / WebDAV / Google Drive app folder)
-- Split-native GTK4 + Compose apps — <20% code reuse, no browser target
+- Server-side sync backend — server-free by design (Syncthing local folder)
+- Split-native GTK4 + Compose apps — <20% code reuse
 
 ## Context
 
-- Brownfield project: ~57 source files, 38 test files (569 tests passing), 3 Rust unit tests passing.
-- Codebase map: `.planning/codebase/` (STACK, INTEGRATIONS, ARCHITECTURE, STRUCTURE, CONVENTIONS, TESTING, CONCERNS).
-- Locked product spec: `AGENTS.md` (source of truth for engine math, input map, typography, phase gates).
-- Rust toolchain and tests accessible via `nix-shell shell.nix` (`npm run test:rust`).
-- Web research/search providers (Brave/Firecrawl/Exa) are not configured in this environment.
+- Complete TypeScript + Rust application with 690+ Vitest tests across 47 files, 14 Rust unit tests, and desktop/mobile Playwright E2E gates.
+- Locked product spec: `AGENTS.md` (source of truth for engine math, streamlined UI, input map, typography, and Wayland/Android traps).
+- Rust toolchain and Node/Biome accessible via `nix-shell shell.nix`.
 
 ## Constraints
 
 - **Tech stack**: Tauri v2 + TypeScript + Vite; no UI framework (imperative DOM) — locked
-- **Licensing**: MIT/Apache dependencies only — hard rule
+- **Licensing**: MIT/Apache dependencies only (`iA Writer Quattro` OFL 1.1) — hard rule
 - **Engine math**: Tokenizer/chunker/ORP/cadence/WPM formulas are locked; do not "clean up"
 - **Anti-jitter**: Three-column grid (`1fr auto 1fr`, `min-width: 0`, `overflow: hidden`, `white-space: pre`) is load-bearing
 - **Sync state**: `<md5>.json` must stay under 15 KB (15,360 bytes)
@@ -68,15 +60,13 @@ If everything else fails, the RSVP viewport must keep the pivot glyph pinned to 
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Tauri v2 + TS + Vite (fork speeedy) | <20% code reuse for split-native; Linux Wayland + Android focus (browser/PWA dropped in Phase 16) | — Complete |
-| Server-free sync (Syncthing local folder) | Low-maintenance, no backend ops, SQLite-backed | — Complete |
-| Basic ORP default highlight; 5 modes | Product decision 1 | — Complete |
-| Punctuation stops mandatory in chunker | Product decision 2 | — Complete |
-| Selectable PDF text primary, OCR fallback | Product decision 3 | — Complete |
-| WPM steps of 10, numeric entry 50–1500, default 300 | Product decision 5 | — Complete |
-| `commit_docs: false` | User chose local-only planning docs | — Complete |
-| Granularity: fine | User chose fine-grained phases | — Complete |
-| Model profile: smart | User chose two-model split | — Complete |
+| Tauri v2 + TS + Vite (fork speeedy) | <20% code reuse for split-native; Linux Wayland + Android focus (browser/PWA dropped in Phase 16) | Complete |
+| Server-free sync (Syncthing local folder) | Low-maintenance, no backend ops, SQLite WAL-backed | Complete |
+| Streamlined Phase 14 UI (1–4w, ORP/Bionic+ORP, hide context while playing) | Focus on reading clarity on desktop & mobile | Complete |
+| Bundled `iA Writer Quattro` + honest system stacks | Offline-first, zero unbundled CDN font promises | Complete |
+| Punctuation & paragraph stops mandatory | Prevent heading merges & fire `γ_para` breath cleanly | Complete |
+| WPM steps of 10, numeric entry 50–1500, default 300 | Persisted in SQLite `app_settings` | Complete |
+| `commit_docs: false` | User chose local-only planning docs | Complete |
 
 ---
-*Last updated: 2026-11-08 after Phase 18 quality hardening*
+*Last updated: 2026-11-26 after Phase 25 pruning & spec sync*

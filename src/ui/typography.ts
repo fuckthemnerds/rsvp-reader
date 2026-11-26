@@ -45,16 +45,12 @@ export interface TypographyStudio {
 
 const FONT_STACKS: Readonly<Record<string, string>> = {
 	"iA Writer Quattro":
-		'"iA Writer Quattro", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-	"IBM Plex Sans":
-		'"IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-	"IBM Plex Mono": '"IBM Plex Mono", "Menlo", "DejaVu Sans Mono", monospace',
-	Merriweather: '"Merriweather", Georgia, "Times New Roman", serif',
-	C059: '"C059", "Century Schoolbook", Georgia, serif',
-	Inglobal: '"Inglobal", "Helvetica Neue", Arial, sans-serif',
-	Inter: '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif',
-	"JetBrains Mono": '"JetBrains Mono", "Fira Code", "Cascadia Code", monospace',
-	OpenDyslexic: '"OpenDyslexic", "Comic Sans MS", cursive',
+		'"iA Writer Quattro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+	"System Sans":
+		'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+	"System Serif": 'ui-serif, Georgia, "Times New Roman", serif',
+	"System Mono":
+		'ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", monospace',
 };
 
 const IRLLEN: Readonly<Record<string, string>> = {

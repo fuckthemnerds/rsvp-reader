@@ -64,9 +64,11 @@
 
 	/* Typography */
 	--cds-font-sans:
-		"iA Writer Quattro", "IBM Plex Sans", -apple-system, BlinkMacSystemFont,
+		"iA Writer Quattro", system-ui, -apple-system, BlinkMacSystemFont,
 		"Segoe UI", Roboto, sans-serif;
-	--cds-font-mono: "IBM Plex Mono", "Menlo", "DejaVu Sans Mono", monospace;
+	--cds-font-mono:
+		ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono",
+		monospace;
 
 	/* Spacing */
 	--cds-spacing-01: 2px;
@@ -1456,7 +1458,7 @@ body.is-reading .controls-wrapper:focus-within {
 	flex-direction: column;
 	background-color: var(--cds-background);
 	color: var(--rsvp-color-text, var(--cds-text-primary));
-	font-family: var(--rsvp-font-family, "IBM Plex Sans", system-ui, sans-serif);
+	font-family: var(--rsvp-font-family, "iA Writer Quattro", system-ui, sans-serif);
 	padding: var(--cds-spacing-06) var(--cds-spacing-05);
 	touch-action: pan-y;
 	z-index: 10;

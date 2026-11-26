@@ -3,10 +3,10 @@
 Cross-platform RSVP (Rapid Serial Visual Presentation) speed reader: Linux Wayland (AMD + NVIDIA)
 and Android (Tauri v2). One codebase.
 
-**Status: Brownfield implementation. 17+ phases completed, 560+ tests passing, Nix-based Rust/Cargo toolchain available.**
+**Status: Brownfield implementation. 25 phases completed, 690+ Vitest tests & 14 Rust unit tests passing, Nix-based Rust/Cargo + Node toolchain available.**
 Tooling pinned (`typescript@7.0.2`, `vite@8.3.4`, `vitest@5.0.5`, `@biomejs/biome@2.6.3`). Full application code implemented
-across `src/` (engine, UI, ingest, storage, sync, scraper) and verified against Playwright jitter and Vitest suites.
-Everything below is the locked product/architecture spec handed down by the user. Treat it as the
+across `src/` (engine, UI, ingest, storage, sync, scraper) and verified against Playwright jitter/mobile and Vitest/Cargo suites.
+Everything below is the locked product/architecture spec handed down by the user (updated through Phase 25). Treat it as the
 source of truth, not as suggestions to be re-litigated.
 
 ---
@@ -15,21 +15,25 @@ source of truth, not as suggestions to be re-litigated.
 
 Package manager is **npm** (pinned via `"packageManager": "npm@11.19.0"`). Bun is available on the host
 and fine as a script runner, but do not let it create a second lockfile or a second `node_modules/`.
+All Node/npm/Cargo commands must run inside `nix-shell shell.nix` when not already in a Nix shell.
 
 | Command | Purpose |
 |---|---|
-| `npm run dev` | Vite dev server |
+| `npm run dev` | Vite dev server (serves `sql-wasm.wasm` from `node_modules` in dev only) |
 | `npm run build` | `tsc --noEmit` then `vite build` — typecheck gates the build |
 | `npm run typecheck` | strict TS, `noEmit` |
+| `npm run lint` | `biome lint --error-on-warnings src/ tests/` |
+| `npm run format` | `biome format --write src/ tests/` |
+| `npm run check` | `biome check --error-on-warnings src/ tests/` |
 | `npm test` | Vitest single run (`tests/**/*.test.ts`) |
+| `npm run test:coverage` | Vitest run with v8 coverage thresholds (`engine`, `storage`, `sync`, `scraper`) |
 | `npm run test:watch` | Vitest watch |
+| `npm run test:rust` | Run `cargo test` inside `nix-shell shell.nix` (do NOT call from inside an outer `nix-shell`) |
+| `npm run test:jitter` | Playwright desktop anti-jitter + keyboard toggle E2E gate (`scripts/verify-rsvp.cjs`) |
+| `npm run test:mobile` | Playwright mobile responsive + anti-jitter E2E gate (`scripts/verify-mobile-rsvp.cjs`) |
 
-`npm test` passes with no test files (`passWithNoTests: true`) — green means "nothing failing", not
-"Phase 1 gate met". Phase 1 gate is real Vitest coverage of chunking, punctuation stops, ORP math,
-and both WPM input paths.
-
-`tsconfig.json` is deliberately strict: `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`
-are on. Token/chunk code indexes arrays constantly, so expect to handle `undefined` explicitly.
+`tsconfig.json` is deliberately strict: `noUncheckedIndexedAccess`, `noImplicitOverride`, `verbatimModuleSyntax`,
+and `exactOptionalPropertyTypes` are on. Token/chunk code indexes arrays constantly, so handle `undefined` explicitly.
 
 ---
 
@@ -61,28 +65,28 @@ One logical change per commit — the spec's whole value is machine-readable his
 
 **Tauri v2 + TypeScript + Vite.** Fork of `sami-29/speeedy` (MIT, TypeScript PWA) as the engine base.
 
-- Rust backend: filesystem access, native HTTP scraping, GPU driver detection, Android Share Intents.
-- TS layer: `foliate-js` (EPUB), `PDF.js` + `Tesseract.js` (PDF), RSVP viewport.
+- Rust backend: Syncthing directory-scoped sync I/O (`sync_*` + `set_sync_root`), atomic export writer (`write_export_file`), native HTTP scraping (`fetch_url`), streaming 10 MB MD5 (`hash_file_md5`), GPU/Wayland diagnostics, Android Share Intents.
+- TS layer: `foliate-js` (EPUB), `PDF.js` + `Tesseract.js` (PDF), imperative DOM UI (Carbon v11 Gray 100 dark theme), RSVP viewport.
 - Target: Linux Wayland (AMD + NVIDIA) and Android via Tauri v2 only (browser/PWA target dropped in Phase 16).
-- Storage & Sync: SQLite (`tauri-plugin-sql`) replaces IndexedDB; Syncthing local folder is the sole sync transport (Phase 16).
+- Storage & Sync: SQLite (`tauri-plugin-sql` with WAL mode) replaces IndexedDB; Syncthing local folder is the sole sync transport (Phase 16).
 - Flutter/Dart is the *secondary* path only. Do not start Flutter work unless the user reopens it.
 - Why not split-native (GTK4 + Compose): <20% code reuse and shared TS reading engine across Linux & Android.
 
-**Licensing hard rule: MIT/Apache deps only.** Speeedy, foliate-js, fflate, DOMPurify, PDF.js are safe.
+**Licensing hard rule: MIT/Apache deps only.** Speeedy, foliate-js, fflate, DOMPurify, PDF.js are safe; bundled font `iA Writer Quattro` is SIL OFL 1.1.
 Ember and Foliate are GPL-3.0 — study them for ideas, never copy code into this tree.
 
 ---
 
 ## Locked product decisions (do not change without the user)
 
-1. **Multi-word chunk geometry** — highlight is changeable, basic RSVP ORP is default.
-2. **Chunk boundaries** — split early at punctuation, always.
+1. **Multi-word chunk geometry** — highlight is changeable; streamlined Phase 14 UI exposes `ORP` and `Bionic+ORP` (using phrase-center pivot on multi-word chunks).
+2. **Chunk boundaries** — split early at punctuation and paragraph boundaries, always.
 3. **PDF ingestion** — selectable text primary path, OCR fallback for scanned pages.
-4. **Web scraping scope** — capture whatever is displayed on screen.
-5. **WPM controls** — steps of 10, direct numeric entry, configurable custom default.
+4. **Web scraping scope** — native URL/article extraction + direct text paste + Android Share Intent.
+5. **WPM controls** — steps of 10, direct numeric entry, configurable custom Default Starting WPM (persisted in SQLite).
 6. **Wayland GPU** — two AMD machines, one of them also NVIDIA.
-7. **Cross-device sync** — include it, but keep it server-free and low-maintenance.
-8. **Dual reading mode** — full-page context on pause, behind a toggle switch.
+7. **Cross-device sync** — include it, server-free via Syncthing local folder (`<md5>.json` + `<md5>.notes.json`).
+8. **Dual reading mode** — full-page chapter context on pause, behind a toggle switch ("Show on Pause").
 
 ---
 
@@ -91,15 +95,15 @@ Ember and Foliate are GPL-3.0 — study them for ideas, never copy code into thi
 ### Tokenizer
 - Use `Intl.Segmenter`, **not** `split(' ')`. Needs Latin, Cyrillic, Arabic, Hebrew, CJK boundaries.
 - Per-token metadata: char length, syllable count, trailing punctuation type, paragraph-end flag,
-  and the source locator (EPUB CFI **or** PDF char offset).
+  and the source locator (EPUB CFI **or** PDF char offset **or** web clip offset).
 
 ### Chunk builder
-- `C ∈ {1,2,3,4,5,6,7}` words per chunk, user-selected.
-- **Punctuation stop is mandatory:** if token *i* ends a sentence (`. ! ? :`), a clause (`, ; —`),
-  or a line break, the chunk closes right after token *i* even when it holds fewer than `C` words.
+- Engine supports `C ∈ {1,2,3,4,5,6,7}` words per chunk; the streamlined Phase 14 HUD exposes `1–4` words via the chunk-size popover picker (keyboard `[` / `]`).
+- **Punctuation & paragraph stop is mandatory:** if token *i* ends a sentence (`. ! ? :`), a clause (`, ; —`),
+  a line break, or a paragraph (`paragraphEnd`), the chunk closes right after token *i* even when it holds fewer than `C` words.
 - Max char width `L_max ≈ 28` chars (3-word chunk on a phone viewport) so long words never overflow.
 
-### ORP pivot (default highlight mode)
+### ORP pivot & highlight modes
 For total trimmed char length `L`, zero-based pivot index `P`:
 
 | L | P |
@@ -110,9 +114,8 @@ For total trimmed char length `L`, zero-based pivot index `P`:
 | 10–13 | 3 |
 | ≥14 | `⌊0.30 × L⌋` |
 
-Five selectable highlight modes: Basic ORP (default; multi-word chunks anchor on ORP of the *first*
-content word), Phrase-Center ORP (apply `P(L)` to combined chunk length, shift if it lands on a space),
-Bionic prefix (bold +200 weight on leading 35% of letters), Hybrid ORP+Bionic, Uniform Clean.
+Engine (`src/engine/orp.ts`) supports all five selectable modes (Basic ORP, Phrase-Center ORP, Bionic prefix `+200` weight on leading 35% of letters, Hybrid ORP+Bionic, Uniform Clean).
+In the streamlined Phase 14 UI (`controls-bar.ts`), users toggle between **ORP** (`orp`) and **Bionic+ORP** (`bionic`), with multi-word chunks using phrase-center pivot math while keeping the single pivot cell centered on the reticle.
 
 ### Cadence controller
 ```
@@ -128,67 +131,59 @@ T_frame = T_base × R(k) × (1 + α·max(0, L_avg − 6) + β_punct + γ_para)
 | `R(k)`, k∈[1,10] | linear `1.60 → 1.00` | 37% slow start after every pause |
 
 ### Speed controls
-- `+`/`-` buttons, Up/Down arrows, mouse wheel → exactly **±10 WPM**.
-- Tap the WPM readout → numeric input, any integer **50–1500**.
-- Settings: "Default Starting WPM", initialized to **300**.
+- `+`/`-` buttons, `Up`/`Down`/`W`/`S`/`K`/`J`, mouse wheel → **±10 WPM**.
+- Tap/click the WPM readout → numeric input, any integer **50–1500**.
+- Typography & Display settings: "Default Starting WPM", initialized to **300** (persisted in SQLite `app_settings`).
 
 ---
 
-## Rendering anti-jitter (easy to break)
+## Rendering anti-jitter & playback chrome (easy to break)
 
-Active chunk lives in a **three-column flex grid locked to the vertical reticle line**:
+Active chunk lives in a **three-column grid locked to the vertical reticle line**:
 left column right-aligns pre-pivot substring, center cell holds the single ORP pivot character at a
-fixed coordinate, right column left-aligns post-pivot. This is what stops sub-pixel horizontal
-movement of the pivot letter with proportional fonts. Do not collapse it into one centered `<span>`.
+fixed coordinate, right column left-aligns post-pivot. This stops sub-pixel horizontal movement (`≤0.05px` Playwright gate) with proportional fonts. Do not collapse it into one centered `<span>`.
+
+While actively reading (`body.is-reading`), chrome (`.top-bar`, `.controls-wrapper`, `.rsvp-pause-cue`) and dimmed context lines (`.rsvp-context-lines`) are hidden so only the RSVP reticle word remains on stage; desktop pointer hover over top/bottom bars still reveals chrome.
 
 ---
 
 ## Ingestion pipelines
 
-**EPUB / e-book.** `foliate-js` + `fflate` for DRM-free EPUB, MOBI, AZW3, FB2. Run **DOMPurify with
-script execution disabled** over chapter HTML *before* the parser walks it — e-book files are untrusted
-input. Record the exact EPUB CFI per paragraph. Divide book into 1,500-byte virtual locations for
-progress % and time-remaining.
+**EPUB / e-book.** `foliate-js` + `fflate` for DRM-free EPUB, MOBI, AZW3, FB2 (run inside Web Worker with main-thread DOM fallback when `DOMParser` is unavailable). Run real **DOMPurify with script execution disabled** over chapter HTML *before* parsing — e-book files are untrusted input. Record EPUB CFI per paragraph. Divide book into 1,500-byte virtual locations for progress %.
 
 **PDF — dual path.**
 - *Selectable (default)*: Web Worker runs PDF.js, extracts text items with 2D coords + font size.
   Spatial normalizer: drop repeating headers/footers/page numbers in the **top 6% or bottom 6%** of the
-  page box; detect vertical whitespace gutters on 2/3-column pages and sort top-to-bottom down the left
-  column before the right one; rejoin line-end hyphen splits; insert paragraph breaks on vertical line spacing.
+  page box; group lines and detect vertical whitespace gutters using horizontal `[x, x+width]` spans on 2/3-column pages without splitting indented single-column lines; rejoin line-end hyphen splits; insert paragraph breaks on vertical line spacing.
 - *Scanned fallback*: if a page has a raster image and **< 15 selectable characters**, flag it scanned.
-  Render to offscreen canvas at **300 DPI**, feed lazy-loaded Tesseract.js WASM worker (system
-  `tesseract` CLI on Linux if installed), run output through the *same* spatial normalizer, cache the
-  result so OCR runs once per scanned PDF.
+  Render to offscreen canvas at **300 DPI**, feed lazy-loaded Tesseract.js WASM worker, scale 300-DPI bboxes back to 72-DPI page geometry before running through the *same* spatial normalizer, and cache results.
 
-**Web scraping — four intake routes, all funnel through Mozilla Readability before tokenizing:**
-1. Browser extension / bookmarklet DOM clipper — reads live `document.body.innerHTML` from the active
-   rendered tab (model on Stutter). This is how SPAs and logged-in/paywalled pages get captured.
-2. In-app WebView clipper for Linux desktop + Android (model on Readest "From Web Browser").
-3. Android `ACTION_SEND` intent filter for `text/plain` — highlighted text or URL shared from the browser.
-4. Direct URL paste bar → native Rust HTTP fetch.
+**Web & text clipping — active Tauri routes (all funnel through DOMPurify + Mozilla Readability):**
+1. Direct URL paste bar → native Rust HTTP `fetch_url` (with `curl -fsL` fallback).
+2. Direct plain-text paste → HTML-escaped `<p>` ingestion without network calls.
+3. Android `ACTION_SEND` `text/plain` intent & CLI `--shared-text` / `--share` / URL arguments (`get_initial_shared_text`).
+*(Unwired iframe WebView clipper and browser-extension scaffolding were removed in Phase 25.)*
 
 ---
 
 ## Sync engine (server-free by design)
 
 - On import, hash **MD5 of the first 10,000,000 bytes** → `foliate:<md5>`.
-- Per book write `<md5>.json`, **must stay under 15 KB**: token index, CFI *or* PDF page/word offset,
-  per-book custom WPM, bookmarks, last-modified timestamp.
-- Transport: local synced folder (Syncthing). Upload on pause/close; on open compare timestamps and jump.
-- Any change pushing a state file over 15 KB is a bug, not a config problem.
+- Per book write `<md5>.json` (**must stay under 15 KB / 15,360 bytes**) + `<md5>.notes.json` (LWW + `deletedAt` tombstones).
+- Transport: Syncthing local synced folder via canonicalized `sync_*` Rust commands (`set_sync_root` scoping, atomic temp+`sync_all`+rename writes). Push on pause/exit (`onCloseRequested`); pull/merge on open with interactive `*.sync-conflict-*` dialog resolution.
+- Any change pushing a `<md5>.json` state file over 15 KB is a bug, not a config problem.
 
 ---
 
 ## Linux Wayland runtime — the two traps
 
 1. **`tauri-bundler >= 2.10.0` is a hard floor.** Older bundlers hardcode `GDK_BACKEND=x11` in AppImages
-   and throw `EGL_BAD_PARAMETER` on newer AMD Mesa drivers. Pin/assert this version.
+   and throw `EGL_BAD_PARAMETER` on newer AMD Mesa drivers. Keep `.deb` `libgtk-3-0` dependency and `configure_gsettings_environment()`.
 2. **`src-tauri/capabilities/default.json` must list `"linux"` and `"android"` in its `platforms` array.**
-   A missing entry makes Tauri v2 filesystem/HTTP commands **fail silently with no error message.**
-   This is the #1 cause of "nothing happens" bugs in this stack.
+   A missing entry makes Tauri v2 filesystem/SQL/dialog commands **fail silently with no error message.**
 
 **NVIDIA guard (Rust `main`, before `tauri::Builder` initializes WebKitGTK):**
-- Detect NVIDIA driver via `/proc/driver/nvidia/version` existing, or EGL renderer reporting NVIDIA
+- Detect NVIDIA driver via `/proc/driver/nvidia/version` existing, or GLX/EGL renderer reporting NVIDIA
   while `WAYLAND_DISPLAY` is set.
 - If detected **and** on Wayland → set `__NV_DISABLE_EXPLICIT_SYNC=1`. Prevents
   *Wayland Protocol Error 71* crashes with proprietary NVIDIA on WebKitGTK > 2.44, with no loss of
@@ -199,55 +194,38 @@ progress % and time-remaining.
 
 ---
 
-## Input map
+## Input map (matches `src/ui/key-bindings.ts`, `src/ui/touch.ts`, `src/ui/controls.ts`)
 
-| Action | Linux Wayland | Android |
+| Action | Desktop / Linux Wayland | Touch / Android |
 |---|---|---|
 | Play/Pause | `Space`, click viewport, hold-to-read | tap center, optional hold |
-| WPM ±10 | `Up`/`Down`, wheel, click readout to type | swipe up/down, tap badge to type |
-| Chunk size 1–7 | `[` decrease, `]` increase | tap quick-pill |
-| Highlight mode | `H` or Typography drawer | tap highlight icon |
-| Scrub | `Left`/`Right` per sentence or chunk | swipe L/R, double-tap edges |
-| Restart paragraph | `R` | triple-tap left |
-| Page-on-pause toggle | top-bar switch or `V` anytime | switch or expand icon |
-| Focus mode | `F` fullscreen, auto-hide cursor | immersive fullscreen, optional DND |
+| WPM ±10 | `ArrowUp`/`ArrowDown`, `W`/`S`, `K`/`J`, wheel, click badge to type (50–1500) | swipe up/down, tap badge to type |
+| Chunk size (1–4) | `[` decrease, `]` increase, chunk pill popover | tap chunk pill |
+| Highlight mode (`ORP` / `Bionic`) | mode pill button in bottom HUD | tap mode pill |
+| Scrub | `ArrowLeft`/`ArrowRight`, `A`/`D`, `H`/`L` | swipe L/R, transport arrows |
+| Restart paragraph | `R` | — |
+| Full-page chapter context / Pause view | `V`, `F`, Top-bar / HUD context button (`Show on Pause` switch) | context button / `Show on Pause` switch |
+| Navigation sidebar | `M`, top-bar menu button | top-bar menu button |
+| Quick Highlight / Note | `B` (highlight), `N` (note) | chapter text selection toolbar |
+| Back / Hub Dashboard | `Escape` (closes menu → context → sidebar → toggles Dashboard Hub) | sidebar Dashboard item / close |
 
-**Page-on-pause switch (decision 8):** ON → pausing reveals the surrounding chapter/article in place with
-the active word highlighted; you can scroll, read neighbors, or tap any word to jump the RSVP position
-there. OFF → pausing keeps the clean RSVP box. `V` / page icon still peeks manually when OFF.
+**Show-on-Pause switch (decision 8):** ON → pausing reveals the surrounding chapter/article in place with
+the active word highlighted; users can scroll, read neighbors, select text to highlight/note, or tap any word to jump RSVP position. OFF → pausing keeps the clean RSVP stage with only the pause cue.
 
 ---
 
 ## Typography studio
 
-Bundled offline families: **Merriweather, C059, Inglobal, Inter, JetBrains Mono, OpenDyslexic**, plus
-local `.ttf`/`.otf`/`.woff2` import. Weight is a **continuous `font-variation-settings` slider 300→800 in
-steps of 25** — not a regular/bold toggle. Plus font size, letter spacing, ORP reticle offset, 1–3 dimmed
-context lines (opacity `0.22`), 8 presets (Pure Dark OLED, Warm Espresso, Solarized Dark/Light, Sepia
-Paper, E-Ink High Contrast, Nord, Gruvbox), custom color pickers, Irlen overlays (Peach, Mint, Parchment).
-
----
-
-## Phase plan and verification gates
-
-| Phase | Deliverable | Gate |
-|---|---|---|
-| 1 | RSVP engine: Segmenter tokenizer, chunker, ORP modes, WPM controls | Vitest 100%: 1–7 word chunks, punctuation stops, ORP math, numeric + step WPM |
-| 2 | EPUB + dual-mode PDF pipeline, IndexedDB library | 500-page EPUB and selectable 2-column PDF import < 1.5 s; scanned PDF page OCRs accurately |
-| 3 | Anti-jitter viewport, font-weight slider, themes, pause-view switch (PWA RC) | Playwright: **zero** horizontal pixel jitter on the ORP reticle; pause-toggle toggles cleanly |
-| 4 | Tauri v2 wrapper + all 4 scraper routes | 20 displayed web pages incl. dynamic + logged-in → clean chapters, no ad clutter |
-| 5 | AMD/NVIDIA Wayland builds, Android APK w/ file assoc + Share Intent | Native Wayland on both Linux machines; Android Share intent works |
-| 6 | MD5 hashing, `<md5>.json` sync, analytics, backup export | WebDriverIO: sub-second progress sync across both Linux machines and phone |
-
-Phases 1–3 are pure TS and runnable without Rust. Phases 4–6 need the Tauri CLI.
+Offline-first font options: bundled **`iA Writer Quattro`** (SIL OFL 1.1, variable + static regular/italic in `public/fonts/`) plus honest system stacks (**`System Sans`**, **`System Serif`**, **`System Mono`**) and local `.ttf`/`.otf`/`.woff2` import. Weight is a **continuous `font-variation-settings` slider 300→800 in steps of 25**. Includes font size (12–120px), letter spacing, ORP reticle offset (-40..+40px), 1–3 dimmed context lines (opacity `0.22`, hidden while reading), **Default Starting WPM** (300), **Irlen overlays** (`none`, `peach`, `mint`, `parchment`), and **Text Clarity** (`subpixel`, `antialiased`, `auto`) on Carbon v11 Gray 100 dark theme — all persisted in SQLite `app_settings`.
 
 ---
 
 ## Local environment caveat
 
 Verified on this machine: `node v24.21.0`, `npm 11.19.0`, `bun 1.4.2`, `git 2.55.0`.
-While system-wide `cargo`, `rustc`, and `tauri` are not globally on `PATH`, a complete Rust toolchain
-is available via `nix-shell shell.nix`. Rust tests can be run on this host via `npm run test:rust`.
-Native bundle packaging and Android packaging can be executed using `nix-shell shell.nix --run "cargo tauri build"`.
+System-wide `node`, `npm`, `npx`, `cargo`, `rustc`, and `tauri` are provided via `nix-shell shell.nix`:
+- Run TS/Node/Biome commands via `nix-shell shell.nix --run "npm run ..."`
+- Run Rust tests via `nix-shell shell.nix --run "cd src-tauri && cargo test"` (or `npm run test:rust` from a plain shell — **never** nest `nix-shell` inside `nix-shell`).
+- Playwright E2E uses system Chromium/Helium or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` (or Playwright's bundled Chromium in CI).
 
 Bun (`1.4.2`) also exists here. npm owns the lockfile; bun may run scripts, never install.
