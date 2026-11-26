@@ -13,7 +13,9 @@ import {
 	initializeSyncFromStorage as initSync,
 	persistReadingProgress,
 	startupApp,
+	syncBookNotes,
 } from "./app/book-loader";
+import { registerCloseFlushHandler } from "./app/close-flush";
 import { SAMPLE_BOOK } from "./data/sample-book";
 import { buildChunks, findChunkIndexForToken } from "./engine/chunk";
 import type { Player, PlayerState } from "./engine/player";
@@ -561,6 +563,12 @@ doc.addEventListener("visibilitychange", () => {
 window.addEventListener("beforeunload", () => {
 	flushPendingProgress({ syncNotes: false });
 	void syncEngine.flush();
+});
+
+void registerCloseFlushHandler(async () => {
+	flushPendingProgress({ syncNotes: false });
+	await syncEngine.flush();
+	await syncBookNotes(currentBookId, bookAnnotations, syncEngine);
 });
 
 rebuild();
