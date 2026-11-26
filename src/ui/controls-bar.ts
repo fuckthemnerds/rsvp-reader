@@ -34,6 +34,7 @@ export interface ControlsBar {
 		totalChunks: number,
 		wordsPerChunk: number,
 		wpm: number,
+		remainingTokens?: number,
 	): void;
 	isHighlightMenuOpen(): boolean;
 	closeHighlightMenu(): void;
@@ -240,6 +241,7 @@ export function createControlsBar(
 			totalChunks: number,
 			wordsPerChunk: number,
 			wpm: number,
+			remainingTokens?: number,
 		): void {
 			const pct =
 				totalChunks > 0 && chunkIndex >= 0
@@ -248,7 +250,9 @@ export function createControlsBar(
 			progressFill.style.width = `${pct}%`;
 
 			const remainingWords =
-				Math.max(0, totalChunks - (chunkIndex + 1)) * wordsPerChunk;
+				remainingTokens !== undefined
+					? Math.max(0, remainingTokens)
+					: Math.max(0, totalChunks - (chunkIndex + 1)) * wordsPerChunk;
 			const speed = wpm > 0 ? wpm : DEFAULT_WPM;
 			const remainingMinutes = remainingWords / speed;
 			let timeLeftStr: string;

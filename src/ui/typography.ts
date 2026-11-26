@@ -1,10 +1,21 @@
 import type { Chunk } from "../engine/types";
+import { clampWpm, DEFAULT_WPM } from "../engine/wpm";
 import { getAppSetting, setAppSetting } from "../storage/db";
+import type { ReaderSettings } from "../storage/settings";
 import { showAlertDialog } from "./dialog";
 import { iconClose, iconUpload } from "./icons";
 import type { ViewportHandle } from "./viewport";
 
 export type TextClarityMode = "subpixel" | "antialiased" | "auto";
+
+export interface TypographyStudioOptions {
+	readonly onSettingChange?: <K extends keyof ReaderSettings>(
+		key: K,
+		value: ReaderSettings[K],
+	) => void;
+	readonly initialDefaultStartingWpm?: number;
+	readonly onDefaultStartingWpmChange?: (wpm: number) => void;
+}
 
 export interface TypographyStudio {
 	readonly element: HTMLElement;
@@ -35,6 +46,9 @@ export interface TypographyStudio {
 	toggleIrlen(name: string): void;
 	setTextClarity(mode: TextClarityMode): void;
 	getTextClarity(): TextClarityMode;
+	setDefaultStartingWpm(wpm: number): void;
+	getDefaultStartingWpm(): number;
+	applySettings(settings: Partial<ReaderSettings>): void;
 	toggle(): boolean;
 	open(): void;
 	close(): void;
@@ -160,6 +174,7 @@ function clampLines(value: number): number {
 
 export function createTypographyStudio(
 	viewport: ViewportHandle,
+	options?: TypographyStudioOptions,
 ): TypographyStudio {
 	const doc = viewport.element.ownerDocument ?? document;
 
@@ -183,6 +198,11 @@ export function createTypographyStudio(
 	let contextAboveChunks: Chunk[] = [];
 	let contextBelowChunks: Chunk[] = [];
 	let _irlen: string = "none";
+	let defaultStartingWpm = Number.isFinite(options?.initialDefaultStartingWpm)
+		? clampWpm(options?.initialDefaultStartingWpm ?? DEFAULT_WPM)
+		: DEFAULT_WPM;
+	let suppressPersist = false;
+	let userModifiedClarity = false;
 
 	const element = doc.createElement("section");
 	element.className = "rsvp-typography-studio";
@@ -379,6 +399,34 @@ export function createTypographyStudio(
 
 	reticleRow.append(reticleSubGroup, contextSubGroup);
 	rsvpGroup.append(reticleRow);
+
+	const defaultWpmGroup = doc.createElement("div");
+	const defaultWpmLabel = doc.createElement("label");
+	defaultWpmLabel.textContent = "Default Starting WPM";
+	defaultWpmLabel.setAttribute("for", "rsvp-typo-default-wpm");
+	const defaultWpmInput = doc.createElement("input");
+	defaultWpmInput.id = "rsvp-typo-default-wpm";
+	defaultWpmInput.type = "number";
+	defaultWpmInput.min = "50";
+	defaultWpmInput.max = "1500";
+	defaultWpmInput.step = "10";
+	defaultWpmInput.value = String(defaultStartingWpm);
+	defaultWpmInput.addEventListener("change", () => {
+		const parsed = Number.parseInt(defaultWpmInput.value, 10);
+		if (Number.isFinite(parsed)) {
+			setDefaultStartingWpm(parsed);
+		} else {
+			defaultWpmInput.value = String(defaultStartingWpm);
+		}
+	});
+	defaultWpmInput.addEventListener("input", () => {
+		const parsed = Number.parseInt(defaultWpmInput.value, 10);
+		if (Number.isFinite(parsed) && parsed >= 50 && parsed <= 1500) {
+			setDefaultStartingWpm(parsed);
+		}
+	});
+	defaultWpmGroup.append(defaultWpmLabel, defaultWpmInput);
+	rsvpGroup.append(defaultWpmGroup);
 	element.append(rsvpGroup);
 
 	// Group 3: Irlen Overlays
@@ -461,13 +509,27 @@ export function createTypographyStudio(
 		contextBelow.textContent = belowLines.join("\n");
 	}
 
+	function notifySettingChange<K extends keyof ReaderSettings>(
+		key: K,
+		value: ReaderSettings[K],
+	): void {
+		if (suppressPersist) return;
+		options?.onSettingChange?.(key, value);
+	}
+
 	function setFontFamily(name: string): void {
-		const stack = FONT_STACKS[name];
+		const trimmed = name.trim();
+		const key = trimmed.length > 0 ? trimmed : "iA Writer Quattro";
+		const stack = FONT_STACKS[key];
 		if (stack !== undefined) {
 			root.style.fontFamily = stack;
 		} else {
-			root.style.fontFamily = `"${name}", system-ui, sans-serif`;
+			root.style.fontFamily = `"${key}", system-ui, sans-serif`;
 		}
+		if (Array.from(fontFamilySelect.options).some((opt) => opt.value === key)) {
+			fontFamilySelect.value = key;
+		}
+		notifySettingChange("font_family", key);
 	}
 
 	function setWeight(n: number): void {
@@ -477,6 +539,7 @@ export function createTypographyStudio(
 		setRootVar("--rsvp-weight", String(weight));
 		root.style.fontWeight = String(weight);
 		root.style.fontVariationSettings = `'wght' ${weight}`;
+		notifySettingChange("font_weight", weight);
 	}
 
 	function setFontSize(px: number): void {
@@ -486,6 +549,7 @@ export function createTypographyStudio(
 		root.style.setProperty("--rsvp-user-font-size", `${size}px`);
 		root.style.setProperty("--rsvp-font-size", `${size}px`);
 		doc.documentElement.style.setProperty("--rsvp-font-size", `${size}px`);
+		notifySettingChange("font_size", size);
 	}
 
 	function setLetterSpacing(em: number): void {
@@ -493,6 +557,7 @@ export function createTypographyStudio(
 		const value = Math.min(0.5, Math.max(-0.1, em));
 		letterSpacingInput.value = String(value);
 		root.style.letterSpacing = `${value}em`;
+		notifySettingChange("letter_spacing", value);
 	}
 
 	function setReticleOffset(px: number): void {
@@ -500,12 +565,14 @@ export function createTypographyStudio(
 		const value = Math.min(40, Math.max(-40, px));
 		reticleInput.value = String(value);
 		viewport.setReticleOffset(value);
+		notifySettingChange("reticle_offset", value);
 	}
 
 	function setContextLines(n: number): void {
 		contextLineCount = clampLines(n);
 		contextSelect.value = String(contextLineCount);
 		renderContext();
+		notifySettingChange("context_lines", contextLineCount);
 	}
 
 	function setContextChunks(
@@ -537,6 +604,18 @@ export function createTypographyStudio(
 			setRootVar("--rsvp-irlen", IRLLEN[key]);
 		} else {
 			root.style.removeProperty("--rsvp-irlen");
+		}
+		notifySettingChange("irlen_tint", key);
+	}
+
+	function setDefaultStartingWpm(wpm: number): void {
+		if (!Number.isFinite(wpm)) return;
+		const clamped = clampWpm(wpm);
+		defaultStartingWpm = clamped;
+		defaultWpmInput.value = String(clamped);
+		if (!suppressPersist) {
+			options?.onDefaultStartingWpmChange?.(clamped);
+			notifySettingChange("default_starting_wpm", clamped);
 		}
 	}
 
@@ -606,27 +685,81 @@ export function createTypographyStudio(
 			root.style.setProperty("--rsvp-moz-font-smoothing", "auto");
 		}
 
-		void setAppSetting("text_clarity", validMode);
+		if (!suppressPersist) {
+			userModifiedClarity = true;
+			if (options?.onSettingChange) {
+				options.onSettingChange("text_clarity", validMode);
+			} else {
+				void setAppSetting("text_clarity", validMode);
+			}
+		}
 	}
 
-	// Initial defaults
-	setFontFamily("iA Writer Quattro");
-	setWeight(400);
-	setFontSize(48);
-	setLetterSpacing(0);
-	setReticleOffset(0);
-	setContextLines(1);
-	setIrlenOverlay("none");
-	applyPreset("Carbon (g100)");
-	setTextClarity("subpixel");
+	function applySettings(settings: Partial<ReaderSettings>): void {
+		suppressPersist = true;
+		try {
+			if (settings.default_starting_wpm !== undefined) {
+				setDefaultStartingWpm(settings.default_starting_wpm);
+			}
+			if (settings.font_family !== undefined) {
+				setFontFamily(settings.font_family);
+			}
+			if (settings.font_weight !== undefined) {
+				setWeight(settings.font_weight);
+			}
+			if (settings.font_size !== undefined) {
+				setFontSize(settings.font_size);
+			}
+			if (settings.letter_spacing !== undefined) {
+				setLetterSpacing(settings.letter_spacing);
+			}
+			if (settings.reticle_offset !== undefined) {
+				setReticleOffset(settings.reticle_offset);
+			}
+			if (settings.context_lines !== undefined) {
+				setContextLines(settings.context_lines);
+			}
+			if (settings.irlen_tint !== undefined) {
+				setIrlenOverlay(settings.irlen_tint);
+			}
+			if (settings.text_clarity !== undefined) {
+				userModifiedClarity = true;
+				setTextClarity(settings.text_clarity);
+			}
+		} finally {
+			suppressPersist = false;
+		}
+	}
+
+	// Initial defaults — must not overwrite stored SQLite app_settings
+	suppressPersist = true;
+	try {
+		setFontFamily("iA Writer Quattro");
+		setWeight(400);
+		setFontSize(48);
+		setLetterSpacing(0);
+		setReticleOffset(0);
+		setContextLines(1);
+		setIrlenOverlay("none");
+		applyPreset("Carbon (g100)");
+		setTextClarity("subpixel");
+	} finally {
+		suppressPersist = false;
+	}
 
 	void getAppSetting("text_clarity").then((stored) => {
 		if (
-			stored === "subpixel" ||
-			stored === "antialiased" ||
-			stored === "auto"
+			!userModifiedClarity &&
+			(stored === "subpixel" ||
+				stored === "antialiased" ||
+				stored === "auto")
 		) {
-			setTextClarity(stored);
+			suppressPersist = true;
+			try {
+				setTextClarity(stored);
+			} finally {
+				suppressPersist = false;
+			}
 		}
 	});
 
@@ -656,6 +789,9 @@ export function createTypographyStudio(
 		toggleIrlen: setIrlenOverlay,
 		setTextClarity,
 		getTextClarity: () => clarityMode,
+		setDefaultStartingWpm,
+		getDefaultStartingWpm: () => defaultStartingWpm,
+		applySettings,
 		toggle: toggleStudio,
 		open: openStudio,
 		close: closeStudio,
@@ -676,11 +812,14 @@ export function createTypographyStudio(
  * Creates and returns typography studio elements for embedding directly
  * inside the sidebar subpanel or standalone.
  */
-export function createTypographyContent(viewport: ViewportHandle): {
+export function createTypographyContent(
+	viewport: ViewportHandle,
+	options?: TypographyStudioOptions,
+): {
 	readonly element: HTMLElement;
 	readonly studio: TypographyStudio;
 } {
-	const studio = createTypographyStudio(viewport);
+	const studio = createTypographyStudio(viewport, options);
 	return {
 		element: studio.element,
 		studio,

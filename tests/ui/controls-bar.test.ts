@@ -132,6 +132,10 @@ describe("createControlsBar", () => {
 		bar.updateProgress(-1, 0, 3, 300);
 		expect(progressFill?.style.width).toBe("0%");
 		expect(progressLabel?.textContent).toBe("0 / 0");
+
+		// Explicit remainingTokens overrides chunk * wordsPerChunk estimate
+		bar.updateProgress(0, 10, 4, 300, 600);
+		expect(progressLabel?.textContent).toContain("2 min left");
 	});
 
 	it("triggers onStepWpm when stepper buttons are clicked", () => {

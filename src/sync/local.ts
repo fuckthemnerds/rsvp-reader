@@ -206,6 +206,20 @@ export class LocalSyncTransport implements SyncTransportImpl {
 	}
 }
 
+/**
+ * Notify the native Tauri backend of the canonical sync root directory so
+ * `sync_*` commands enforce path scoping. Safe no-op outside Tauri.
+ */
+export async function syncRootWithBackend(path: string): Promise<void> {
+	const invoke = await getInvoke();
+	if (!invoke) return;
+	try {
+		await invoke("set_sync_root", { path: path.trim() });
+	} catch {
+		// Non-fatal if path does not exist yet or backend rejects
+	}
+}
+
 /** Create a LocalSyncTransport from a Tauri fs path. */
 export function createLocalTransport(
 	path: string,

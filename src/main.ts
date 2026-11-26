@@ -2,6 +2,7 @@ import "./styles/app.css";
 import {
 	attachControls,
 	type BookLoader,
+	configureSyncFolder,
 	createAndSyncAnnotation,
 	createAppHubView,
 	createAppNotesPanel,
@@ -28,6 +29,11 @@ import {
 	type StoredBookRecord,
 	saveBook,
 } from "./storage/db";
+import {
+	loadReaderSettings,
+	type ReaderSettings,
+	saveReaderSetting,
+} from "./storage/settings";
 import {
 	type ConflictResolutionChoice,
 	checkAndPromptConflicts,
@@ -57,6 +63,7 @@ let currentBookTitle = SAMPLE_BOOK.title;
 let paragraphs: readonly Paragraph[] = SAMPLE_BOOK.paragraphs;
 let wordsPerChunk = 3;
 let highlightMode: HighlightMode = "orp";
+let defaultStartingWpm = DEFAULT_WPM;
 let currentWpm = DEFAULT_WPM;
 let chunks: readonly Chunk[] = [];
 let bookAnnotations: Annotation[] = [];
@@ -135,10 +142,50 @@ function scheduleProgressWrite(payload: PendingProgressPayload): void {
 	}, 250);
 }
 
+const settingSaveTimers = new Map<
+	keyof ReaderSettings,
+	ReturnType<typeof setTimeout>
+>();
+
+function saveSettingDebounced<K extends keyof ReaderSettings>(
+	key: K,
+	value: ReaderSettings[K],
+	delayMs = 150,
+): void {
+	const existing = settingSaveTimers.get(key);
+	if (existing !== undefined) {
+		clearTimeout(existing);
+	}
+	settingSaveTimers.set(
+		key,
+		setTimeout(() => {
+			settingSaveTimers.delete(key);
+			void saveReaderSetting(key, value);
+		}, delayMs),
+	);
+}
+
 export const syncEngine = createSyncEngine();
 const sessionTracker = createSessionTracker();
 const viewport = createViewport(doc);
-const typography = createTypographyStudio(viewport);
+const typography = createTypographyStudio(viewport, {
+	initialDefaultStartingWpm: defaultStartingWpm,
+	onDefaultStartingWpmChange: (wpm) => {
+		defaultStartingWpm = wpm;
+	},
+	onSettingChange: (key, value) => {
+		if (
+			key === "font_weight" ||
+			key === "font_size" ||
+			key === "letter_spacing" ||
+			key === "reticle_offset"
+		) {
+			saveSettingDebounced(key, value);
+		} else {
+			void saveReaderSetting(key, value);
+		}
+	},
+});
 
 function setView(view: "hub" | "reader"): void {
 	activeView = view;
@@ -186,6 +233,7 @@ function handleStepWpm(delta: -1 | 1): void {
 function updateChunkSize(size: number): void {
 	wordsPerChunk = Math.max(1, Math.min(4, size));
 	controlsBar.setWordsPerChunk(wordsPerChunk);
+	void saveReaderSetting("chunk_size", wordsPerChunk);
 	const currentToken =
 		chunks[player?.getState().chunkIndex ?? 0]?.startIndex ?? 0;
 	rebuild(currentToken);
@@ -204,6 +252,7 @@ const controlsBar = createControlsBar(doc, {
 	onHighlightModeChange: (nextMode) => {
 		highlightMode = nextMode;
 		player?.setHighlightMode(nextMode);
+		void saveReaderSetting("highlight_mode", nextMode);
 	},
 	getCurrentWpm: () => player?.getState().wpm ?? currentWpm ?? DEFAULT_WPM,
 	onPrevChunk: () => player?.prev(),
@@ -232,8 +281,22 @@ function render(state: PlayerState): void {
 		idx >= 0 ? chunks.slice(idx + 1, idx + 1 + count) : [],
 	);
 
+	const cachedTokens = getCachedTokens(currentBookId, paragraphs);
+	const lastChunkTokenIndex =
+		state.chunk?.tokens[state.chunk.tokens.length - 1]?.index ?? -1;
+	const remainingTokens =
+		cachedTokens.length > 0 && lastChunkTokenIndex >= 0
+			? Math.max(0, cachedTokens.length - (lastChunkTokenIndex + 1))
+			: undefined;
+
 	controlsBar.setWpm(state.wpm);
-	controlsBar.updateProgress(idx, chunks.length, wordsPerChunk, state.wpm);
+	controlsBar.updateProgress(
+		idx,
+		chunks.length,
+		wordsPerChunk,
+		state.wpm,
+		remainingTokens,
+	);
 	controlsBar.setWordsPerChunk(wordsPerChunk);
 	controlsBar.setHighlightMode(state.highlightMode);
 	controlsBar.setPlaying(state.playing);
@@ -346,6 +409,7 @@ const bookLoader: BookLoader = createBookLoader({
 	syncEngine,
 	getWordsPerChunk: () => wordsPerChunk,
 	getCurrentWpm: () => currentWpm,
+	getDefaultStartingWpm: () => defaultStartingWpm,
 	onConflictPrompt: async (conflict: PendingConflict) => {
 		if (activeConflictPrompter) {
 			return activeConflictPrompter(conflict);
@@ -507,6 +571,9 @@ pauseView.setParagraphs(paragraphs);
 pauseView.setChunks(chunks);
 pauseView.setAnnotations(bookAnnotations);
 pauseView.setOnAddAnnotation(addAnnotation);
+pauseView.setOnAutoModeChange?.((enabled) => {
+	void saveReaderSetting("show_on_pause", enabled);
+});
 pauseView.setOnOpenNoteInSidebar?.((d) => {
 	sidebar?.open();
 	sidebar?.showSubpanel("Notes & Highlights", notesPanel?.element);
@@ -535,7 +602,7 @@ sidebar = createAppSidebar(doc, {
 		pauseView?.open();
 	},
 	onOpenDashboard: () => setView("hub"),
-	onSaveSyncFolder: (path) => syncEngine.setTransport({ kind: "local", path }),
+	onSaveSyncFolder: (path) => configureSyncFolder(syncEngine, path),
 	getCurrentBookTitle: () => currentBookTitle,
 	typographyElement: typography.element,
 	notesElement: notesPanel.element,
@@ -619,4 +686,24 @@ export const checkAndPromptActiveConflicts = async (): Promise<boolean> => {
 	return res.hasConflict;
 };
 
-void startupApp(syncEngine, loadDocumentBook);
+async function restoreReaderSettings(): Promise<void> {
+	try {
+		const settings = await loadReaderSettings();
+		defaultStartingWpm = settings.default_starting_wpm;
+		wordsPerChunk = settings.chunk_size;
+		highlightMode = settings.highlight_mode;
+		typography.applySettings(settings);
+		controlsBar.setWordsPerChunk(wordsPerChunk);
+		controlsBar.setHighlightMode(highlightMode);
+		pauseView?.setAutoMode(settings.show_on_pause, { silent: true });
+		if (!player?.getState().playing) {
+			currentWpm = defaultStartingWpm;
+			controlsBar.setWpm(currentWpm);
+		}
+		rebuild(getCurrentTokenIndex());
+	} catch {
+		// Fall back to compile-time defaults if DB is unavailable
+	}
+}
+
+void startupApp(syncEngine, loadDocumentBook, restoreReaderSettings);

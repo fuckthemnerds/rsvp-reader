@@ -38,6 +38,7 @@ import {
 	type SyncEngine,
 	type SyncState,
 	syncNotesWithRemote,
+	syncRootWithBackend,
 } from "../sync/index";
 import { createHubView } from "../ui/hub-view";
 import { attachKeyboardControls } from "../ui/key-bindings";
@@ -58,6 +59,7 @@ export interface BookLoaderContext {
 	syncEngine: SyncEngine;
 	getWordsPerChunk: () => number;
 	getCurrentWpm: () => number;
+	getDefaultStartingWpm?: () => number;
 	onConflictPrompt?: (
 		conflict: PendingConflict,
 	) => Promise<ConflictResolutionChoice>;
@@ -89,7 +91,9 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 
 		let allAnnotations = await getAllAnnotationsForBookIncludingDeleted(book.id);
 		let targetTokenIndex = resumeTokenIndex ?? 0;
-		let currentWpm = context.getCurrentWpm();
+		let currentWpm = context.getDefaultStartingWpm
+			? context.getDefaultStartingWpm()
+			: context.getCurrentWpm();
 		const wordsPerChunk = context.getWordsPerChunk();
 
 		const saved = await getProgress(book.id);
@@ -257,23 +261,35 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 	};
 }
 
+export async function configureSyncFolder(
+	syncEngine: SyncEngine,
+	path: string,
+): Promise<void> {
+	await syncRootWithBackend(path);
+	syncEngine.setTransport({ kind: "local", path });
+}
+
 export async function initializeSyncFromStorage(
 	syncEngine: SyncEngine,
 ): Promise<void> {
 	const syncFolder = await getAppSetting("sync_folder");
 	if (syncFolder) {
-		syncEngine.setTransport({ kind: "local", path: syncFolder });
+		await configureSyncFolder(syncEngine, syncFolder);
+	} else {
+		await syncRootWithBackend("");
 	}
 }
 
 export async function startupApp(
 	syncEngine: SyncEngine,
 	loadBook: (book: StoredBookRecord | DocumentBook) => Promise<void>,
+	onBeforeLoadBook?: () => Promise<void>,
 ): Promise<void> {
 	try {
 		const driver = await getDbDriver();
 		await migrateLegacyDataToSqlite(driver);
 		await initializeSyncFromStorage(syncEngine);
+		await onBeforeLoadBook?.();
 		const existingSample = await getBook(SAMPLE_BOOK.id);
 		if (!existingSample) {
 			await saveBook(SAMPLE_BOOK);
@@ -528,7 +544,7 @@ export function createAppSidebar(
 		onOpenLibrary: () => void;
 		onOpenContext: () => void;
 		onOpenDashboard: () => void;
-		onSaveSyncFolder: (path: string) => void;
+		onSaveSyncFolder: (path: string) => Promise<void> | void;
 		getCurrentBookTitle: () => string;
 		typographyElement: HTMLElement;
 		notesElement: HTMLElement;
@@ -577,8 +593,7 @@ export function createAppHubView(
 		onClipUrl: async (u) => {
 			if (await options.bookLoader.handleClipUrl(u)) options.onOpenReader();
 		},
-		onSaveSyncFolder: (path) =>
-			options.syncEngine.setTransport({ kind: "local", path }),
+		onSaveSyncFolder: (path) => configureSyncFolder(options.syncEngine, path),
 		onSyncNow: () => options.syncEngine.flush(),
 		onOpenReader: options.onOpenReader,
 		getActiveBookTitle: options.getActiveBookTitle,

@@ -7,12 +7,7 @@
  */
 
 import type { SourceLocator } from "../engine/types";
-import {
-	type Annotation,
-	getAppSetting,
-	type HighlightColor,
-	setAppSetting,
-} from "../storage/db";
+import type { Annotation, HighlightColor } from "../storage/db";
 import { createBrandElement } from "./brand";
 import {
 	iconAdd,
@@ -25,6 +20,11 @@ import {
 	iconNote,
 	iconTypography,
 } from "./icons";
+import {
+	createSyncFolderControl,
+	pickSyncDirectory,
+	setMockDirectoryPicker,
+} from "./sync-folder";
 
 export interface DraftAnnotation {
 	readonly startToken: number;
@@ -91,129 +91,12 @@ import {
 	showPromptDialog,
 } from "./dialog";
 export type { ConfirmDialogOptions };
-export { showConfirmDialog, showPromptDialog };
-
-let mockDirectoryPicker: (() => Promise<string | null>) | null = null;
-
-export function setMockDirectoryPicker(
-	fn: (() => Promise<string | null>) | null,
-): void {
-	mockDirectoryPicker = fn;
-}
-
-/**
- * Directory picker dialog helper.
- * Attempts Tauri dialog plugin, Tauri invoke, or falls back to web file input / prompt.
- */
-export async function pickSyncDirectory(
-	doc?: Document,
-): Promise<string | null> {
-	if (mockDirectoryPicker) {
-		return await mockDirectoryPicker();
-	}
-
-	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
-		try {
-			const dialogMod = (await import("@tauri-apps/plugin-dialog")) as {
-				open?: (options: {
-					title?: string;
-					directory?: boolean;
-					multiple?: boolean;
-				}) => Promise<string | string[] | null>;
-			};
-			if (typeof dialogMod?.open === "function") {
-				const res = await dialogMod.open({
-					title: "Select Syncthing Sync Folder",
-					directory: true,
-					multiple: false,
-				});
-				if (typeof res === "string") return res;
-				if (Array.isArray(res) && res.length > 0 && typeof res[0] === "string")
-					return res[0];
-				return null;
-			}
-		} catch {
-			// ignore
-		}
-	}
-
-	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
-		try {
-			const coreMod = await import("@tauri-apps/api/core");
-			if (typeof coreMod?.invoke === "function") {
-				const res = await coreMod.invoke<string | string[] | null>(
-					"plugin:dialog|open",
-					{
-						options: {
-							title: "Select Syncthing Sync Folder",
-							directory: true,
-							multiple: false,
-						},
-					},
-				);
-				if (typeof res === "string") return res;
-				if (Array.isArray(res) && res.length > 0 && typeof res[0] === "string")
-					return res[0];
-			}
-		} catch {
-			// ignore
-		}
-	}
-
-	if (typeof window !== "undefined" && "showDirectoryPicker" in window) {
-		try {
-			const handle = await (
-				window as unknown as {
-					showDirectoryPicker: () => Promise<{ name: string }>;
-				}
-			).showDirectoryPicker();
-			if (handle?.name) return handle.name;
-		} catch {
-			return null;
-		}
-	}
-
-	const documentObj =
-		doc ?? (typeof document !== "undefined" ? document : null);
-	if (documentObj) {
-		return new Promise<string | null>((resolve) => {
-			const input = documentObj.createElement("input");
-			input.type = "file";
-			input.setAttribute("webkitdirectory", "");
-			input.setAttribute("directory", "");
-			input.style.display = "none";
-
-			input.addEventListener("change", () => {
-				const file = input.files?.[0];
-				input.remove();
-				if (file) {
-					const pathParts = file.webkitRelativePath.split("/");
-					if (pathParts.length > 0 && pathParts[0]) {
-						resolve(pathParts[0]);
-						return;
-					}
-				}
-				resolve(null);
-			});
-
-			documentObj.body?.append(input);
-			try {
-				input.click();
-			} catch {
-				input.remove();
-				void showPromptDialog(documentObj, {
-					title: "Syncthing Directory",
-					message: "Enter Syncthing directory path:",
-					placeholder: "/path/to/sync",
-				}).then((res) => {
-					resolve(res ? res.trim() : null);
-				});
-			}
-		});
-	}
-
-	return null;
-}
+export {
+	pickSyncDirectory,
+	setMockDirectoryPicker,
+	showConfirmDialog,
+	showPromptDialog,
+};
 
 export function createNotesPanel(
 	doc: Document,
@@ -806,148 +689,18 @@ export function createSidebar(
 	subpanelContainer.className = "rsvp-sidebar-subpanel";
 	subpanelContainer.style.display = "none";
 
-	// Sync Folder Configuration Section
-	const syncSection = doc.createElement("div");
-	syncSection.className = "rsvp-sidebar-sync-section";
-	syncSection.style.padding = "0.75rem 1rem";
-	syncSection.style.borderTop = "1px solid var(--cds-border-subtle, #393939)";
-
-	const syncLabel = doc.createElement("label");
-	syncLabel.className = "rsvp-sidebar-sync-label";
-	syncLabel.textContent = "Sync Folder";
-	syncLabel.style.display = "block";
-	syncLabel.style.fontSize = "0.75rem";
-	syncLabel.style.fontWeight = "600";
-	syncLabel.style.color = "var(--cds-text-secondary, #8d8d8d)";
-	syncLabel.style.marginBottom = "0.35rem";
-
-	const syncRow = doc.createElement("div");
-	syncRow.className = "rsvp-sidebar-sync-row";
-
-	const syncInput = doc.createElement("input");
-	syncInput.type = "text";
-	syncInput.className = "rsvp-sidebar-sync-input";
-	syncInput.placeholder = "Syncthing directory...";
-	syncInput.setAttribute("aria-label", "Sync Folder Path");
-	syncInput.style.flex = "1";
-	syncInput.style.minWidth = "0";
-	syncInput.style.padding = "0.25rem 0.5rem";
-	syncInput.style.fontSize = "0.85rem";
-	syncInput.style.background = "var(--cds-field, #262626)";
-	syncInput.style.color = "var(--cds-text-primary, #f4f4f4)";
-	syncInput.style.border = "1px solid var(--cds-border-subtle, #393939)";
-
-	const syncBrowseBtn = doc.createElement("button");
-	syncBrowseBtn.type = "button";
-	syncBrowseBtn.className = "rsvp-sidebar-sync-browse";
-	syncBrowseBtn.textContent = "Browse";
-	syncBrowseBtn.setAttribute("aria-label", "Browse sync directory");
-	syncBrowseBtn.title = "Browse sync directory";
-
-	const syncSaveBtn = doc.createElement("button");
-	syncSaveBtn.type = "button";
-	syncSaveBtn.className = "rsvp-sidebar-sync-save";
-	syncSaveBtn.textContent = "Save";
-	syncSaveBtn.setAttribute("aria-label", "Save sync folder");
-	syncSaveBtn.title = "Save sync folder";
-
-	const syncLockBtn = doc.createElement("button");
-	syncLockBtn.type = "button";
-	syncLockBtn.className = "rsvp-sidebar-sync-lock";
-	syncLockBtn.setAttribute("aria-label", "Lock sync folder");
-	syncLockBtn.title = "Lock sync folder";
-	syncLockBtn.textContent = "🔓";
-
-	let isLocked = false;
-	function updateLockState(): void {
-		syncInput.disabled = isLocked;
-		syncBrowseBtn.disabled = isLocked;
-		syncSaveBtn.disabled = isLocked;
-		if (isLocked) {
-			syncLockBtn.setAttribute("aria-label", "Unlock sync folder");
-			syncLockBtn.title = "Unlock sync folder";
-			syncLockBtn.textContent = "🔒";
-			syncLockBtn.classList.add("is-locked");
-		} else {
-			syncLockBtn.setAttribute("aria-label", "Lock sync folder");
-			syncLockBtn.title = "Lock sync folder";
-			syncLockBtn.textContent = "🔓";
-			syncLockBtn.classList.remove("is-locked");
-		}
-	}
-
-	void getAppSetting("sync_folder_locked").then((stored) => {
-		isLocked = stored === "true";
-		updateLockState();
+	// Sync Folder Configuration Section (shared component)
+	const syncFolderControl = createSyncFolderControl(doc, {
+		variant: "sidebar",
+		dialogContainer: container,
+		...(options.onBrowseSyncFolder
+			? { onBrowseSyncFolder: options.onBrowseSyncFolder }
+			: {}),
+		...(options.onSaveSyncFolder
+			? { onSaveSyncFolder: options.onSaveSyncFolder }
+			: {}),
 	});
-
-	void getAppSetting("sync_folder").then((stored) => {
-		if (stored) syncInput.value = stored;
-	});
-
-	syncBrowseBtn.addEventListener("click", async () => {
-		if (isLocked) return;
-		const selected = options.onBrowseSyncFolder
-			? await options.onBrowseSyncFolder()
-			: await pickSyncDirectory(doc);
-		if (selected) {
-			syncInput.value = selected;
-			await setAppSetting("sync_folder", selected);
-			await options.onSaveSyncFolder?.(selected);
-		}
-	});
-
-	syncSaveBtn.addEventListener("click", async () => {
-		if (isLocked) return;
-		const val = syncInput.value.trim();
-		syncSaveBtn.disabled = true;
-		syncSaveBtn.textContent = "Saving…";
-		try {
-			await setAppSetting("sync_folder", val);
-			await options.onSaveSyncFolder?.(val);
-			syncSaveBtn.textContent = "Saved!";
-			setTimeout(() => {
-				syncSaveBtn.disabled = isLocked;
-				syncSaveBtn.textContent = "Save";
-			}, 800);
-		} catch {
-			syncSaveBtn.disabled = isLocked;
-			syncSaveBtn.textContent = "Save";
-		}
-	});
-
-	syncLockBtn.addEventListener("click", () => {
-		if (!isLocked) {
-			showConfirmDialog(container, {
-				title: "Lock Syncthing Folder?",
-				message:
-					"Locking the Syncthing folder prevents accidental changes to your sync path. You can unlock it at any time.",
-				confirmText: "Lock Folder",
-				confirmVariant: "primary",
-				onConfirm: async () => {
-					isLocked = true;
-					updateLockState();
-					await setAppSetting("sync_folder_locked", "true");
-				},
-			});
-		} else {
-			showConfirmDialog(container, {
-				title: "Unlock Syncthing Folder?",
-				message:
-					"Are you sure you want to unlock the sync folder? This will allow editing or changing the synchronization directory.",
-				confirmText: "Unlock Folder",
-				confirmVariant: "primary",
-				onConfirm: async () => {
-					isLocked = false;
-					updateLockState();
-					await setAppSetting("sync_folder_locked", "false");
-				},
-			});
-		}
-	});
-
-	syncRow.append(syncInput, syncBrowseBtn, syncSaveBtn, syncLockBtn);
-	syncSection.append(syncLabel, syncRow);
+	const syncSection = syncFolderControl.element;
 
 	// Footer (Active book info)
 	const footer = doc.createElement("div");
@@ -1042,6 +795,7 @@ export function createSidebar(
 
 	function destroy(): void {
 		close();
+		syncFolderControl.destroy();
 		container.remove();
 	}
 

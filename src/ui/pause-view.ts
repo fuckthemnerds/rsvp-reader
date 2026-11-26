@@ -17,8 +17,9 @@ export interface PauseViewHandle {
 	open(): void;
 	close(): void;
 	isOpen(): boolean;
-	setAutoMode(enabled: boolean): void;
-	setAuto(enabled: boolean): void;
+	setAutoMode(enabled: boolean, options?: { silent?: boolean }): void;
+	setAuto(enabled: boolean, options?: { silent?: boolean }): void;
+	setOnAutoModeChange?(cb: (enabled: boolean) => void): void;
 	isAutoMode(): boolean;
 	peek(): void;
 	togglePeek(): boolean;
@@ -812,9 +813,14 @@ export function createPauseView(
 	element.addEventListener("wheel", stopIfOpen);
 	element.addEventListener("contextmenu", stopIfOpen);
 
-	function setAutoMode(enabled: boolean): void {
+	let onAutoModeChangeCallback: ((enabled: boolean) => void) | null = null;
+
+	function setAutoMode(enabled: boolean, options?: { silent?: boolean }): void {
 		autoMode = enabled;
 		updateSwitchUI(enabled);
+		if (!options?.silent) {
+			onAutoModeChangeCallback?.(enabled);
+		}
 		if (!enabled) return;
 		const state = currentPlayer.getState();
 		if (!state.playing) openView();
@@ -842,6 +848,9 @@ export function createPauseView(
 		isOpen: () => open,
 		setAutoMode,
 		setAuto: setAutoMode,
+		setOnAutoModeChange: (cb) => {
+			onAutoModeChangeCallback = cb;
+		},
 		isAutoMode: () => autoMode,
 		peek: openView,
 		togglePeek: toggleView,

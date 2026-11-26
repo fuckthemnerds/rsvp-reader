@@ -17,11 +17,14 @@ import {
 	formatSpeed,
 	formatWords,
 } from "../storage/dashboard";
-import { deleteBook, getAppSetting, setAppSetting } from "../storage/db";
+import { deleteBook } from "../storage/db";
 import { createBrandElement } from "./brand";
 import { showConfirmDialog } from "./dialog";
 import { iconLink, iconTrash, iconUpload } from "./icons";
-import { pickSyncDirectory } from "./sidebar";
+import {
+	createSyncFolderControl,
+	type SyncFolderControlHandle,
+} from "./sync-folder";
 
 export interface HubViewOptions {
 	readonly fetchData: () => Promise<DashboardData>;
@@ -155,6 +158,7 @@ export function createHubView(
 	let visible = false;
 	let isRendering = false;
 	let pendingRender = false;
+	let activeSyncFolderControl: SyncFolderControlHandle | null = null;
 
 	const element = doc.createElement("div");
 	element.className = "rsvp-hub-view";
@@ -182,6 +186,8 @@ export function createHubView(
 
 		try {
 			const data = await options.fetchData();
+			activeSyncFolderControl?.destroy();
+			activeSyncFolderControl = null;
 			container.replaceChildren();
 
 			// ======================================================================
@@ -596,154 +602,27 @@ export function createHubView(
 				}
 			});
 
-			// Sync Folder Configuration
-			const syncFolderSection = doc.createElement("div");
-			syncFolderSection.className = "rsvp-hub-sync-folder-section";
-			syncFolderSection.style.marginTop = "0.75rem";
-			syncFolderSection.style.marginBottom = "0.75rem";
-
-			const folderLabel = doc.createElement("label");
-			folderLabel.className = "rsvp-hub-sync-folder-label";
-			folderLabel.textContent = "Sync Folder";
-			folderLabel.style.display = "block";
-			folderLabel.style.fontSize = "0.75rem";
-			folderLabel.style.fontWeight = "600";
-			folderLabel.style.color = "var(--cds-text-secondary, #8d8d8d)";
-			folderLabel.style.marginBottom = "0.25rem";
-
-			const folderRow = doc.createElement("div");
-			folderRow.className = "rsvp-hub-sync-folder-row";
-
-			const folderInput = doc.createElement("input");
-			folderInput.type = "text";
-			folderInput.className = "rsvp-hub-input rsvp-sync-folder-input";
-			folderInput.placeholder = "Syncthing directory path...";
-			folderInput.setAttribute("aria-label", "Sync Folder Path");
-			folderInput.style.flex = "1";
-			folderInput.style.minWidth = "0";
-			folderInput.style.background = "var(--cds-field, #262626)";
-			folderInput.style.color = "var(--cds-text-primary, #f4f4f4)";
-
-			const folderBrowseBtn = doc.createElement("button");
-			folderBrowseBtn.type = "button";
-			folderBrowseBtn.className = "rsvp-hub-btn rsvp-sync-folder-browse-btn";
-			folderBrowseBtn.textContent = "Browse";
-			folderBrowseBtn.setAttribute("aria-label", "Browse sync directory");
-			folderBrowseBtn.title = "Browse sync directory";
-
-			const folderSaveBtn = doc.createElement("button");
-			folderSaveBtn.type = "button";
-			folderSaveBtn.className = "rsvp-hub-btn rsvp-sync-folder-save-btn";
-			folderSaveBtn.textContent = "Save";
-			folderSaveBtn.setAttribute("aria-label", "Save sync folder");
-			folderSaveBtn.title = "Save sync folder";
-
-			const folderLockBtn = doc.createElement("button");
-			folderLockBtn.type = "button";
-			folderLockBtn.className = "rsvp-hub-btn rsvp-sync-folder-lock-btn";
-			folderLockBtn.setAttribute("aria-label", "Lock sync folder");
-			folderLockBtn.title = "Lock sync folder";
-			folderLockBtn.textContent = "🔓";
-
-			let isFolderLocked = false;
-			const updateLockState = () => {
-				folderInput.disabled = isFolderLocked;
-				folderBrowseBtn.disabled = isFolderLocked;
-				folderSaveBtn.disabled = isFolderLocked;
-				if (isFolderLocked) {
-					folderLockBtn.setAttribute("aria-label", "Unlock sync folder");
-					folderLockBtn.title = "Unlock sync folder";
-					folderLockBtn.textContent = "🔒";
-					folderLockBtn.classList.add("is-locked");
-				} else {
-					folderLockBtn.setAttribute("aria-label", "Lock sync folder");
-					folderLockBtn.title = "Lock sync folder";
-					folderLockBtn.textContent = "🔓";
-					folderLockBtn.classList.remove("is-locked");
-				}
-			};
-
-			void getAppSetting("sync_folder_locked").then((stored) => {
-				isFolderLocked = stored === "true";
-				updateLockState();
-			});
-
-			void getAppSetting("sync_folder").then((stored) => {
-				if (stored) folderInput.value = stored;
-			});
-
-			folderBrowseBtn.addEventListener("click", async () => {
-				if (isFolderLocked) return;
-				const selected = options.onBrowseSyncFolder
-					? await options.onBrowseSyncFolder()
-					: await pickSyncDirectory(doc);
-				if (selected) {
-					folderInput.value = selected;
-					await setAppSetting("sync_folder", selected);
-					await options.onSaveSyncFolder?.(selected);
+			// Sync Folder Configuration (shared component)
+			activeSyncFolderControl = createSyncFolderControl(doc, {
+				variant: "hub",
+				dialogContainer: container,
+				...(options.onBrowseSyncFolder
+					? { onBrowseSyncFolder: options.onBrowseSyncFolder }
+					: {}),
+				...(options.onSaveSyncFolder
+					? { onSaveSyncFolder: options.onSaveSyncFolder }
+					: {}),
+				onAfterChange: () => {
 					void render();
-				}
+				},
 			});
 
-			folderSaveBtn.addEventListener("click", async () => {
-				if (isFolderLocked) return;
-				const val = folderInput.value.trim();
-				folderSaveBtn.disabled = true;
-				folderSaveBtn.textContent = "Saving…";
-				try {
-					await setAppSetting("sync_folder", val);
-					await options.onSaveSyncFolder?.(val);
-					folderSaveBtn.textContent = "Saved!";
-					setTimeout(() => {
-						folderSaveBtn.disabled = isFolderLocked;
-						folderSaveBtn.textContent = "Save";
-						void render();
-					}, 800);
-				} catch {
-					folderSaveBtn.disabled = isFolderLocked;
-					folderSaveBtn.textContent = "Save";
-				}
-			});
-
-			folderLockBtn.addEventListener("click", () => {
-				if (!isFolderLocked) {
-					showConfirmDialog(container, {
-						title: "Lock Syncthing Folder?",
-						message:
-							"Locking the Syncthing folder prevents accidental changes to your sync path. You can unlock it at any time.",
-						confirmText: "Lock Folder",
-						confirmVariant: "primary",
-						onConfirm: async () => {
-							isFolderLocked = true;
-							updateLockState();
-							await setAppSetting("sync_folder_locked", "true");
-						},
-					});
-				} else {
-					showConfirmDialog(container, {
-						title: "Unlock Syncthing Folder?",
-						message:
-							"Are you sure you want to unlock the sync folder? This will allow editing or changing the synchronization directory.",
-						confirmText: "Unlock Folder",
-						confirmVariant: "primary",
-						onConfirm: async () => {
-							isFolderLocked = false;
-							updateLockState();
-							await setAppSetting("sync_folder_locked", "false");
-						},
-					});
-				}
-			});
-
-			folderRow.append(
-				folderInput,
-				folderBrowseBtn,
-				folderSaveBtn,
-				folderLockBtn,
+			syncCard.append(
+				syncCardTitle,
+				syncMeta,
+				activeSyncFolderControl.element,
+				syncBtn,
 			);
-			syncFolderSection.append(folderLabel, folderRow);
-
-			syncCard.append(syncCardTitle, syncMeta, syncFolderSection, syncBtn);
 
 			// Storage Card
 			const storageCard = doc.createElement("div");
@@ -876,6 +755,8 @@ export function createHubView(
 			return visible;
 		},
 		destroy() {
+			activeSyncFolderControl?.destroy();
+			activeSyncFolderControl = null;
 			element.remove();
 		},
 	};
