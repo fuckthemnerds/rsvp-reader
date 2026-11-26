@@ -1,17 +1,25 @@
 {
-  description = "RSVP Reader dev shell";
+  description = "RSVP Reader dev shell, package, and NixOS/Home Manager modules";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
   };
 
-  outputs = { self, nixpkgs, flake-utils }:
-    flake-utils.lib.eachDefaultSystem (system:
-      let
+  outputs = {
+    self,
+    nixpkgs,
+    flake-utils,
+  }:
+    flake-utils.lib.eachDefaultSystem (
+      system: let
+        pkgs = nixpkgs.legacyPackages.${system};
         pkgsUnfree = import nixpkgs {
           inherit system;
-          config = { allowUnfree = true; android_sdk.accept_license = true; };
+          config = {
+            allowUnfree = true;
+            android_sdk.accept_license = true;
+          };
         };
         libraryPath = "${pkgsUnfree.stdenv.cc.cc.lib}/lib:${pkgsUnfree.glib}/lib:${pkgsUnfree.pango}/lib:${pkgsUnfree.atk}/lib:${pkgsUnfree.gtk3}/lib:${pkgsUnfree.webkitgtk_4_1}/lib:${pkgsUnfree.cairo}/lib:${pkgsUnfree.librsvg}/lib:${pkgsUnfree.libappindicator}/lib:${pkgsUnfree.freetype}/lib:${pkgsUnfree.harfbuzz}/lib:${pkgsUnfree.libpng}/lib:${pkgsUnfree.zlib}/lib:${pkgsUnfree.libjpeg}/lib:${pkgsUnfree.fontconfig}/lib:${pkgsUnfree.libx11}/lib:${pkgsUnfree.libxcb}/lib:${pkgsUnfree.libxkbcommon}/lib:${pkgsUnfree.libdrm}/lib:${pkgsUnfree.mesa}/lib:${pkgsUnfree.libglvnd}/lib:${pkgsUnfree.alsa-lib}/lib:${pkgsUnfree.at-spi2-core}/lib:${pkgsUnfree.at-spi2-atk}/lib";
         ldLibraryPath = "${libraryPath}:${pkgsUnfree.glib}/lib:${pkgsUnfree.dbus}/lib";
@@ -21,10 +29,60 @@
         androidNdkHome = "${androidSdk}/ndk/26.1.10909125";
         javaHome = "${pkgsUnfree.jdk}";
       in {
+        packages = {
+          rsvp-reader = pkgs.callPackage ./nix/package.nix {};
+          default = self.packages.${system}.rsvp-reader;
+        };
+
+        apps.default = {
+          type = "app";
+          program = "${self.packages.${system}.default}/bin/rsvp-reader";
+          meta.description = "Cross-platform RSVP speed reader for Linux Wayland and Android";
+        };
+
         devShells = {
           default = pkgsUnfree.mkShell {
             buildInputs = with pkgsUnfree; [
-              nodejs rustc cargo pkg-config openssl webkitgtk_4_1 gtk3 gsettings-desktop-schemas libappindicator librsvg dbus glib pango atk cairo freetype harfbuzz libpng libjpeg zlib fontconfig libx11 libxcb libxkbcommon libdrm mesa libglvnd alsa-lib at-spi2-core at-spi2-atk android-tools jdk gnumake gcc clang cmake unzip curl wget androidsdk
+              nodejs
+              rustc
+              cargo
+              pkg-config
+              openssl
+              webkitgtk_4_1
+              gtk3
+              gsettings-desktop-schemas
+              libappindicator
+              librsvg
+              dbus
+              glib
+              pango
+              atk
+              cairo
+              freetype
+              harfbuzz
+              libpng
+              libjpeg
+              zlib
+              fontconfig
+              libx11
+              libxcb
+              libxkbcommon
+              libdrm
+              mesa
+              libglvnd
+              alsa-lib
+              at-spi2-core
+              at-spi2-atk
+              android-tools
+              jdk
+              gnumake
+              gcc
+              clang
+              cmake
+              unzip
+              curl
+              wget
+              androidsdk
             ];
 
             shellHook = ''
@@ -47,5 +105,10 @@
             '';
           };
         };
-      });
+      }
+    )
+    // {
+      nixosModules.default = import ./nix/nixos-module.nix self;
+      homeManagerModules.default = import ./nix/hm-module.nix self;
+    };
 }
