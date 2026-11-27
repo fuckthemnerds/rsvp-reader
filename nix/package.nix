@@ -8,6 +8,8 @@
   copyDesktopItems,
   makeDesktopItem,
   openssl,
+  sqlite,
+  dbus,
   webkitgtk_4_1,
   gtk3,
   glib-networking,
@@ -66,6 +68,8 @@ in
 
     buildInputs = [
       openssl
+      sqlite
+      dbus
       webkitgtk_4_1
       gtk3
       glib-networking
