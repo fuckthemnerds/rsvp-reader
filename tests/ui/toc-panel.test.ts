@@ -121,6 +121,56 @@ describe("toc panel", () => {
 		expect(onJump).toHaveBeenLastCalledWith(10);
 	});
 
+	it("detects chapter headings in bookmark-less PDFs while skipping printed TOC pages and headers", () => {
+		const pdfParas: Paragraph[] = [
+			{ text: "Spis treści", locator: { kind: "pdf", page: 5, charOffset: 0 } },
+			{
+				text: "ROZDZIAŁ I. Zagadnienia wstępne",
+				locator: { kind: "pdf", page: 5, charOffset: 20 },
+			},
+			{
+				text: "ROZDZIAŁ II. Znak i język",
+				locator: { kind: "pdf", page: 5, charOffset: 60 },
+			},
+			{
+				text: "Rozdział I Zagadnienia wstępne",
+				locator: { kind: "pdf", page: 9, charOffset: 0 },
+			},
+			{
+				text: "Body text of chapter one.",
+				locator: { kind: "pdf", page: 9, charOffset: 40 },
+			},
+			{
+				text: "Rozdział II",
+				locator: { kind: "pdf", page: 22, charOffset: 0 },
+			},
+			{
+				text: "Znak i język",
+				locator: { kind: "pdf", page: 22, charOffset: 12 },
+			},
+			{
+				text: "Rozdział II 23",
+				locator: { kind: "pdf", page: 23, charOffset: 0 },
+			},
+		];
+		const entries = buildTocEntries(
+			[
+				{
+					id: "pdf",
+					title: "Doc",
+					paragraphs: pdfParas,
+					locator: { kind: "pdf", page: 1, charOffset: 0 },
+				},
+			],
+			pdfParas,
+			tokenizeParagraphs(pdfParas),
+		);
+		expect(entries.map((e) => [e.title, e.meta])).toEqual([
+			["Rozdział I Zagadnienia wstępne", "p. 9"],
+			["Rozdział II — Znak i język", "p. 22"],
+		]);
+	});
+
 	it("filters long lists", () => {
 		const many: Paragraph[] = Array.from({ length: 12 }, (_, i) => ({
 			text: `w${i} x`,

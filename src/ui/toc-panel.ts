@@ -147,7 +147,114 @@ export function buildTocEntries(
 	}
 	if (headings.length >= 2) return headings;
 
-	return [];
+	return detectHeadingEntries(paragraphs, total, resolve);
+}
+
+const NUMBERED_CHAPTER =
+	/^(chapter|part|section|book|rozdział|część|kapitel|teil|chapitre|partie|capítulo|parte)\s+([0-9]+|[ivxlcdm]+)(?:[\s.:–—-]|$)/i;
+const BARE_NUMBERED =
+	/^(chapter|part|section|book|rozdział|część|kapitel|teil|chapitre|partie|capítulo|parte)\s+([0-9]+|[ivxlcdm]+)[.:]?$/i;
+const STANDALONE_SECTION =
+	/^(appendix|aneks|prologue|epilogue|preface|introduction|wstęp|zakończenie|bibliography|bibliografia)(?:[\s.:–—-]|$)/i;
+const BARE_STANDALONE =
+	/^(appendix|aneks|prologue|epilogue|preface|introduction|wstęp|zakończenie|bibliography|bibliografia)[.:]?$/i;
+const TOC_PAGE_MARKER =
+	/^(?:(?:\d+\s+)?(?:table of contents|contents|spis treści|inhaltsverzeichnis|sommaire|índice)(?:\s+\d+)?)$/i;
+
+function detectHeadingEntries(
+	paragraphs: readonly Paragraph[],
+	totalTokens: number,
+	resolve: (loc: SourceLocator | undefined) => number | undefined,
+): TocEntry[] {
+	const tocPages = new Set<number>();
+	const pageLabelSets = new Map<number, Set<string>>();
+	for (const p of paragraphs) {
+		if (p.locator.kind !== "pdf") continue;
+		const text = p.text.replace(/\s+/g, " ").trim();
+		if (TOC_PAGE_MARKER.test(text)) tocPages.add(p.locator.page);
+		const m = NUMBERED_CHAPTER.exec(text);
+		if (m?.[1] && m[2]) {
+			let set = pageLabelSets.get(p.locator.page);
+			if (!set) {
+				set = new Set();
+				pageLabelSets.set(p.locator.page, set);
+			}
+			set.add(`${m[1]} ${m[2]}`.toLowerCase());
+		}
+	}
+	for (const [pg, set] of pageLabelSets) {
+		if (set.size >= 2) tocPages.add(pg);
+	}
+
+	const seenPages = new Set<number>();
+	const seenLabels = new Set<string>();
+	const entries: TocEntry[] = [];
+
+	for (let i = 0; i < paragraphs.length; i += 1) {
+		const p = paragraphs[i];
+		if (!p) continue;
+		const text = p.text.replace(/\s+/g, " ").trim();
+		if (text.length === 0 || text.length > 100) continue;
+
+		const page = p.locator.kind === "pdf" ? p.locator.page : -1;
+		if (page >= 0 && (tocPages.has(page) || seenPages.has(page))) continue;
+		if (/\s\d{1,4}$/.test(text)) continue;
+
+		const nm = NUMBERED_CHAPTER.exec(text);
+		const sm = nm ? null : STANDALONE_SECTION.exec(text);
+		if (!nm && !sm) continue;
+
+		const labelKey =
+			nm?.[1] && nm[2]
+				? `${nm[1]} ${nm[2]}`.toLowerCase()
+				: (sm?.[1]?.toLowerCase() ?? "");
+		if (!labelKey || seenLabels.has(labelKey)) continue;
+
+		let title = text;
+		if (
+			(nm && BARE_NUMBERED.test(text)) ||
+			(sm && BARE_STANDALONE.test(text))
+		) {
+			const next = paragraphs[i + 1];
+			if (
+				next &&
+				(page < 0 ||
+					(next.locator.kind === "pdf" && next.locator.page === page))
+			) {
+				const nextText = next.text.replace(/\s+/g, " ").trim();
+				if (
+					nextText.length > 0 &&
+					nextText.length < 90 &&
+					!nextText.toLowerCase().startsWith(labelKey)
+				) {
+					title = `${text} — ${nextText}`;
+				}
+			}
+		} else {
+			const half = Math.floor(text.length / 2);
+			if (
+				text.length > 10 &&
+				text.slice(0, half).trim() === text.slice(half).trim()
+			) {
+				title = text.slice(0, half).trim();
+			}
+		}
+
+		seenLabels.add(labelKey);
+		if (page >= 0) seenPages.add(page);
+		const tokenIndex = resolve(p.locator) ?? 0;
+		const percent = percentForToken(tokenIndex, totalTokens);
+		entries.push({
+			id: `heading-${entries.length}`,
+			title,
+			meta: p.locator.kind === "pdf" ? `p. ${p.locator.page}` : `${percent}%`,
+			level: 0,
+			tokenIndex,
+			percent,
+		});
+	}
+
+	return entries.length >= 2 ? entries : [];
 }
 
 export function createTocPanel(
