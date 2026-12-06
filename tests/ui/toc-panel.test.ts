@@ -209,6 +209,87 @@ describe("toc panel", () => {
 		]);
 	});
 
+	it("detects numbered sub-chapters and provides a Sioyek-style collapsible tree with search", () => {
+		const pdfParas: Paragraph[] = [
+			{ text: "Spis treści", locator: { kind: "pdf", page: 5, charOffset: 0 } },
+			{
+				text: "1.1. Wiadomości wstępne 49 1.1.1. Unikalność 49 1.2. Republika 59",
+				locator: { kind: "pdf", page: 6, charOffset: 0 },
+			},
+			{ text: "Rozdział 1", locator: { kind: "pdf", page: 49, charOffset: 0 } },
+			{ text: "Historia", locator: { kind: "pdf", page: 49, charOffset: 11 } },
+			{
+				text: "1.1. Wiadomości wstępne",
+				locator: { kind: "pdf", page: 49, charOffset: 20 },
+			},
+			{
+				text: "1.1.1. Unikalność prawa",
+				locator: { kind: "pdf", page: 49, charOffset: 45 },
+			},
+			{
+				text: "1.2.1.1. Magistratura",
+				locator: { kind: "pdf", page: 62, charOffset: 0 },
+			},
+			{
+				text: "Rozdział 2",
+				locator: { kind: "pdf", page: 203, charOffset: 0 },
+			},
+			{
+				text: "Kształtowanie praw",
+				locator: { kind: "pdf", page: 203, charOffset: 11 },
+			},
+		];
+		const toks = tokenizeParagraphs(pdfParas);
+		const onJump = vi.fn();
+		const panel = createTocPanel(document, { onJump });
+		// Current token inside 1.1.1. (collapsed under Rozdział 1)
+		const subTok = toks.find((t) => t.text === "prawa")?.index ?? 0;
+		panel.update({
+			chapters: [],
+			paragraphs: pdfParas,
+			tokens: toks,
+			currentTokenIndex: subTok,
+		});
+
+		expect(panel.getEntries().map((e) => [e.title, e.level])).toEqual([
+			["Rozdział 1 — Historia", 0],
+			["1.1. Wiadomości wstępne", 1],
+			["1.1.1. Unikalność prawa", 2],
+			["1.2.1.1. Magistratura", 3],
+			["Rozdział 2 — Kształtowanie praw", 0],
+		]);
+
+		// Starts collapsed: only level-0 chapters visible, active highlights Rozdział 1
+		let visibleItems =
+			panel.element.querySelectorAll<HTMLButtonElement>(".rsvp-toc-item");
+		expect(visibleItems.length).toBe(2);
+		expect(visibleItems[0]?.classList.contains("is-active")).toBe(true);
+
+		// Expand Rozdział 1 -> direct child (1.1.) appears
+		panel.element.querySelector<HTMLButtonElement>(".rsvp-toc-toggle")?.click();
+		visibleItems =
+			panel.element.querySelectorAll<HTMLButtonElement>(".rsvp-toc-item");
+		expect(visibleItems.length).toBe(3);
+
+		// Collapse again -> back to 2 top-level chapters
+		panel.element.querySelector<HTMLButtonElement>(".rsvp-toc-toggle")?.click();
+		expect(panel.element.querySelectorAll(".rsvp-toc-item").length).toBe(2);
+
+		// Filtering searches across collapsed sub-chapters
+		const filter =
+			panel.element.querySelector<HTMLInputElement>(".rsvp-toc-filter");
+		expect(filter).not.toBeNull();
+		if (filter) {
+			filter.value = "magistratura";
+			filter.dispatchEvent(new Event("input"));
+		}
+		const filtered =
+			panel.element.querySelectorAll<HTMLButtonElement>(".rsvp-toc-item");
+		expect(filtered.length).toBe(1);
+		filtered[0]?.click();
+		expect(onJump).toHaveBeenCalledTimes(1);
+	});
+
 	it("filters long lists", () => {
 		const many: Paragraph[] = Array.from({ length: 12 }, (_, i) => ({
 			text: `w${i} x`,

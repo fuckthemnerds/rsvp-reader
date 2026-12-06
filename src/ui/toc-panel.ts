@@ -1,9 +1,10 @@
 /**
  * Table of Contents panel for the navigation sidebar.
  *
- * Shows real chapters/bookmarks (EPUB spine, PDF outline bookmarks, or
- * markdown-style headings) plus a compact "Go to page" jump bar for PDFs.
- * All token lookups are O(T) maps built once per `update`.
+ * Sioyek-style collapsible hierarchical tree (collapsed by default, instant
+ * search across all levels) supporting EPUB spine chapters, PDF bookmarks,
+ * markdown headings, and numbered chapters/sub-chapters, plus a compact
+ * "Go to page" jump bar for PDFs.
  */
 
 import type { SourceLocator, Token } from "../engine/types";
@@ -33,6 +34,7 @@ export interface TocPanelHandle {
 	readonly element: HTMLElement;
 	update(update: TocPanelUpdate): void;
 	setCurrentTokenIndex(tokenIndex: number): void;
+	focusFilter(): void;
 	getEntries(): readonly TocEntry[];
 }
 
@@ -40,6 +42,11 @@ interface PdfPageIndex {
 	readonly firstByPage: Map<number, number>;
 	readonly pages: number[];
 	tokenForPage(page: number): number | undefined;
+}
+
+interface TreeMeta {
+	readonly parentById: Map<string, string | null>;
+	readonly hasChildren: Set<string>;
 }
 
 function percentForToken(tokenIndex: number, total: number): number {
@@ -78,6 +85,24 @@ function buildPdfPageIndex(tokens: readonly Token[]): PdfPageIndex {
 	};
 
 	return { firstByPage, pages, tokenForPage };
+}
+
+function buildTreeMeta(entries: readonly TocEntry[]): TreeMeta {
+	const parentById = new Map<string, string | null>();
+	const hasChildren = new Set<string>();
+	const stack: { id: string; level: number }[] = [];
+	for (const entry of entries) {
+		while (stack.length > 0) {
+			const top = stack[stack.length - 1];
+			if (top && top.level >= entry.level) stack.pop();
+			else break;
+		}
+		const parent = stack[stack.length - 1]?.id ?? null;
+		parentById.set(entry.id, parent);
+		if (parent !== null) hasChildren.add(parent);
+		stack.push({ id: entry.id, level: entry.level });
+	}
+	return { parentById, hasChildren };
 }
 
 export function buildTocEntries(
@@ -158,6 +183,7 @@ const STANDALONE_SECTION =
 	/^(appendix|aneks|prologue|epilogue|preface|introduction|wstęp|zakończenie|bibliography|bibliografia)(?:[\s.:–—-]|$)/i;
 const BARE_STANDALONE =
 	/^(appendix|aneks|prologue|epilogue|preface|introduction|wstęp|zakończenie|bibliography|bibliografia)[.:]?$/i;
+const NUMBERED_SUBSECTION = /^(\d+(?:\.\d+){1,3})\.?\s+([^\d\s].*)$/;
 const TOC_PAGE_MARKER =
 	/^(?:(?:\d+\s+)?(?:table of contents|contents|spis treści|inhaltsverzeichnis|sommaire|índice)(?:\s+\d+)?)$/i;
 
@@ -167,26 +193,46 @@ function detectHeadingEntries(
 	resolve: (loc: SourceLocator | undefined) => number | undefined,
 ): TocEntry[] {
 	const tocPages = new Set<number>();
-	const pageLabelSets = new Map<number, Set<string>>();
+	const pageChapterSets = new Map<number, Set<string>>();
+	const pageSubCounts = new Map<number, number>();
+	const pageHasInlineToc = new Set<number>();
+
 	for (const p of paragraphs) {
 		if (p.locator.kind !== "pdf") continue;
+		const pg = p.locator.page;
 		const text = p.text.replace(/\s+/g, " ").trim();
-		if (TOC_PAGE_MARKER.test(text)) tocPages.add(p.locator.page);
-		const m = NUMBERED_CHAPTER.exec(text);
-		if (m?.[1] && m[2]) {
-			let set = pageLabelSets.get(p.locator.page);
+		if (TOC_PAGE_MARKER.test(text)) tocPages.add(pg);
+		const inlineSubs = text.match(/\b\d+\.\d+(?:\.\d+)*\./g);
+		if (inlineSubs && inlineSubs.length >= 3) pageHasInlineToc.add(pg);
+		const cm = NUMBERED_CHAPTER.exec(text);
+		if (cm?.[1] && cm[2]) {
+			let set = pageChapterSets.get(pg);
 			if (!set) {
 				set = new Set();
-				pageLabelSets.set(p.locator.page, set);
+				pageChapterSets.set(pg, set);
 			}
-			set.add(`${m[1]} ${m[2]}`.toLowerCase());
+			set.add(`${cm[1]} ${cm[2]}`.toLowerCase());
+		}
+		if (NUMBERED_SUBSECTION.test(text)) {
+			pageSubCounts.set(pg, (pageSubCounts.get(pg) ?? 0) + 1);
 		}
 	}
-	for (const [pg, set] of pageLabelSets) {
+	for (const [pg, set] of pageChapterSets) {
 		if (set.size >= 2) tocPages.add(pg);
 	}
+	const sortedPages = Array.from(
+		new Set([...pageHasInlineToc, ...pageSubCounts.keys()]),
+	).sort((a, b) => a - b);
+	for (const pg of sortedPages) {
+		if (
+			tocPages.has(pg - 1) &&
+			(pageHasInlineToc.has(pg) || (pageSubCounts.get(pg) ?? 0) >= 5)
+		) {
+			tocPages.add(pg);
+		}
+	}
 
-	const seenPages = new Set<number>();
+	const seenChapterPages = new Set<number>();
 	const seenLabels = new Set<string>();
 	const entries: TocEntry[] = [];
 
@@ -194,59 +240,79 @@ function detectHeadingEntries(
 		const p = paragraphs[i];
 		if (!p) continue;
 		const text = p.text.replace(/\s+/g, " ").trim();
-		if (text.length === 0 || text.length > 100) continue;
+		if (text.length === 0 || text.length > 110) continue;
 
 		const page = p.locator.kind === "pdf" ? p.locator.page : -1;
-		if (page >= 0 && (tocPages.has(page) || seenPages.has(page))) continue;
+		if (page >= 0 && tocPages.has(page)) continue;
 		const isBareNumbered = BARE_NUMBERED.test(text);
 		if (!isBareNumbered && /\s\d{1,4}$/.test(text)) continue;
 
 		const nm = NUMBERED_CHAPTER.exec(text);
 		const sm = nm ? null : STANDALONE_SECTION.exec(text);
-		if (!nm && !sm) continue;
+		if (nm || sm) {
+			if (page >= 0 && seenChapterPages.has(page)) continue;
+			const labelKey =
+				nm?.[1] && nm[2]
+					? `${nm[1]} ${nm[2]}`.toLowerCase()
+					: (sm?.[1]?.toLowerCase() ?? "");
+			if (!labelKey || seenLabels.has(labelKey)) continue;
 
-		const labelKey =
-			nm?.[1] && nm[2]
-				? `${nm[1]} ${nm[2]}`.toLowerCase()
-				: (sm?.[1]?.toLowerCase() ?? "");
-		if (!labelKey || seenLabels.has(labelKey)) continue;
-
-		let title = text;
-		if ((nm && isBareNumbered) || (sm && BARE_STANDALONE.test(text))) {
-			const next = paragraphs[i + 1];
-			if (
-				next &&
-				(page < 0 ||
-					(next.locator.kind === "pdf" && next.locator.page === page))
-			) {
-				const nextText = next.text.replace(/\s+/g, " ").trim();
+			let title = text;
+			if ((nm && isBareNumbered) || (sm && BARE_STANDALONE.test(text))) {
+				const next = paragraphs[i + 1];
 				if (
-					nextText.length > 0 &&
-					nextText.length < 90 &&
-					!nextText.toLowerCase().startsWith(labelKey)
+					next &&
+					(page < 0 ||
+						(next.locator.kind === "pdf" && next.locator.page === page))
 				) {
-					title = `${text} — ${nextText}`;
+					const nextText = next.text.replace(/\s+/g, " ").trim();
+					if (
+						nextText.length > 0 &&
+						nextText.length < 90 &&
+						!nextText.toLowerCase().startsWith(labelKey)
+					) {
+						title = `${text} — ${nextText}`;
+					}
+				}
+			} else {
+				const half = Math.floor(text.length / 2);
+				if (
+					text.length > 10 &&
+					text.slice(0, half).trim() === text.slice(half).trim()
+				) {
+					title = text.slice(0, half).trim();
 				}
 			}
-		} else {
-			const half = Math.floor(text.length / 2);
-			if (
-				text.length > 10 &&
-				text.slice(0, half).trim() === text.slice(half).trim()
-			) {
-				title = text.slice(0, half).trim();
-			}
+
+			seenLabels.add(labelKey);
+			if (page >= 0) seenChapterPages.add(page);
+			const tokenIndex = resolve(p.locator) ?? 0;
+			const percent = percentForToken(tokenIndex, totalTokens);
+			entries.push({
+				id: `heading-${entries.length}`,
+				title,
+				meta: p.locator.kind === "pdf" ? `p. ${p.locator.page}` : `${percent}%`,
+				level: 0,
+				tokenIndex,
+				percent,
+			});
+			continue;
 		}
 
-		seenLabels.add(labelKey);
-		if (page >= 0) seenPages.add(page);
+		const sub = NUMBERED_SUBSECTION.exec(text);
+		if (!sub?.[1]) continue;
+		if (text.endsWith(".") && text.length > 70) continue;
+		const subKey = `sub:${sub[1]}`;
+		if (seenLabels.has(subKey)) continue;
+		seenLabels.add(subKey);
+		const depth = Math.min(3, sub[1].split(".").length - 1);
 		const tokenIndex = resolve(p.locator) ?? 0;
 		const percent = percentForToken(tokenIndex, totalTokens);
 		entries.push({
 			id: `heading-${entries.length}`,
-			title,
+			title: text,
 			meta: p.locator.kind === "pdf" ? `p. ${p.locator.page}` : `${percent}%`,
-			level: 0,
+			level: depth,
 			tokenIndex,
 			percent,
 		});
@@ -288,7 +354,7 @@ export function createTocPanel(
 	const filter = doc.createElement("input");
 	filter.type = "search";
 	filter.className = "rsvp-toc-filter";
-	filter.placeholder = "Filter chapters…";
+	filter.placeholder = "Filter chapters & sections…";
 	filter.setAttribute("aria-label", "Filter table of contents");
 	filter.style.display = "none";
 
@@ -303,6 +369,8 @@ export function createTocPanel(
 	root.append(pageJump, filter, list, empty);
 
 	let entries: TocEntry[] = [];
+	let treeMeta: TreeMeta = { parentById: new Map(), hasChildren: new Set() };
+	const expandedIds = new Set<string>();
 	let buttons: HTMLButtonElement[] = [];
 	let currentToken = 0;
 	let pdfIndex: PdfPageIndex = {
@@ -333,16 +401,31 @@ export function createTocPanel(
 		}
 	});
 
+	function isVisibleInTree(entryId: string): boolean {
+		let cur = treeMeta.parentById.get(entryId) ?? null;
+		while (cur !== null) {
+			if (!expandedIds.has(cur)) return false;
+			cur = treeMeta.parentById.get(cur) ?? null;
+		}
+		return true;
+	}
+
 	function applyActive(): void {
 		let activeIdx = -1;
 		for (let i = 0; i < entries.length; i += 1) {
 			const e = entries[i];
 			if (e && e.tokenIndex <= currentToken) activeIdx = i;
 		}
-		const activeId = activeIdx >= 0 ? entries[activeIdx]?.id : undefined;
+		let targetId: string | undefined =
+			activeIdx >= 0 ? entries[activeIdx]?.id : undefined;
+		if (targetId !== undefined && filter.value.trim().length === 0) {
+			while (targetId !== undefined && !isVisibleInTree(targetId)) {
+				targetId = treeMeta.parentById.get(targetId) ?? undefined;
+			}
+		}
 		for (const btn of buttons) {
 			const isActive =
-				activeId !== undefined && btn.dataset.entryId === activeId;
+				targetId !== undefined && btn.dataset.entryId === targetId;
 			btn.classList.toggle("is-active", isActive);
 			if (isActive) {
 				btn.setAttribute("aria-current", "true");
@@ -359,21 +442,50 @@ export function createTocPanel(
 
 	function renderList(): void {
 		const q = filter.value.trim().toLowerCase();
-		const visible =
-			q.length === 0
-				? entries
-				: entries.filter(
-						(e) =>
-							e.title.toLowerCase().includes(q) ||
-							e.meta.toLowerCase().includes(q),
-					);
-		buttons = visible.map((entry) => {
+		const isFiltering = q.length > 0;
+		const visible = isFiltering
+			? entries.filter(
+					(e) =>
+						e.title.toLowerCase().includes(q) ||
+						e.meta.toLowerCase().includes(q),
+				)
+			: entries.filter((e) => isVisibleInTree(e.id));
+		const showToggleCol = !isFiltering && treeMeta.hasChildren.size > 0;
+		buttons = [];
+		const rows = visible.map((entry) => {
+			const row = doc.createElement("div");
+			row.className = "rsvp-toc-row";
+			row.style.paddingLeft = `${8 + Math.min(entry.level, 3) * 14}px`;
+
+			if (showToggleCol) {
+				if (treeMeta.hasChildren.has(entry.id)) {
+					const expanded = expandedIds.has(entry.id);
+					const toggle = doc.createElement("button");
+					toggle.type = "button";
+					toggle.className = "rsvp-toc-toggle";
+					toggle.setAttribute("aria-expanded", String(expanded));
+					toggle.setAttribute("aria-label", "Toggle subsections");
+					toggle.textContent = expanded ? "▾" : "▸";
+					toggle.addEventListener("click", (e) => {
+						e.stopPropagation();
+						if (expandedIds.has(entry.id)) expandedIds.delete(entry.id);
+						else expandedIds.add(entry.id);
+						renderList();
+					});
+					row.append(toggle);
+				} else {
+					const spacer = doc.createElement("span");
+					spacer.className = "rsvp-toc-toggle-spacer";
+					spacer.setAttribute("aria-hidden", "true");
+					row.append(spacer);
+				}
+			}
+
 			const btn = doc.createElement("button");
 			btn.type = "button";
 			btn.className = "rsvp-toc-item";
 			btn.dataset.tokenIndex = String(entry.tokenIndex);
 			btn.dataset.entryId = entry.id;
-			btn.style.paddingLeft = `${16 + Math.min(entry.level, 3) * 14}px`;
 			const title = doc.createElement("span");
 			title.className = "rsvp-toc-title";
 			title.textContent = entry.title;
@@ -382,16 +494,18 @@ export function createTocPanel(
 			meta.textContent = entry.meta;
 			btn.append(title, meta);
 			btn.addEventListener("click", () => options.onJump(entry.tokenIndex));
-			return btn;
+			buttons.push(btn);
+			row.append(btn);
+			return row;
 		});
-		list.replaceChildren(...buttons);
+		list.replaceChildren(...rows);
 		list.style.display = entries.length > 0 ? "" : "none";
 		empty.style.display = entries.length > 0 ? "none" : "";
 		empty.textContent =
 			pdfIndex.pages.length > 1 && entries.length === 0
 				? "No bookmarks in this PDF. Jump to a page above, or re-import if the PDF has bookmarks."
 				: "No table of contents available for this book.";
-		filter.style.display = entries.length > 8 ? "" : "none";
+		filter.style.display = entries.length > 5 ? "" : "none";
 		applyActive();
 	}
 
@@ -402,6 +516,8 @@ export function createTocPanel(
 		element: root,
 		update(u: TocPanelUpdate): void {
 			entries = buildTocEntries(u.chapters, u.paragraphs, u.tokens);
+			treeMeta = buildTreeMeta(entries);
+			expandedIds.clear();
 			pdfIndex = buildPdfPageIndex(u.tokens);
 			currentToken = u.currentTokenIndex;
 			filter.value = "";
@@ -428,6 +544,9 @@ export function createTocPanel(
 		setCurrentTokenIndex(tokenIndex: number): void {
 			currentToken = tokenIndex;
 			applyActive();
+		},
+		focusFilter(): void {
+			if (filter.style.display !== "none") filter.focus();
 		},
 		getEntries: () => entries,
 	};

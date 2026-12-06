@@ -601,6 +601,7 @@ attachControls(stage, {
 		tocPanel.setCurrentTokenIndex(getCurrentTokenIndex());
 		sidebar?.open();
 		sidebar?.showSubpanel("Table of Contents", tocPanel.element);
+		tocPanel.focusFilter();
 	},
 	togglePlay: () =>
 		player?.getState().playing ? player.pause() : player?.play(),
