@@ -162,7 +162,8 @@ body.is-reading {
 	cursor: none;
 }
 body.is-reading .top-bar,
-body.is-reading .controls-wrapper {
+body.is-reading .controls-wrapper,
+body.is-reading .rsvp-search-bar {
 	opacity: 0;
 	transition: opacity var(--cds-motion-moderate);
 }
@@ -178,8 +179,10 @@ body.is-reading .rsvp-context-lines {
 }
 body.is-reading .top-bar:hover,
 body.is-reading .controls-wrapper:hover,
+body.is-reading .rsvp-search-bar:hover,
 body.is-reading .top-bar:focus-within,
-body.is-reading .controls-wrapper:focus-within {
+body.is-reading .controls-wrapper:focus-within,
+body.is-reading .rsvp-search-bar:focus-within {
 	opacity: 1;
 	cursor: default;
 }

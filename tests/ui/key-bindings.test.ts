@@ -330,3 +330,61 @@ describe("attachKeyboardControls table of contents", () => {
 		handle.destroy();
 	});
 });
+
+describe("attachKeyboardControls book search", () => {
+	it("invokes onOpenSearch on / and routes n / Shift+N to search when active", () => {
+		let searchActive = false;
+		const onOpenSearch = vi.fn(() => {
+			searchActive = true;
+		});
+		const onSearchNext = vi.fn();
+		const onSearchPrev = vi.fn();
+		const onQuickNote = vi.fn();
+
+		const handle = attachKeyboardControls({
+			onTogglePlay: vi.fn(),
+			onStepWpm: vi.fn(),
+			onPrev: vi.fn(),
+			onNext: vi.fn(),
+			onStepChunk: vi.fn(),
+			onRestartParagraph: vi.fn(),
+			onTogglePauseView: vi.fn(),
+			onToggleSidebar: vi.fn(),
+			onQuickHighlight: vi.fn(),
+			onQuickNote,
+			onEscape: vi.fn(),
+			onOpenSearch,
+			onSearchNext,
+			onSearchPrev,
+			isSearchActive: () => searchActive,
+			isReaderActive: () => true,
+		});
+
+		window.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "n", bubbles: true }),
+		);
+		window.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "N", shiftKey: true, bubbles: true }),
+		);
+		expect(onQuickNote).toHaveBeenCalledTimes(2);
+		expect(onSearchNext).not.toHaveBeenCalled();
+		expect(onSearchPrev).not.toHaveBeenCalled();
+
+		window.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "/", bubbles: true }),
+		);
+		expect(onOpenSearch).toHaveBeenCalledTimes(1);
+
+		window.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "n", bubbles: true }),
+		);
+		window.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "N", shiftKey: true, bubbles: true }),
+		);
+		expect(onSearchNext).toHaveBeenCalledTimes(1);
+		expect(onSearchPrev).toHaveBeenCalledTimes(1);
+		expect(onQuickNote).toHaveBeenCalledTimes(2);
+
+		handle.destroy();
+	});
+});

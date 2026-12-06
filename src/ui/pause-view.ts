@@ -37,6 +37,12 @@ export interface PauseViewHandle {
 		}) => void,
 	): void;
 	setPlayer(player: Player): void;
+	setSearchMatch?(
+		match: {
+			readonly startTokenIndex: number;
+			readonly endTokenIndex: number;
+		} | null,
+	): void;
 	destroy(): void;
 }
 
@@ -166,6 +172,10 @@ export function createPauseView(
 	let chunksByLocatorKey = new Map<string, Chunk[]>();
 	let paragraphIndexByLocatorKey = new Map<string, number>();
 	let annotations: readonly Annotation[] = [];
+	let searchMatch: {
+		readonly startTokenIndex: number;
+		readonly endTokenIndex: number;
+	} | null = null;
 	let onAddAnnotationCallback:
 		| ((
 				annotation: Omit<Annotation, "id" | "createdAt" | "updatedAt">,
@@ -504,6 +514,13 @@ export function createPauseView(
 						if (activeAnno.note) {
 							wordSpan.title = activeAnno.note;
 						}
+					}
+					if (
+						searchMatch !== null &&
+						token.index >= searchMatch.startTokenIndex &&
+						token.index <= searchMatch.endTokenIndex
+					) {
+						wordSpan.classList.add("rsvp-search-match");
 					}
 
 					chunkSpan.append(wordSpan, doc.createTextNode(" "));
@@ -911,6 +928,10 @@ export function createPauseView(
 			onOpenNoteInSidebarCallback = cb;
 		},
 		setPlayer,
+		setSearchMatch: (match) => {
+			searchMatch = match;
+			if (open) render(currentPlayer.getState());
+		},
 		destroy: () => {
 			if (unsubscribe !== null) unsubscribe();
 			if (selectionTimer !== null) clearTimeout(selectionTimer);

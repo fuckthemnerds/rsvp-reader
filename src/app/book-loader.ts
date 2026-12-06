@@ -657,6 +657,10 @@ export function attachControls(
 		onQuickNote: () => void;
 		onEscape: () => void;
 		onOpenToc?: () => void;
+		onOpenSearch?: () => void;
+		onSearchNext?: () => void;
+		onSearchPrev?: () => void;
+		isSearchActive?: () => boolean;
 	},
 ): void {
 	attachTouchControls(stage, {
@@ -685,6 +689,12 @@ export function attachControls(
 		onQuickNote: options.onQuickNote,
 		onEscape: options.onEscape,
 		...(options.onOpenToc ? { onOpenToc: options.onOpenToc } : {}),
+		...(options.onOpenSearch ? { onOpenSearch: options.onOpenSearch } : {}),
+		...(options.onSearchNext ? { onSearchNext: options.onSearchNext } : {}),
+		...(options.onSearchPrev ? { onSearchPrev: options.onSearchPrev } : {}),
+		...(options.isSearchActive
+			? { isSearchActive: options.isSearchActive }
+			: {}),
 		...(options.isReaderActive
 			? { isReaderActive: options.isReaderActive }
 			: {}),

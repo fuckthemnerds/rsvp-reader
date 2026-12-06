@@ -57,6 +57,7 @@ import { createTopBar } from "./ui/header";
 import type { createHubView } from "./ui/hub-view";
 import { createLibraryDrawer } from "./ui/library-drawer";
 import { createPauseView } from "./ui/pause-view";
+import { createSearchBar } from "./ui/search-bar";
 import type { createSidebar } from "./ui/sidebar";
 import { createTocPanel } from "./ui/toc-panel";
 import { createTypographyStudio } from "./ui/typography";
@@ -250,9 +251,16 @@ pauseCueSpan.textContent = "Paused — tap or hold to read";
 pauseCue.append(pauseCueSpan);
 stage.append(pauseCue);
 
+function openBookSearch(): void {
+	if (activeView !== "reader" || currentBookId === "") return;
+	if (player?.getState().playing) player.pause();
+	searchBar.open();
+}
+
 const topBar = createTopBar(doc, {
 	initialTitle: currentBookTitle,
 	onToggleMenu: () => sidebar?.toggle(),
+	onOpenSearch: openBookSearch,
 });
 
 function handleStepWpm(delta: -1 | 1): void {
@@ -499,6 +507,8 @@ const bookLoader: BookLoader = createBookLoader({
 		pauseView?.setAnnotations(bookAnnotations);
 		notesPanel?.update(bookAnnotations);
 		rebuild(loaded.targetTokenIndex);
+		searchBar.close();
+		searchBar.setTokens(getCachedTokens(currentBookId, paragraphs));
 		tocPanel.update({
 			chapters,
 			paragraphs,
@@ -538,6 +548,8 @@ function clearActiveBook(): void {
 	pauseView?.setAnnotations([]);
 	notesPanel?.update([]);
 	rebuild(0);
+	searchBar.close();
+	searchBar.setTokens([]);
 	tocPanel.update({
 		chapters: [],
 		paragraphs: [],
@@ -586,6 +598,17 @@ const libraryDrawer = createLibraryDrawer(doc, {
 	},
 });
 
+const searchBar = createSearchBar(doc, {
+	getCurrentTokenIndex: () => getCurrentTokenIndex(),
+	onJump: (tokenIndex) => {
+		setView("reader");
+		player?.seek(findChunkIndexForToken(chunks, tokenIndex));
+	},
+	onMatchChange: (match) => {
+		pauseView?.setSearchMatch?.(match);
+	},
+});
+
 const tocPanel = createTocPanel(doc, {
 	onJump: (tokenIndex) => {
 		setView("reader");
@@ -602,6 +625,14 @@ attachControls(stage, {
 		sidebar?.open();
 		sidebar?.showSubpanel("Table of Contents", tocPanel.element);
 		tocPanel.focusFilter();
+	},
+	onOpenSearch: openBookSearch,
+	isSearchActive: () => searchBar.isOpen(),
+	onSearchNext: () => {
+		searchBar.next();
+	},
+	onSearchPrev: () => {
+		searchBar.prev();
 	},
 	togglePlay: () =>
 		player?.getState().playing ? player.pause() : player?.play(),
@@ -628,7 +659,9 @@ attachControls(stage, {
 		}
 	},
 	onEscape: () => {
-		if (controlsBar.isHighlightMenuOpen()) controlsBar.closeHighlightMenu();
+		if (searchBar.isOpen()) searchBar.close();
+		else if (controlsBar.isHighlightMenuOpen())
+			controlsBar.closeHighlightMenu();
 		else if (pauseView?.isOpen()) pauseView.close();
 		else if (sidebar?.isOpen()) {
 			if (sidebar.getSubview() !== "main") sidebar.showMain();
@@ -722,7 +755,7 @@ root.append(
 	sidebar.element,
 	hubView.element,
 );
-stage.append(pauseView.element);
+stage.append(pauseView.element, searchBar.element);
 setView("hub");
 
 export const initializeSyncFromStorage = (): Promise<void> =>

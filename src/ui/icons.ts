@@ -212,3 +212,13 @@ export function iconHighlight(): SVGSVGElement {
 		"M2 27h28v2H2zM22.2 4.2l5.6 5.6-12.4 12.4H9.8v-5.6L22.2 4.2zm0 2.8l-10.4 10.4v2.8h2.8L25 9.8 22.2 7z",
 	);
 }
+
+/** Carbon Search 20px */
+export function iconSearch(): SVGSVGElement {
+	return createSvg(
+		20,
+		20,
+		"0 0 32 32",
+		"M29 27.586l-7.552-7.552a11.018 11.018 0 1 0-1.414 1.414L27.586 29zM4 13a9 9 0 1 1 9 9 9.01 9.01 0 0 1-9-9z",
+	);
+}

@@ -12,8 +12,10 @@
  * - F / V: toggle full-page pause view
  * - M: toggle sidebar navigation
  * - B: quick highlight current chunk
- * - N: quick note on current chunk
- * - Escape: hierarchical dismissal (menus -> pause view -> sidebar -> hub/reader view)
+ * - N: quick note on current chunk (or previous search match when search is active via Shift+N)
+ * - /: open across-book search
+ * - n / Shift+N: next / previous search match when search is active
+ * - Escape: hierarchical dismissal (search -> menus -> pause view -> sidebar -> hub/reader view)
  */
 
 export interface KeyBindingsActions {
@@ -29,6 +31,10 @@ export interface KeyBindingsActions {
 	onQuickNote(): void;
 	onEscape(): void;
 	onOpenToc?(): void;
+	onOpenSearch?(): void;
+	onSearchNext?(): void;
+	onSearchPrev?(): void;
+	readonly isSearchActive?: () => boolean;
 	readonly isReaderActive?: () => boolean;
 }
 
@@ -193,13 +199,29 @@ export function attachKeyboardControls(
 				keyboardEvent.preventDefault();
 				actions.onOpenToc?.();
 				break;
+			case "/":
+				keyboardEvent.preventDefault();
+				actions.onOpenSearch?.();
+				break;
 			case "b":
 			case "B":
 				actions.onQuickHighlight();
 				break;
 			case "n":
+				if (actions.isSearchActive?.()) {
+					keyboardEvent.preventDefault();
+					actions.onSearchNext?.();
+				} else {
+					actions.onQuickNote();
+				}
+				break;
 			case "N":
-				actions.onQuickNote();
+				if (actions.isSearchActive?.()) {
+					keyboardEvent.preventDefault();
+					actions.onSearchPrev?.();
+				} else {
+					actions.onQuickNote();
+				}
 				break;
 			default:
 				break;

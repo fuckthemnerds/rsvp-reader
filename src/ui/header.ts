@@ -1,9 +1,15 @@
 import { createBrandElement } from "./brand";
-import { iconFullscreen, iconFullscreenExit, iconMenu } from "./icons";
+import {
+	iconFullscreen,
+	iconFullscreenExit,
+	iconMenu,
+	iconSearch,
+} from "./icons";
 
 export interface TopBarOptions {
 	initialTitle: string;
 	onToggleMenu: () => void;
+	onOpenSearch?: () => void;
 }
 
 export interface TopBar {
@@ -53,6 +59,17 @@ export function createTopBar(doc: Document, options: TopBarOptions): TopBar {
 
 	const topBarRight = doc.createElement("div");
 	topBarRight.className = "top-bar-right";
+
+	if (options.onOpenSearch) {
+		const searchButton = doc.createElement("button");
+		searchButton.type = "button";
+		searchButton.className = "rsvp-top-btn rsvp-search-btn-trigger";
+		searchButton.title = "Search in book (/)";
+		searchButton.setAttribute("aria-label", "Search in book");
+		searchButton.append(iconSearch());
+		searchButton.addEventListener("click", options.onOpenSearch);
+		topBarRight.append(searchButton);
+	}
 
 	// Fullscreen Button
 	const fullscreenButton = doc.createElement("button");

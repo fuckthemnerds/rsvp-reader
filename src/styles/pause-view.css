@@ -263,3 +263,9 @@
 .rsvp-pause-word.is-active {
 	font-weight: 600;
 }
+
+.rsvp-context-word.rsvp-search-match {
+	background-color: rgba(241, 194, 27, 0.32);
+	color: var(--cds-text-primary);
+	border-bottom: 2px solid var(--cds-support-warning);
+}

@@ -187,3 +187,117 @@
 	pointer-events: none;
 	font-variant-numeric: tabular-nums;
 }
+
+/* ==========================================================================
+   Floating Across-Book Search Bar (.rsvp-search-bar)
+   ========================================================================== */
+
+.rsvp-search-bar {
+	display: none;
+	position: absolute;
+	top: var(--cds-spacing-03);
+	right: var(--cds-spacing-04);
+	z-index: 25;
+	align-items: center;
+	gap: var(--cds-spacing-02);
+	padding: var(--cds-spacing-02) var(--cds-spacing-03);
+	background-color: var(--cds-layer-01);
+	border: 1px solid var(--cds-border-subtle);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+	max-width: min(420px, calc(100% - 24px));
+}
+
+.rsvp-search-bar.is-open {
+	display: flex;
+}
+
+.rsvp-search-prefix {
+	font-family: var(--cds-font-mono);
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--rsvp-muted);
+	user-select: none;
+}
+
+.rsvp-search-input {
+	flex: 1;
+	min-width: 140px;
+	background: transparent;
+	border: none;
+	color: var(--cds-text-primary);
+	font-family: inherit;
+	font-size: 13px;
+	outline: none;
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+.rsvp-search-input::placeholder {
+	color: var(--cds-text-placeholder);
+}
+
+.rsvp-search-count {
+	font-family: var(--cds-font-mono);
+	font-size: 12px;
+	color: var(--cds-text-secondary);
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.rsvp-search-count.is-empty {
+	color: var(--cds-support-error);
+}
+
+.rsvp-search-btn {
+	width: 28px;
+	height: 28px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: none;
+	background: transparent;
+	color: var(--cds-text-primary);
+	font-family: inherit;
+	font-size: 13px;
+	cursor: pointer;
+	flex-shrink: 0;
+	transition: background-color var(--cds-motion-fast);
+}
+
+.rsvp-search-btn:hover:not(:disabled) {
+	background-color: var(--cds-layer-hover);
+}
+
+.rsvp-search-btn:focus-visible {
+	outline: 2px solid var(--cds-focus);
+	outline-offset: -2px;
+}
+
+.rsvp-search-btn:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+.rsvp-search-regex {
+	font-family: var(--cds-font-mono);
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--cds-text-secondary);
+}
+
+.rsvp-search-regex.is-active {
+	background-color: var(--cds-interactive);
+	color: var(--cds-text-on-color);
+}
+
+.rsvp-search-regex.is-active:hover:not(:disabled) {
+	background-color: var(--cds-interactive-hover);
+}
+
+@media (max-width: 640px) {
+	.rsvp-search-bar {
+		left: var(--cds-spacing-03);
+		right: var(--cds-spacing-03);
+		max-width: none;
+	}
+}
