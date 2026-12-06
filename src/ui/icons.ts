@@ -173,6 +173,16 @@ export function iconCheckmark(): SVGSVGElement {
 	);
 }
 
+/** Carbon List / Table of Contents 20px */
+export function iconToc(): SVGSVGElement {
+	return createSvg(
+		20,
+		20,
+		"0 0 32 32",
+		"M10 6h18v2H10zm0 9h18v2H10zm0 9h18v2H10zM4 5h2v4H4zm0 9h2v4H4zm0 9h2v4H4z",
+	);
+}
+
 /** Carbon Notebook / Notes 20px */
 export function iconNote(): SVGSVGElement {
 	return createSvg(

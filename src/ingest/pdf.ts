@@ -19,7 +19,73 @@
 import * as pdfjsLib from "pdfjs-dist";
 import type { SourceLocator } from "../engine/types";
 import { ingestScannedPage, renderPageToCanvas } from "./ocr";
-import type { DocumentBook, IngestResult, Paragraph } from "./types";
+import type { Chapter, DocumentBook, IngestResult, Paragraph } from "./types";
+
+interface PdfOutlineNode {
+	readonly title?: unknown;
+	readonly dest?: unknown;
+	readonly items?: unknown;
+}
+
+/** Best-effort PDF bookmarks -> chapters (page-anchored, no paragraph copies). */
+export async function extractPdfOutlineChapters(
+	doc: pdfjsLib.PDFDocumentProxy,
+): Promise<Chapter[]> {
+	const out: Chapter[] = [];
+	try {
+		if (typeof doc.getOutline !== "function") return [];
+		const outline: unknown = await doc.getOutline();
+		if (!Array.isArray(outline) || outline.length === 0) return [];
+
+		const walk = async (nodes: readonly PdfOutlineNode[], level: number) => {
+			for (const item of nodes) {
+				const title = typeof item.title === "string" ? item.title.trim() : "";
+				if (title.length > 0) {
+					let dest: unknown = item.dest;
+					if (
+						typeof dest === "string" &&
+						typeof doc.getDestination === "function"
+					) {
+						dest = await doc.getDestination(dest);
+					}
+					let pageNum: number | undefined;
+					if (Array.isArray(dest) && dest.length > 0) {
+						const head: unknown = dest[0];
+						if (typeof head === "number") pageNum = head + 1;
+						else if (
+							head !== null &&
+							typeof head === "object" &&
+							typeof doc.getPageIndex === "function"
+						) {
+							pageNum = (await doc.getPageIndex(head as never)) + 1;
+						}
+					}
+					if (
+						pageNum !== undefined &&
+						Number.isInteger(pageNum) &&
+						pageNum >= 1 &&
+						pageNum <= doc.numPages
+					) {
+						out.push({
+							id: `pdf-toc-${out.length}`,
+							title,
+							paragraphs: [],
+							locator: { kind: "pdf", page: pageNum, charOffset: 0 },
+							...(level > 0 ? { level } : {}),
+						});
+					}
+				}
+				if (Array.isArray(item.items)) {
+					await walk(item.items as PdfOutlineNode[], level + 1);
+				}
+			}
+		};
+		await walk(outline as PdfOutlineNode[], 0);
+	} catch {
+		return out;
+	}
+	return out;
+}
 
 export interface PdfTextItem {
 	readonly text: string;
@@ -293,18 +359,22 @@ export async function ingestPdfSelectable(
 	}
 
 	const byteSize = data.byteLength;
+	const outlineChapters = await extractPdfOutlineChapters(doc);
 	const book: DocumentBook = {
 		id: `foliate:${md5Hex}`,
 		title,
 		author,
-		chapters: [
-			{
-				id: "pdf",
-				title,
-				paragraphs,
-				locator: { kind: "pdf", page: 1, charOffset: 0 },
-			},
-		],
+		chapters:
+			outlineChapters.length > 0
+				? outlineChapters
+				: [
+						{
+							id: "pdf",
+							title,
+							paragraphs,
+							locator: { kind: "pdf", page: 1, charOffset: 0 },
+						},
+					],
 		paragraphs,
 		format: "pdf",
 		byteSize,

@@ -31,7 +31,7 @@ import type {
 	Token,
 } from "./engine/types";
 import { DEFAULT_WPM, stepWpm } from "./engine/wpm";
-import type { DocumentBook, Paragraph } from "./ingest/types";
+import type { Chapter, DocumentBook, Paragraph } from "./ingest/types";
 import {
 	type Annotation,
 	getBook,
@@ -58,6 +58,7 @@ import type { createHubView } from "./ui/hub-view";
 import { createLibraryDrawer } from "./ui/library-drawer";
 import { createPauseView } from "./ui/pause-view";
 import type { createSidebar } from "./ui/sidebar";
+import { createTocPanel } from "./ui/toc-panel";
 import { createTypographyStudio } from "./ui/typography";
 import { createViewport } from "./ui/viewport";
 
@@ -71,6 +72,7 @@ const doc = document;
 let currentBookId = "";
 let currentBookTitle = "";
 let paragraphs: readonly Paragraph[] = [];
+let chapters: readonly Chapter[] = [];
 let wordsPerChunk = 3;
 let highlightMode: HighlightMode = "orp";
 let defaultStartingWpm = DEFAULT_WPM;
@@ -490,12 +492,19 @@ const bookLoader: BookLoader = createBookLoader({
 			doc.title = `${loaded.title} — RSVP Reader`;
 		}
 		paragraphs = loaded.paragraphs;
+		chapters = loaded.chapters;
 		bookAnnotations = loaded.annotations;
 		currentWpm = loaded.wpm;
 		controlsBar.setWpm(loaded.wpm);
 		pauseView?.setAnnotations(bookAnnotations);
 		notesPanel?.update(bookAnnotations);
 		rebuild(loaded.targetTokenIndex);
+		tocPanel.update({
+			chapters,
+			paragraphs,
+			tokens: getCachedTokens(currentBookId, paragraphs),
+			currentTokenIndex: loaded.targetTokenIndex,
+		});
 		if (activeView === "hub") {
 			void hubView?.render().catch(() => {});
 		}
@@ -521,6 +530,7 @@ function clearActiveBook(): void {
 	currentBookId = "";
 	currentBookTitle = "";
 	paragraphs = [];
+	chapters = [];
 	bookAnnotations = [];
 	chunks = [];
 	topBar.setTitle("");
@@ -528,6 +538,12 @@ function clearActiveBook(): void {
 	pauseView?.setAnnotations([]);
 	notesPanel?.update([]);
 	rebuild(0);
+	tocPanel.update({
+		chapters: [],
+		paragraphs: [],
+		tokens: [],
+		currentTokenIndex: 0,
+	});
 	setView("hub");
 }
 
@@ -570,7 +586,22 @@ const libraryDrawer = createLibraryDrawer(doc, {
 	},
 });
 
+const tocPanel = createTocPanel(doc, {
+	onJump: (tokenIndex) => {
+		setView("reader");
+		player?.seek(findChunkIndexForToken(chunks, tokenIndex));
+		sidebar?.close();
+	},
+});
+
 attachControls(stage, {
+	onOpenToc: () => {
+		if (activeView !== "reader" || currentBookId === "") return;
+		if (player?.getState().playing) player.pause();
+		tocPanel.setCurrentTokenIndex(getCurrentTokenIndex());
+		sidebar?.open();
+		sidebar?.showSubpanel("Table of Contents", tocPanel.element);
+	},
 	togglePlay: () =>
 		player?.getState().playing ? player.pause() : player?.play(),
 	isPlaying: () => Boolean(player?.getState().playing),
@@ -665,6 +696,8 @@ sidebar = createAppSidebar(doc, {
 		pauseView?.open();
 	},
 	onOpenDashboard: () => setView("hub"),
+	tocElement: tocPanel.element,
+	onOpenToc: () => tocPanel.setCurrentTokenIndex(getCurrentTokenIndex()),
 	onSaveSyncFolder: (path) => configureSyncFolder(syncEngine, path),
 	getCurrentBookTitle: () => currentBookTitle,
 	typographyElement: typography.element,

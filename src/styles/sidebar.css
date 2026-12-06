@@ -679,3 +679,93 @@
 	color: var(--cds-text-placeholder);
 	font-size: 13px;
 }
+
+/* ==========================================================================
+   Table of Contents Panel
+   ========================================================================== */
+
+.rsvp-toc-panel {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.rsvp-toc-filter {
+	margin: var(--cds-spacing-04) var(--cds-spacing-05);
+	height: 36px;
+	background-color: var(--cds-field, #262626);
+	border: 1px solid var(--cds-border-strong, #525252);
+	color: var(--cds-text-primary, #f4f4f4);
+	padding: 0 var(--cds-spacing-03);
+	font-family: inherit;
+	font-size: 13px;
+	outline: none;
+}
+
+.rsvp-toc-filter:focus {
+	outline: 2px solid var(--cds-focus);
+	outline-offset: -2px;
+}
+
+.rsvp-toc-list {
+	display: flex;
+	flex-direction: column;
+}
+
+.rsvp-toc-item {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--cds-spacing-04);
+	width: 100%;
+	padding: var(--cds-spacing-03) var(--cds-spacing-05) var(--cds-spacing-03)
+		16px;
+	background: transparent;
+	border: none;
+	border-left: 3px solid transparent;
+	color: var(--cds-text-secondary);
+	font-family: var(--cds-font-sans);
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color var(--cds-motion-fast);
+}
+
+.rsvp-toc-item:hover {
+	background-color: var(--cds-layer-hover);
+	color: var(--cds-text-primary);
+}
+
+.rsvp-toc-item:focus-visible {
+	outline: 2px solid var(--cds-focus);
+	outline-offset: -2px;
+}
+
+.rsvp-toc-item.is-active {
+	border-left-color: var(--cds-interactive);
+	background-color: var(--cds-layer-02);
+	color: var(--cds-text-primary);
+	font-weight: 600;
+}
+
+.rsvp-toc-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rsvp-toc-meta {
+	font-family: var(--cds-font-mono);
+	font-size: 11px;
+	color: var(--cds-text-helper);
+	flex-shrink: 0;
+}
+
+.rsvp-toc-empty {
+	padding: var(--cds-spacing-07) var(--cds-spacing-05);
+	color: var(--cds-text-placeholder);
+	font-size: 13px;
+	text-align: center;
+}

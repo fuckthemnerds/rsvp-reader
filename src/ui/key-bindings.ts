@@ -28,6 +28,7 @@ export interface KeyBindingsActions {
 	onQuickHighlight(): void;
 	onQuickNote(): void;
 	onEscape(): void;
+	onOpenToc?(): void;
 	readonly isReaderActive?: () => boolean;
 }
 
@@ -186,6 +187,11 @@ export function attachKeyboardControls(
 			case "M":
 				keyboardEvent.preventDefault();
 				actions.onToggleSidebar();
+				break;
+			case "t":
+			case "T":
+				keyboardEvent.preventDefault();
+				actions.onOpenToc?.();
 				break;
 			case "b":
 			case "B":

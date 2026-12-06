@@ -301,3 +301,32 @@ describe("attachKeyboardControls", () => {
 		expect(actions.onTogglePlay).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe("attachKeyboardControls table of contents", () => {
+	it("invokes onOpenToc on T when the reader is active", () => {
+		const onOpenToc = vi.fn();
+		const handle = attachKeyboardControls({
+			onTogglePlay: vi.fn(),
+			onStepWpm: vi.fn(),
+			onPrev: vi.fn(),
+			onNext: vi.fn(),
+			onStepChunk: vi.fn(),
+			onRestartParagraph: vi.fn(),
+			onTogglePauseView: vi.fn(),
+			onToggleSidebar: vi.fn(),
+			onQuickHighlight: vi.fn(),
+			onQuickNote: vi.fn(),
+			onEscape: vi.fn(),
+			onOpenToc,
+			isReaderActive: () => true,
+		});
+		window.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "t", bubbles: true }),
+		);
+		window.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "T", bubbles: true }),
+		);
+		expect(onOpenToc).toHaveBeenCalledTimes(2);
+		handle.destroy();
+	});
+});

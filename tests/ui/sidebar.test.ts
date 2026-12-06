@@ -57,13 +57,29 @@ describe("createSidebar", () => {
 		expect(closeBtn?.getAttribute("aria-label")).toBe("Close sidebar");
 
 		const items = el.querySelectorAll(".rsvp-sidebar-item");
-		expect(items.length).toBe(5);
+		expect(items.length).toBe(6);
 
 		const bookTitle = el.querySelector(".rsvp-sidebar-book-title");
 		expect(bookTitle?.textContent).toBe("Test Book Title");
 
 		expect(handle.getSubview()).toBe("main");
 
+		handle.destroy();
+	});
+
+	it("opens the Table of Contents subpanel from the nav item", () => {
+		const tocContent = document.createElement("div");
+		tocContent.className = "toc-stub";
+		const onOpenToc = vi.fn();
+		const { handle } = setup({ tocContent, onOpenToc });
+		handle.open();
+		handle.element
+			.querySelector<HTMLButtonElement>('[data-action="toc"]')
+			?.click();
+		expect(onOpenToc).toHaveBeenCalledTimes(1);
+		expect(handle.getSubview()).toBe("toc");
+		expect(handle.element.querySelector(".toc-stub")).not.toBeNull();
+		expect(handle.isOpen()).toBe(true);
 		handle.destroy();
 	});
 

@@ -18,6 +18,7 @@ import {
 	iconDownload,
 	iconLibrary,
 	iconNote,
+	iconToc,
 	iconTypography,
 } from "./icons";
 import { createSyncFolderControl, pickSyncDirectory } from "./sync-folder";
@@ -61,6 +62,8 @@ export interface SidebarOptions {
 	readonly onOpenDisplay?: () => void;
 	readonly onOpenDashboard?: () => void;
 	readonly onOpenNotes?: () => void;
+	readonly onOpenToc?: () => void;
+	readonly tocContent?: HTMLElement;
 	readonly onSaveSyncFolder?: (path: string) => Promise<void> | void;
 	readonly onBrowseSyncFolder?: () => Promise<string | null>;
 	readonly getCurrentBookTitle?: () => string;
@@ -79,6 +82,7 @@ export interface SidebarHandle {
 	getSubview(): string;
 	destroy(): void;
 	setNotesContent(content: HTMLElement): void;
+	setTocContent(content: HTMLElement): void;
 }
 
 import {
@@ -529,6 +533,7 @@ export function createSidebar(
 	let opened = false;
 	let subview: "main" | "typography" | "notes" | string = "main";
 	let currentNotesContent = options.notesContent;
+	let currentTocContent = options.tocContent;
 
 	const container = doc.createElement("div");
 	container.className = "rsvp-sidebar-wrapper";
@@ -612,6 +617,16 @@ export function createSidebar(
 			onClick: () => options.onOpenLibrary(),
 		},
 		{
+			id: "toc",
+			label: "Table of Contents",
+			icon: iconToc,
+			badge: "T",
+			onClick: () => {
+				showSubpanel("Table of Contents", currentTocContent);
+				options.onOpenToc?.();
+			},
+		},
+		{
 			id: "context",
 			label: "Full Chapter Context",
 			icon: iconContext,
@@ -663,7 +678,7 @@ export function createSidebar(
 		}
 
 		btn.addEventListener("click", () => {
-			if (item.id === "display" || item.id === "notes") {
+			if (item.id === "display" || item.id === "notes" || item.id === "toc") {
 				item.onClick();
 				// Do not close sidebar for hierarchical subpanel
 			} else {
@@ -726,7 +741,8 @@ export function createSidebar(
 			name.toLowerCase().includes("typo") ||
 			name.toLowerCase().includes("display");
 		const isNotes = name.toLowerCase().includes("note");
-		subview = isTypo ? "typography" : isNotes ? "notes" : name;
+		const isToc = name.toLowerCase().includes("contents");
+		subview = isTypo ? "typography" : isNotes ? "notes" : isToc ? "toc" : name;
 
 		headerMain.style.display = "none";
 		headerSubpanel.style.display = "flex";
@@ -745,6 +761,13 @@ export function createSidebar(
 	function setNotesContent(content: HTMLElement): void {
 		currentNotesContent = content;
 		if (subview === "notes") {
+			subpanelContainer.replaceChildren(content);
+		}
+	}
+
+	function setTocContent(content: HTMLElement): void {
+		currentTocContent = content;
+		if (subview === "toc") {
 			subpanelContainer.replaceChildren(content);
 		}
 	}
@@ -806,5 +829,6 @@ export function createSidebar(
 		getSubview,
 		destroy,
 		setNotesContent,
+		setTocContent,
 	};
 }

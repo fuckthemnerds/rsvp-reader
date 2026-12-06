@@ -2,7 +2,7 @@ import { buildChunks, findChunkIndexForToken } from "../engine/chunk";
 import type { PlayerState } from "../engine/player";
 import { tokenizeParagraphs } from "../engine/tokenize";
 import type { Chunk, SourceLocator } from "../engine/types";
-import type { Paragraph } from "../ingest/types";
+import type { Chapter, Paragraph } from "../ingest/types";
 import { hashDocumentInWorker, ingestInWorker } from "../ingest/worker-client";
 import { fetchAndIngestUrl, handleSharedIntake } from "../scraper/index";
 import { recordReadingSession } from "../storage/analytics";
@@ -52,6 +52,7 @@ export interface BookLoadedPayload {
 	bookId: string;
 	title: string;
 	paragraphs: readonly Paragraph[];
+	chapters: readonly Chapter[];
 	annotations: Annotation[];
 	targetTokenIndex: number;
 	wpm: number;
@@ -205,6 +206,7 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 			bookId: book.id,
 			title: book.title,
 			paragraphs: book.paragraphs,
+			chapters: book.chapters ?? [],
 			annotations: bookAnnotations,
 			targetTokenIndex,
 			wpm: currentWpm,
@@ -577,6 +579,8 @@ export function createAppSidebar(
 		onOpenLibrary: () => void;
 		onOpenContext: () => void;
 		onOpenDashboard: () => void;
+		onOpenToc?: () => void;
+		tocElement?: HTMLElement;
 		onSaveSyncFolder: (path: string) => Promise<void> | void;
 		getCurrentBookTitle: () => string;
 		typographyElement: HTMLElement;
@@ -591,6 +595,8 @@ export function createAppSidebar(
 		onOpenDisplay: () =>
 			sidebar.showSubpanel("Display & Typography", options.typographyElement),
 		onOpenDashboard: options.onOpenDashboard,
+		...(options.onOpenToc ? { onOpenToc: options.onOpenToc } : {}),
+		...(options.tocElement ? { tocContent: options.tocElement } : {}),
 		onSaveSyncFolder: options.onSaveSyncFolder,
 		getCurrentBookTitle: options.getCurrentBookTitle,
 		typographyContent: options.typographyElement,
@@ -650,6 +656,7 @@ export function attachControls(
 		onQuickHighlight: () => void;
 		onQuickNote: () => void;
 		onEscape: () => void;
+		onOpenToc?: () => void;
 	},
 ): void {
 	attachTouchControls(stage, {
@@ -677,6 +684,7 @@ export function attachControls(
 		onQuickHighlight: options.onQuickHighlight,
 		onQuickNote: options.onQuickNote,
 		onEscape: options.onEscape,
+		...(options.onOpenToc ? { onOpenToc: options.onOpenToc } : {}),
 		...(options.isReaderActive
 			? { isReaderActive: options.isReaderActive }
 			: {}),

@@ -23,6 +23,8 @@ export interface Chapter {
 	readonly paragraphs: readonly Paragraph[];
 	/** EPUB CFI or PDF page range anchoring the chapter. */
 	readonly locator: SourceLocator;
+	/** Nesting depth in the table of contents (0 = top level). */
+	readonly level?: number;
 }
 
 /** A fully ingested, engine-ready document. */
