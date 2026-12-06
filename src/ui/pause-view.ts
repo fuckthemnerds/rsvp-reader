@@ -40,12 +40,40 @@ export interface PauseViewHandle {
 	destroy(): void;
 }
 
-function sameLocator(a: unknown, b: unknown): boolean {
-	try {
-		return JSON.stringify(a) === JSON.stringify(b);
-	} catch {
-		return a === b;
+function locatorKey(locator: unknown): string | null {
+	if (locator !== null && typeof locator === "object") {
+		const rec = locator as Record<string, unknown>;
+		if (rec.kind === "cfi" && typeof rec.cfi === "string") {
+			return `cfi:${rec.cfi}`;
+		}
+		if (
+			rec.kind === "pdf" &&
+			typeof rec.page === "number" &&
+			typeof rec.charOffset === "number"
+		) {
+			return `pdf:${rec.page}:${rec.charOffset}`;
+		}
+		if (
+			rec.kind === "web-clip" &&
+			typeof rec.url === "string" &&
+			typeof rec.charOffset === "number"
+		) {
+			return `web-clip:${rec.url}:${rec.charOffset}`;
+		}
+		try {
+			return `json:${JSON.stringify(locator)}`;
+		} catch {
+			return null;
+		}
 	}
+	return `prim:${typeof locator}:${String(locator)}`;
+}
+
+function sameLocator(a: unknown, b: unknown): boolean {
+	const ka = locatorKey(a);
+	const kb = locatorKey(b);
+	if (ka !== null && kb !== null) return ka === kb;
+	return a === b;
 }
 
 function seekPlayer(player: Player, index: number): void {
@@ -133,16 +161,10 @@ export function createPauseView(
 		headingLevel?: 1 | 2 | 3;
 	}[] = [];
 	let chunks: Chunk[] = [];
+	let mapsDirty = false;
 	let chunkIndexByChunk = new Map<Chunk, number>();
-	let chunksByParagraph = new Map<
-		{
-			text: string;
-			locator: unknown;
-			isHeading?: boolean;
-			headingLevel?: 1 | 2 | 3;
-		},
-		Chunk[]
-	>();
+	let chunksByLocatorKey = new Map<string, Chunk[]>();
+	let paragraphIndexByLocatorKey = new Map<string, number>();
 	let annotations: readonly Annotation[] = [];
 	let onAddAnnotationCallback:
 		| ((
@@ -349,28 +371,41 @@ export function createPauseView(
 		}
 	});
 
-	function rebuildMaps(): void {
-		chunkIndexByChunk = new Map(chunks.map((chunk, index) => [chunk, index]));
-		const next = new Map<
-			{
-				text: string;
-				locator: unknown;
-				isHeading?: boolean;
-				headingLevel?: 1 | 2 | 3;
-			},
-			Chunk[]
-		>();
-		for (const paragraph of paragraphs) {
-			next.set(
-				paragraph,
-				chunks.filter((chunk) =>
-					chunk.tokens.some((token: Chunk["tokens"][number]) =>
-						sameLocator(token.locator, paragraph.locator),
-					),
-				),
-			);
+	function ensureMaps(): void {
+		if (!mapsDirty) return;
+		mapsDirty = false;
+		chunkIndexByChunk = new Map();
+		chunksByLocatorKey = new Map();
+		paragraphIndexByLocatorKey = new Map();
+		for (let index = 0; index < chunks.length; index += 1) {
+			const chunk = chunks[index];
+			if (chunk === undefined) continue;
+			chunkIndexByChunk.set(chunk, index);
+			let prevKey: string | null = null;
+			let seen: Set<string> | null = null;
+			for (const token of chunk.tokens) {
+				const key = locatorKey(token.locator);
+				if (key === null || key === prevKey) continue;
+				if (prevKey !== null) {
+					seen ??= new Set([prevKey]);
+					if (seen.has(key)) {
+						prevKey = key;
+						continue;
+					}
+					seen.add(key);
+				}
+				prevKey = key;
+				const list = chunksByLocatorKey.get(key);
+				if (list) list.push(chunk);
+				else chunksByLocatorKey.set(key, [chunk]);
+			}
 		}
-		chunksByParagraph = next;
+		for (let index = 0; index < paragraphs.length; index += 1) {
+			const key = locatorKey(paragraphs[index]?.locator);
+			if (key !== null && !paragraphIndexByLocatorKey.has(key)) {
+				paragraphIndexByLocatorKey.set(key, index);
+			}
+		}
 	}
 
 	function chunksForParagraph(paragraph: {
@@ -379,22 +414,34 @@ export function createPauseView(
 		isHeading?: boolean;
 		headingLevel?: 1 | 2 | 3;
 	}): Chunk[] {
-		return chunksByParagraph.get(paragraph) ?? [];
+		const key = locatorKey(paragraph.locator);
+		if (key !== null) return chunksByLocatorKey.get(key) ?? [];
+		return chunks.filter((c) =>
+			c.tokens.some((t) => sameLocator(t.locator, paragraph.locator)),
+		);
 	}
 
 	function render(state: PlayerState): void {
+		ensureMaps();
 		content.textContent = "";
 		let activeElementToScroll: HTMLElement | null = null;
 
 		let renderedParagraphs = paragraphs;
 		const activeChunkIndex = state.chunkIndex;
 		let activeParagraphIndex = -1;
-		if (chunks.length > 0) {
-			activeParagraphIndex = paragraphs.findIndex((p) =>
-				(chunksByParagraph.get(p) ?? []).some(
-					(c) => (chunkIndexByChunk.get(c) ?? -1) === activeChunkIndex,
-				),
-			);
+		const activeChunkForIndex = chunks[activeChunkIndex];
+		if (activeChunkForIndex !== undefined) {
+			for (const token of activeChunkForIndex.tokens) {
+				const key = locatorKey(token.locator);
+				const found =
+					key === null ? undefined : paragraphIndexByLocatorKey.get(key);
+				if (
+					found !== undefined &&
+					(activeParagraphIndex < 0 || found < activeParagraphIndex)
+				) {
+					activeParagraphIndex = found;
+				}
+			}
 		}
 		if (activeParagraphIndex >= 0 && paragraphs.length > 6) {
 			const start = Math.max(0, activeParagraphIndex - 2);
@@ -427,8 +474,11 @@ export function createPauseView(
 				const chunkIndex = chunkIndexByChunk.get(chunk) ?? -1;
 				const isActive = chunkIndex === state.chunkIndex;
 
+				const pKey = locatorKey(paragraph.locator);
 				const tokensInParagraph = chunk.tokens.filter((token) =>
-					sameLocator(token.locator, paragraph.locator),
+					pKey !== null
+						? locatorKey(token.locator) === pKey
+						: sameLocator(token.locator, paragraph.locator),
 				);
 				if (tokensInParagraph.length === 0) continue;
 
@@ -827,13 +877,13 @@ export function createPauseView(
 
 	const setParagraphsImpl = (value: readonly StructuredParagraphInput[]) => {
 		paragraphs = normalizeParagraphs(value);
-		rebuildMaps();
+		mapsDirty = true;
 		if (open) render(currentPlayer.getState());
 	};
 
 	const setChunksImpl = (value: readonly Chunk[]) => {
 		chunks = [...value];
-		rebuildMaps();
+		mapsDirty = true;
 		if (open) render(currentPlayer.getState());
 	};
 

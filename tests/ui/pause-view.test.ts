@@ -516,6 +516,37 @@ describe("createPauseView", () => {
 		}
 	});
 
+	it("indexes a large book without freezing (linear locator indexing)", () => {
+		const large = Array.from({ length: 3000 }, (_, i) => ({
+			text: `Paragraph ${i} has some ordinary words in it for testing.`,
+			locator: {
+				kind: "pdf" as const,
+				page: Math.floor(i / 10),
+				charOffset: i,
+			},
+		}));
+		const largeChunks = buildChunks(tokenizeParagraphs(large), 3);
+		const { player, emitState } = createMockPlayer(largeChunks);
+		const handle = createPauseView(player, mockViewport);
+
+		const start = performance.now();
+		handle.setParagraphs(large);
+		handle.setChunks(largeChunks);
+		emitState({ chunkIndex: 5000, chunk: largeChunks[5000] });
+		handle.open();
+		const elapsed = performance.now() - start;
+
+		expect(elapsed).toBeLessThan(1000);
+		expect(
+			handle.element.querySelectorAll(".rsvp-context-chunk.is-active").length,
+		).toBeGreaterThanOrEqual(1);
+		expect(
+			handle.element.querySelectorAll(".rsvp-context-paragraph").length,
+		).toBeLessThanOrEqual(6);
+
+		handle.destroy();
+	});
+
 	it("supports header Highlight and Note buttons for active chunk on touch", () => {
 		const { player } = createMockPlayer();
 		const handle = createPauseView(player, mockViewport);
