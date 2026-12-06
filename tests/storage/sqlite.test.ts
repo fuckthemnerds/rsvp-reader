@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { NodeSqliteDriver } from "../../src/storage/driver";
-import { runMigrations } from "../../src/storage/migrations";
+import { MIGRATIONS, runMigrations } from "../../src/storage/migrations";
 
 describe("SQLite Storage with NodeSqliteDriver", () => {
 	let driver: NodeSqliteDriver;
@@ -38,8 +38,8 @@ describe("SQLite Storage with NodeSqliteDriver", () => {
 		const migrationRecords = await driver.select<Array<{ version: number }>>(
 			"SELECT version FROM _migrations ORDER BY version ASC;",
 		);
-		expect(migrationRecords).toHaveLength(3);
-		expect(migrationRecords.map((m) => m.version)).toEqual([1, 2, 3]);
+		expect(migrationRecords).toHaveLength(4);
+		expect(migrationRecords.map((m) => m.version)).toEqual([1, 2, 3, 4]);
 
 		const columns = await driver.select<Array<{ name: string }>>(
 			"PRAGMA table_info(books);",
@@ -219,5 +219,114 @@ describe("SQLite Storage with NodeSqliteDriver", () => {
 			["sync_folder"],
 		);
 		expect(rows[0]?.value).toBe("/updated/path");
+	});
+
+	it("purges legacy sample-primer book, cascaded rows, and sessions in migration v4 while keeping user books", async () => {
+		const preV4 = new NodeSqliteDriver(":memory:");
+		await preV4.execute("PRAGMA foreign_keys = ON;");
+		await preV4.execute(`
+      CREATE TABLE IF NOT EXISTS _migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at INTEGER NOT NULL
+      );
+    `);
+
+		for (const migration of MIGRATIONS.filter((m) => m.version <= 3)) {
+			for (const statement of migration.statements) {
+				await preV4.execute(statement);
+			}
+			await preV4.execute(
+				"INSERT INTO _migrations (version, name, applied_at) VALUES (?, ?, ?);",
+				[migration.version, migration.name, 1000],
+			);
+		}
+
+		// Seed legacy sample-primer book + progress + annotation + session
+		await preV4.execute(
+			`INSERT INTO books (id, title, author, format, byte_size, virtual_locations, paragraphs, added_at, last_read_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+			[
+				"sample-primer",
+				"The Visual Flow: Principles of Rapid Reading",
+				"Cognitive Reading Institute",
+				"text",
+				1200,
+				1,
+				"[]",
+				100,
+				200,
+			],
+		);
+		await preV4.execute(
+			`INSERT INTO progress (book_id, chunk_index, token_index, locator, wpm, last_read_at)
+       VALUES (?, ?, ?, ?, ?, ?);`,
+			["sample-primer", 1, 3, "{}", 300, 200],
+		);
+		await preV4.execute(
+			`INSERT INTO annotations (id, book_id, start_token, end_token, locator, color, selected_text, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+			["anno-primer", "sample-primer", 0, 1, "{}", "yellow", "Word", 100, 100],
+		);
+		await preV4.execute(
+			`INSERT INTO analytics_sessions (id, book_id, started_at, duration_seconds, words_read, wpm)
+       VALUES (?, ?, ?, ?, ?, ?);`,
+			["sess-primer", "sample-primer", 100, 30, 150, 300],
+		);
+
+		// Seed a real user book + progress + annotation + session
+		const userBookId = "foliate:abcdef1234567890abcdef1234567890";
+		await preV4.execute(
+			`INSERT INTO books (id, title, author, format, byte_size, virtual_locations, paragraphs, added_at, last_read_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+			[
+				userBookId,
+				"User Imported Novel",
+				"User Author",
+				"epub",
+				5000,
+				4,
+				"[]",
+				150,
+				250,
+			],
+		);
+		await preV4.execute(
+			`INSERT INTO progress (book_id, chunk_index, token_index, locator, wpm, last_read_at)
+       VALUES (?, ?, ?, ?, ?, ?);`,
+			[userBookId, 2, 6, "{}", 320, 250],
+		);
+		await preV4.execute(
+			`INSERT INTO annotations (id, book_id, start_token, end_token, locator, color, selected_text, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+			["anno-user", userBookId, 0, 2, "{}", "blue", "Keep me", 150, 150],
+		);
+		await preV4.execute(
+			`INSERT INTO analytics_sessions (id, book_id, started_at, duration_seconds, words_read, wpm)
+       VALUES (?, ?, ?, ?, ?, ?);`,
+			["sess-user", userBookId, 150, 45, 225, 300],
+		);
+
+		await runMigrations(preV4);
+
+		expect(await preV4.select("SELECT id FROM books ORDER BY id ASC;")).toEqual(
+			[{ id: userBookId }],
+		);
+		expect(
+			await preV4.select("SELECT book_id FROM progress ORDER BY book_id ASC;"),
+		).toEqual([{ book_id: userBookId }]);
+		expect(
+			await preV4.select("SELECT id FROM annotations ORDER BY id ASC;"),
+		).toEqual([{ id: "anno-user" }]);
+		expect(
+			await preV4.select("SELECT id FROM analytics_sessions ORDER BY id ASC;"),
+		).toEqual([{ id: "sess-user" }]);
+		expect(
+			await preV4.select<Array<{ version: number }>>(
+				"SELECT version FROM _migrations ORDER BY version ASC;",
+			),
+		).toHaveLength(4);
+
+		await preV4.close();
 	});
 });

@@ -91,6 +91,8 @@ export interface ViewportHandle {
 	readonly element: HTMLElement;
 	/** Paint one chunk. Structure is never rebuilt. */
 	render(chunk: Chunk, mode: HighlightMode, activeColor?: HighlightColor): void;
+	/** Clear all cells so an unloaded reader shows an empty reticle. */
+	clear(): void;
 	/** Shift the grid horizontally by `px` via `--reticle-offset`. */
 	setReticleOffset(px: number): void;
 	/** Detach the injected stylesheet and drop the tree. Idempotent. */
@@ -402,6 +404,14 @@ export function createViewport(
 		);
 	};
 
+	const clear = (): void => {
+		if (destroyed) return;
+		delete grid.dataset.highlightColor;
+		paint(preCell, prePool, [], [], INITIAL_SPAN_POOL);
+		paint(pivotCell, pivotPool, [], [], PIVOT_SPAN_POOL);
+		paint(postCell, postPool, [], [], INITIAL_SPAN_POOL);
+	};
+
 	const destroy = (): void => {
 		if (destroyed) return;
 		destroyed = true;
@@ -420,6 +430,7 @@ export function createViewport(
 	return {
 		element: root,
 		render,
+		clear,
 		setReticleOffset,
 		destroy,
 	};

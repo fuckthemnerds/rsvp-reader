@@ -263,4 +263,41 @@ describe("attachKeyboardControls", () => {
 		fireKey(" ");
 		expect(actions.onTogglePlay).toHaveBeenCalledTimes(1);
 	});
+
+	it("suppresses reader-only shortcuts when isReaderActive returns false while still forwarding Escape", () => {
+		let readerActive = false;
+		handle = attachKeyboardControls({
+			...actions,
+			isReaderActive: () => readerActive,
+		});
+
+		const spaceEv = new KeyboardEvent("keydown", {
+			key: " ",
+			bubbles: true,
+			cancelable: true,
+		});
+		window.dispatchEvent(spaceEv);
+		const arrowUpEv = new KeyboardEvent("keydown", {
+			key: "ArrowUp",
+			bubbles: true,
+			cancelable: true,
+		});
+		window.dispatchEvent(arrowUpEv);
+		fireKey("v");
+		fireKey("m");
+
+		expect(spaceEv.defaultPrevented).toBe(false);
+		expect(arrowUpEv.defaultPrevented).toBe(false);
+		expect(actions.onTogglePlay).not.toHaveBeenCalled();
+		expect(actions.onStepWpm).not.toHaveBeenCalled();
+		expect(actions.onTogglePauseView).not.toHaveBeenCalled();
+		expect(actions.onToggleSidebar).not.toHaveBeenCalled();
+
+		fireKey("Escape");
+		expect(actions.onEscape).toHaveBeenCalledTimes(1);
+
+		readerActive = true;
+		fireKey(" ");
+		expect(actions.onTogglePlay).toHaveBeenCalledTimes(1);
+	});
 });

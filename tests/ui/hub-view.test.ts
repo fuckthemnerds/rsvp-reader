@@ -543,4 +543,22 @@ describe("createHubView", () => {
 
 		handle.destroy();
 	});
+
+	it("omits Continue Reading button when no active book is loaded", async () => {
+		const { handle } = setup({
+			getActiveBookTitle: () => "",
+			fetchData: async () => ({
+				...mockData,
+				books: [],
+				storage: { ...mockData.storage, bookCount: 0 },
+			}),
+		});
+
+		expect(handle.element.querySelector(".rsvp-hub-continue-btn")).toBeNull();
+
+		await handle.render();
+		expect(handle.element.querySelector(".rsvp-hub-continue-btn")).toBeNull();
+
+		handle.destroy();
+	});
 });

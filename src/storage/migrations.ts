@@ -80,6 +80,14 @@ export const MIGRATIONS: readonly Migration[] = [
 			"ALTER TABLE books ADD COLUMN token_count INTEGER NOT NULL DEFAULT 0;",
 		],
 	},
+	{
+		version: 4,
+		name: "remove_sample_primer_book",
+		statements: [
+			"DELETE FROM books WHERE id = 'sample-primer';",
+			"DELETE FROM analytics_sessions WHERE book_id = 'sample-primer';",
+		],
+	},
 ];
 
 /**

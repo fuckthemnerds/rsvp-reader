@@ -20,7 +20,6 @@ import {
 	handleSharedIntentPayload,
 	registerSharedIntentListener,
 } from "./app/shared-intent";
-import { SAMPLE_BOOK } from "./data/sample-book";
 import { buildChunks, findChunkIndexForToken } from "./engine/chunk";
 import type { Player, PlayerState } from "./engine/player";
 import { createPlayer, createRealClock } from "./engine/player";
@@ -69,9 +68,9 @@ const root =
 	);
 
 const doc = document;
-let currentBookId = SAMPLE_BOOK.id;
-let currentBookTitle = SAMPLE_BOOK.title;
-let paragraphs: readonly Paragraph[] = SAMPLE_BOOK.paragraphs;
+let currentBookId = "";
+let currentBookTitle = "";
+let paragraphs: readonly Paragraph[] = [];
 let wordsPerChunk = 3;
 let highlightMode: HighlightMode = "orp";
 let defaultStartingWpm = DEFAULT_WPM;
@@ -82,7 +81,7 @@ let player: Player | undefined;
 let pauseView: ReturnType<typeof createPauseView> | undefined;
 let notesPanel: ReturnType<typeof createAppNotesPanel> | undefined;
 let sidebar: ReturnType<typeof createSidebar> | undefined;
-let activeView: "hub" | "reader" = "reader";
+let activeView: "hub" | "reader" = "hub";
 let hubView: ReturnType<typeof createHubView> | undefined;
 let isRebuilding = false;
 let wasPlaying = false;
@@ -214,7 +213,8 @@ const typography = createTypographyStudio(viewport, {
 });
 
 function setView(view: "hub" | "reader"): void {
-	activeView = view;
+	const nextView = view === "reader" && !currentBookId ? "hub" : view;
+	activeView = nextView;
 	root.classList.toggle("view-hub", activeView === "hub");
 	root.classList.toggle("view-reader", activeView === "reader");
 	const isHub = activeView === "hub";
@@ -222,6 +222,11 @@ function setView(view: "hub" | "reader"): void {
 	topBar.element.style.display = isHub ? "none" : "";
 	stage.style.display = isHub ? "none" : "";
 	controlsBar.element.style.display = isHub ? "none" : "";
+	doc.title = isHub
+		? "Dashboard — RSVP Reader"
+		: currentBookTitle
+			? `${currentBookTitle} — RSVP Reader`
+			: "RSVP Reader";
 	if (isHub) void hubView?.show();
 	else {
 		hubView?.hide();
@@ -298,6 +303,8 @@ function render(state: PlayerState): void {
 			(a) => a.deletedAt === undefined && a.startToken <= e && a.endToken >= s,
 		);
 		viewport.render(state.chunk, state.highlightMode, anno?.color);
+	} else {
+		viewport.clear();
 	}
 
 	const count = typography.getContextLineCount();
@@ -336,7 +343,7 @@ function render(state: PlayerState): void {
 	const transitionedToPaused = wasPlaying && !state.playing;
 	wasPlaying = state.playing;
 
-	if (idx >= 0 && state.chunk) {
+	if (idx >= 0 && state.chunk && currentBookId !== "") {
 		const tok = state.chunk.tokens[0];
 		const loc: SourceLocator = tok
 			? tok.locator
@@ -479,7 +486,9 @@ const bookLoader: BookLoader = createBookLoader({
 		currentBookId = loaded.bookId;
 		currentBookTitle = loaded.title;
 		topBar.setTitle(loaded.title);
-		doc.title = `${loaded.title} — RSVP Reader`;
+		if (activeView === "reader") {
+			doc.title = `${loaded.title} — RSVP Reader`;
+		}
 		paragraphs = loaded.paragraphs;
 		bookAnnotations = loaded.annotations;
 		currentWpm = loaded.wpm;
@@ -487,6 +496,9 @@ const bookLoader: BookLoader = createBookLoader({
 		pauseView?.setAnnotations(bookAnnotations);
 		notesPanel?.update(bookAnnotations);
 		rebuild(loaded.targetTokenIndex);
+		if (activeView === "hub") {
+			void hubView?.render().catch(() => {});
+		}
 	},
 });
 
@@ -496,6 +508,28 @@ export const loadDocumentBook = (
 ): Promise<void> => bookLoader.loadDocumentBook(book, resumeTokenIndex);
 
 export const getCurrentBookId = (): string => currentBookId;
+export const getActiveView = (): "hub" | "reader" => activeView;
+
+function clearActiveBook(): void {
+	if (progressWriteTimer !== null) {
+		clearTimeout(progressWriteTimer);
+		progressWriteTimer = null;
+	}
+	pendingProgressPayload = null;
+	lastPersistedKey = "";
+	wasPlaying = false;
+	currentBookId = "";
+	currentBookTitle = "";
+	paragraphs = [];
+	bookAnnotations = [];
+	chunks = [];
+	topBar.setTitle("");
+	pauseView?.close();
+	pauseView?.setAnnotations([]);
+	notesPanel?.update([]);
+	rebuild(0);
+	setView("hub");
+}
 
 export async function handleBookDeleted(deletedBookId: string): Promise<void> {
 	tokenCache.delete(deletedBookId);
@@ -509,10 +543,11 @@ export async function handleBookDeleted(deletedBookId: string): Promise<void> {
 			const nextBook = await getBook(firstRemaining.id);
 			if (nextBook) {
 				await loadDocumentBook(nextBook);
+			} else {
+				clearActiveBook();
 			}
 		} else {
-			await saveBook(SAMPLE_BOOK);
-			await loadDocumentBook(SAMPLE_BOOK);
+			clearActiveBook();
 		}
 	}
 	void hubView?.render().catch(() => {});
@@ -524,7 +559,9 @@ const libraryDrawer = createLibraryDrawer(doc, {
 		setView("reader");
 	},
 	onDeleteBook: handleBookDeleted,
-	onImportFile: bookLoader.handleFileImport,
+	onImportFile: async (file) => {
+		await bookLoader.handleFileImport(file);
+	},
 	onClipUrl: async (url) => {
 		if (await bookLoader.handleClipUrl(url)) {
 			libraryDrawer.close();
@@ -537,6 +574,7 @@ attachControls(stage, {
 	togglePlay: () =>
 		player?.getState().playing ? player.pause() : player?.play(),
 	isPlaying: () => Boolean(player?.getState().playing),
+	isReaderActive: () => activeView === "reader" && currentBookId !== "",
 	stepWpm: (d) => handleStepWpm(d > 0 ? 1 : -1),
 	next: () => player?.next(),
 	prev: () => player?.prev(),
@@ -564,7 +602,7 @@ attachControls(stage, {
 			if (sidebar.getSubview() !== "main") sidebar.showMain();
 			else sidebar.close();
 		} else if (activeView === "reader") setView("hub");
-		else if (activeView === "hub") setView("reader");
+		else if (activeView === "hub" && currentBookId !== "") setView("reader");
 	},
 });
 
@@ -583,7 +621,9 @@ window.addEventListener("beforeunload", () => {
 void registerCloseFlushHandler(async () => {
 	await flushPendingProgress({ syncNotes: false });
 	await syncEngine.flush();
-	await syncBookNotes(currentBookId, bookAnnotations, syncEngine);
+	if (currentBookId) {
+		await syncBookNotes(currentBookId, bookAnnotations, syncEngine);
+	}
 });
 
 rebuild();
@@ -649,8 +689,7 @@ root.append(
 	hubView.element,
 );
 stage.append(pauseView.element);
-root.classList.add("view-reader");
-void hubView.render().catch(console.error);
+setView("hub");
 
 export const initializeSyncFromStorage = (): Promise<void> =>
 	initSync(syncEngine);
@@ -744,4 +783,10 @@ void registerSharedIntentListener(async (payload) => {
 
 void startupApp(syncEngine, loadDocumentBook, restoreReaderSettings, {
 	onImportRawFile: bookLoader.handleRawFileImport,
+	onSharedContentLoaded: () => setView("reader"),
+	onComplete: () => {
+		if (activeView === "hub") {
+			void hubView?.render().catch(console.error);
+		}
+	},
 });

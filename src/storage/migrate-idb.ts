@@ -75,6 +75,9 @@ export async function migrateLegacyDataToSqlite(
 						);
 						for (const b of books) {
 							if (b && typeof b.id === "string") {
+								if (b.id === "sample-primer") {
+									continue;
+								}
 								try {
 									await driver.execute(
 										`INSERT INTO books (
@@ -236,6 +239,9 @@ export async function migrateLegacyDataToSqlite(
 							typeof s.id === "string" &&
 							typeof s.bookId === "string"
 						) {
+							if (s.bookId === "sample-primer") {
+								continue;
+							}
 							try {
 								await driver.execute(
 									`INSERT OR IGNORE INTO analytics_sessions (id, book_id, started_at, duration_seconds, words_read, wpm)

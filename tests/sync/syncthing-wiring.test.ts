@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteAndSyncAnnotation } from "../../src/app/book-loader";
-import { SAMPLE_BOOK } from "../../src/data/sample-book";
 import type { DocumentBook } from "../../src/ingest/types";
 import {
+	getActiveView,
 	getCurrentBookId,
 	getCurrentWpm,
 	getPlayer,
@@ -16,8 +16,8 @@ import {
 	type Annotation,
 	deleteBook,
 	getAnnotationsForBook,
-	getBook,
 	getProgress,
+	listBooks,
 	resetDbForTesting,
 	saveAnnotation,
 	saveBook,
@@ -436,15 +436,39 @@ describe("Syncthing Integration Wiring", () => {
 	});
 
 	it("resets active reader state cleanly when the currently active book is deleted", async () => {
-		await saveBook(SAMPLE_BOOK);
+		const secondBook: DocumentBook = {
+			id: "foliate:c2b3d4e5f6a78901234567890abcdef1",
+			title: "Second Wiring Volume",
+			author: "Author Two",
+			format: "epub",
+			byteSize: 1024,
+			virtualLocations: 1,
+			chapters: [],
+			paragraphs: [
+				{
+					text: "Fallback volume paragraph for active deletion check.",
+					locator: { kind: "cfi", cfi: "/6/2" },
+				},
+			],
+		};
+
+		await saveBook(secondBook);
 		await loadDocumentBook(testBook);
 		expect(getCurrentBookId()).toBe(testBookId);
+
+		// Toggle to reader view via Escape while a book is active
+		if (getActiveView() === "hub") {
+			window.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+			);
+		}
+		expect(getActiveView()).toBe("reader");
 
 		getPlayer()?.play();
 		await deleteBook(testBookId);
 		await handleBookDeleted(testBookId);
 
-		expect(getCurrentBookId()).toBe(SAMPLE_BOOK.id);
+		expect(getCurrentBookId()).toBe(secondBook.id);
 		expect(getPlayer()?.getState().playing).toBe(false);
 
 		await expect(
@@ -458,10 +482,13 @@ describe("Syncthing Integration Wiring", () => {
 			}),
 		).resolves.not.toThrow();
 
-		// Also verify fallback when the sole remaining book is deleted
-		await deleteBook(SAMPLE_BOOK.id);
-		await handleBookDeleted(SAMPLE_BOOK.id);
-		expect(getCurrentBookId()).toBe(SAMPLE_BOOK.id);
-		expect(await getBook(SAMPLE_BOOK.id)).not.toBeNull();
+		// Delete the sole remaining book: reader clears without resurrecting any sample book
+		await deleteBook(secondBook.id);
+		await handleBookDeleted(secondBook.id);
+		expect(getCurrentBookId()).toBe("");
+		expect(getPlayer()?.getState().playing).toBe(false);
+		expect(getPlayer()?.getState().chunk).toBeUndefined();
+		expect(await listBooks()).toEqual([]);
+		expect(getActiveView()).toBe("hub");
 	});
 });

@@ -97,6 +97,7 @@ describe("createPauseView", () => {
 		mockViewport = {
 			element: viewportEl,
 			render: vi.fn(),
+			clear: vi.fn(),
 			setReticleOffset: vi.fn(),
 			destroy: vi.fn(),
 		};

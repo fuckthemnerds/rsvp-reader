@@ -30,6 +30,14 @@ function resolveChromiumExecutablePath() {
   return undefined;
 }
 
+const FIXTURE_TEXT = [
+  'Mountain weather shifts rapidly across high ridges, demanding careful preparation from every traveler on the trail. Cold gusts sweep past granite ledges while clear morning light illuminates distant valleys below.',
+  'Navigators check topographic contours, compass bearings, and barometer trends before descending into timberline meadows. Steady pacing preserves endurance over steep switchbacks and uneven scree slopes throughout the afternoon.',
+  'Near alpine lakes, clear streams wind through mossy boulders and dwarf willows toward the canyon floor. Campers pitch shelter behind windbreak boulders, boil water for warm broth, and organize packs for an early dawn ascent.',
+  'Before midnight, quiet constellations stretch across the dark horizon above the silent peaks. Rested hikers wake before sunrise, pack dry gear efficiently, and follow cairns along the western ridge toward the pass.',
+  'By midday, sunlit clouds drift eastward over pine forests and winding riverbeds far beneath the summit crest. Every mile covered along the granite spine reinforces steady focus, balanced rhythm, and calm observation.',
+].join('\n\n');
+
 (async () => {
   const executablePath = resolveChromiumExecutablePath();
 
@@ -41,7 +49,78 @@ function resolveChromiumExecutablePath() {
   });
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
   await page.goto('http://localhost:5173/', { timeout: 30000 });
-  await page.waitForTimeout(800);
+
+  await page.waitForFunction(() => {
+    const hub = document.querySelector('.rsvp-hub-view.is-active');
+    const empty = document.querySelector('.rsvp-hub-empty-state');
+    return Boolean(hub && empty && window.getComputedStyle(hub).display !== 'none');
+  }, { timeout: 15000 });
+
+  const initialDashboard = await page.evaluate(() => {
+    const hub = document.querySelector('.rsvp-hub-view');
+    const topBar = document.querySelector('.top-bar');
+    const stage = document.querySelector('.stage');
+    const controls = document.querySelector('.controls-wrapper');
+    return {
+      hubDisplay: hub ? window.getComputedStyle(hub).display : 'none',
+      hubActive: hub ? hub.classList.contains('is-active') : false,
+      topBarDisplay: topBar ? window.getComputedStyle(topBar).display : 'missing',
+      stageDisplay: stage ? window.getComputedStyle(stage).display : 'missing',
+      controlsDisplay: controls ? window.getComputedStyle(controls).display : 'missing',
+      hasVisualFlow: /visual flow/i.test(document.body.textContent || ''),
+      bookCards: document.querySelectorAll('.rsvp-hub-book-card').length,
+      hasContinueBtn: document.querySelector('.rsvp-hub-continue-btn') !== null,
+    };
+  });
+  console.log('Initial Dashboard state:', initialDashboard);
+  if (initialDashboard.hubDisplay === 'none' || !initialDashboard.hubActive) {
+    throw new Error(`Expected app to open on Dashboard, got ${JSON.stringify(initialDashboard)}`);
+  }
+  if (
+    initialDashboard.topBarDisplay !== 'none' ||
+    initialDashboard.stageDisplay !== 'none' ||
+    initialDashboard.controlsDisplay !== 'none'
+  ) {
+    throw new Error(`Expected reader UI hidden on initial Dashboard, got ${JSON.stringify(initialDashboard)}`);
+  }
+  if (initialDashboard.hasVisualFlow) {
+    throw new Error('Unexpected Visual Flow sample text found on initial Dashboard');
+  }
+  if (initialDashboard.bookCards !== 0 || initialDashboard.hasContinueBtn) {
+    throw new Error(`Expected empty library and no Continue Reading CTA on startup, got ${JSON.stringify(initialDashboard)}`);
+  }
+
+  // Space and Escape on empty Dashboard must neither start reading nor leave Dashboard
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  const afterEmptyKeys = await page.evaluate(() => ({
+    reading: document.body.classList.contains('is-reading'),
+    hubActive: document.querySelector('.rsvp-hub-view')?.classList.contains('is-active') ?? false,
+  }));
+  if (afterEmptyKeys.reading || !afterEmptyKeys.hubActive) {
+    throw new Error(`Expected empty Dashboard to ignore Space/Escape reader transitions, got ${JSON.stringify(afterEmptyKeys)}`);
+  }
+
+  // Import a plain-text fixture from Dashboard to enter the reader
+  await page.setInputFiles('.rsvp-hub-file-input', {
+    name: 'e2e-fixture.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(FIXTURE_TEXT, 'utf8'),
+  });
+  await page.waitForFunction(() => {
+    const hub = document.querySelector('.rsvp-hub-view');
+    const pivot = document.querySelector('.rsvp-viewport__cell--pivot');
+    return Boolean(
+      hub &&
+      !hub.classList.contains('is-active') &&
+      window.getComputedStyle(hub).display === 'none' &&
+      pivot &&
+      pivot.textContent &&
+      pivot.textContent.trim().length > 0
+    );
+  }, { timeout: 15000 });
+  await page.waitForTimeout(200);
 
   const initiallyReading = await page.evaluate(() => document.body.classList.contains('is-reading'));
   console.log('Initially reading:', initiallyReading);
@@ -127,15 +206,20 @@ function resolveChromiumExecutablePath() {
   await page.waitForTimeout(200);
   const hubOpenState = await page.evaluate(() => {
     const hub = document.querySelector('.rsvp-hub-view');
-    if (!hub) return { display: 'none', active: false };
+    if (!hub) return { display: 'none', active: false, bookCards: 0, hasContinueBtn: false };
     return {
       display: window.getComputedStyle(hub).display,
       active: hub.classList.contains('is-active'),
+      bookCards: document.querySelectorAll('.rsvp-hub-book-card').length,
+      hasContinueBtn: document.querySelector('.rsvp-hub-continue-btn') !== null,
     };
   });
   console.log('Hub state after Escape:', hubOpenState);
   if (hubOpenState.display === 'none' || !hubOpenState.active) {
     throw new Error('Expected Hub view to be visible after pressing Escape');
+  }
+  if (hubOpenState.bookCards !== 1 || !hubOpenState.hasContinueBtn) {
+    throw new Error(`Expected 1 book card and Continue Reading CTA on Hub, got ${JSON.stringify(hubOpenState)}`);
   }
 
   await page.keyboard.press('Escape');

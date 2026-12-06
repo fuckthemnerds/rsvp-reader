@@ -98,24 +98,26 @@ function renderSkeleton(
 
 	headerBrandCol.append(brand, title, syncStatusPill);
 
-	const headerActions = doc.createElement("div");
-	headerActions.className = "rsvp-hub-header-actions";
+	header.append(headerBrandCol);
+	const trimmedActiveTitle = activeTitle?.trim() ?? "";
+	if (trimmedActiveTitle.length > 0) {
+		const headerActions = doc.createElement("div");
+		headerActions.className = "rsvp-hub-header-actions";
 
-	const continueBtn = doc.createElement("button");
-	continueBtn.type = "button";
-	continueBtn.className =
-		"rsvp-hub-btn rsvp-hub-btn-primary rsvp-hub-continue-btn";
-	continueBtn.textContent = activeTitle
-		? `Continue Reading: ${activeTitle}`
-		: "Continue Reading";
-	if (onOpenReader) {
-		continueBtn.addEventListener("click", () => {
-			onOpenReader();
-		});
+		const continueBtn = doc.createElement("button");
+		continueBtn.type = "button";
+		continueBtn.className =
+			"rsvp-hub-btn rsvp-hub-btn-primary rsvp-hub-continue-btn";
+		continueBtn.textContent = `Continue Reading: ${trimmedActiveTitle}`;
+		if (onOpenReader) {
+			continueBtn.addEventListener("click", () => {
+				onOpenReader();
+			});
+		}
+
+		headerActions.append(continueBtn);
+		header.append(headerActions);
 	}
-
-	headerActions.append(continueBtn);
-	header.append(headerBrandCol, headerActions);
 
 	const kpiGrid = doc.createElement("section");
 	kpiGrid.className = "rsvp-hub-kpis";
@@ -204,23 +206,24 @@ export function createHubView(
 
 			headerBrandCol.append(brand, title, syncStatusPill);
 
-			const headerActions = doc.createElement("div");
-			headerActions.className = "rsvp-hub-header-actions";
+			header.append(headerBrandCol);
+			const activeTitle = options.getActiveBookTitle().trim();
+			if (activeTitle.length > 0) {
+				const headerActions = doc.createElement("div");
+				headerActions.className = "rsvp-hub-header-actions";
 
-			const continueBtn = doc.createElement("button");
-			continueBtn.type = "button";
-			continueBtn.className =
-				"rsvp-hub-btn rsvp-hub-btn-primary rsvp-hub-continue-btn";
-			const activeTitle = options.getActiveBookTitle();
-			continueBtn.textContent = activeTitle
-				? `Continue Reading: ${activeTitle}`
-				: "Continue Reading";
-			continueBtn.addEventListener("click", () => {
-				options.onOpenReader();
-			});
+				const continueBtn = doc.createElement("button");
+				continueBtn.type = "button";
+				continueBtn.className =
+					"rsvp-hub-btn rsvp-hub-btn-primary rsvp-hub-continue-btn";
+				continueBtn.textContent = `Continue Reading: ${activeTitle}`;
+				continueBtn.addEventListener("click", () => {
+					options.onOpenReader();
+				});
 
-			headerActions.append(continueBtn);
-			header.append(headerBrandCol, headerActions);
+				headerActions.append(continueBtn);
+				header.append(headerActions);
+			}
 			container.append(header);
 
 			// ======================================================================

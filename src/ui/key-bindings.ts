@@ -28,6 +28,7 @@ export interface KeyBindingsActions {
 	onQuickHighlight(): void;
 	onQuickNote(): void;
 	onEscape(): void;
+	readonly isReaderActive?: () => boolean;
 }
 
 export interface KeyBindingsHandle {
@@ -115,6 +116,15 @@ export function attachKeyboardControls(
 			return;
 		}
 
+		if (keyboardEvent.key === "Escape") {
+			actions.onEscape();
+			return;
+		}
+
+		if (actions.isReaderActive && !actions.isReaderActive()) {
+			return;
+		}
+
 		if (keyboardEvent.key === " ") {
 			keyboardEvent.preventDefault();
 			if (keyboardEvent.repeat) return;
@@ -184,9 +194,6 @@ export function attachKeyboardControls(
 			case "n":
 			case "N":
 				actions.onQuickNote();
-				break;
-			case "Escape":
-				actions.onEscape();
 				break;
 			default:
 				break;

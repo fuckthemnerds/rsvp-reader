@@ -52,6 +52,10 @@
 	flex-wrap: wrap;
 }
 
+.rsvp-hub-header-brand .app-brand {
+	padding-left: 0;
+}
+
 .rsvp-hub-title {
 	font-size: 20px;
 	font-weight: 600;
@@ -344,6 +348,7 @@
 }
 
 .rsvp-hub-empty-state {
+	grid-column: 1 / -1;
 	padding: var(--cds-spacing-06);
 	background: var(--cds-layer-01);
 	border: 1px dashed var(--cds-border-subtle);

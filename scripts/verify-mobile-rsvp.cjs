@@ -30,6 +30,14 @@ function resolveChromiumExecutablePath() {
   return undefined;
 }
 
+const FIXTURE_TEXT = [
+  'Mountain weather shifts rapidly across high ridges, demanding careful preparation from every traveler on the trail. Cold gusts sweep past granite ledges while clear morning light illuminates distant valleys below.',
+  'Navigators check topographic contours, compass bearings, and barometer trends before descending into timberline meadows. Steady pacing preserves endurance over steep switchbacks and uneven scree slopes throughout the afternoon.',
+  'Near alpine lakes, clear streams wind through mossy boulders and dwarf willows toward the canyon floor. Campers pitch shelter behind windbreak boulders, boil water for warm broth, and organize packs for an early dawn ascent.',
+  'Before midnight, quiet constellations stretch across the dark horizon above the silent peaks. Rested hikers wake before sunrise, pack dry gear efficiently, and follow cairns along the western ridge toward the pass.',
+  'By midday, sunlit clouds drift eastward over pine forests and winding riverbeds far beneath the summit crest. Every mile covered along the granite spine reinforces steady focus, balanced rhythm, and calm observation.',
+].join('\n\n');
+
 (async () => {
   const executablePath = resolveChromiumExecutablePath();
 
@@ -63,7 +71,60 @@ function resolveChromiumExecutablePath() {
       });
       const page = await context.newPage();
       await page.goto(url, { timeout: 30000 });
-      await page.waitForTimeout(800);
+
+      await page.waitForFunction(() => {
+        const hub = document.querySelector('.rsvp-hub-view.is-active');
+        const empty = document.querySelector('.rsvp-hub-empty-state');
+        return Boolean(hub && empty && window.getComputedStyle(hub).display !== 'none');
+      }, { timeout: 15000 });
+
+      const startupDashboard = await page.evaluate(() => {
+        const hub = document.querySelector('.rsvp-hub-view');
+        return {
+          display: hub ? window.getComputedStyle(hub).display : 'none',
+          active: hub ? hub.classList.contains('is-active') : false,
+          hasVisualFlow: /visual flow/i.test(document.body.textContent || ''),
+          bookCards: document.querySelectorAll('.rsvp-hub-book-card').length,
+          hasContinueBtn: document.querySelector('.rsvp-hub-continue-btn') !== null,
+          hubScroll: hub ? hub.scrollWidth : 0,
+          docScroll: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        };
+      });
+      if (startupDashboard.display === 'none' || !startupDashboard.active) {
+        throw new Error(`Expected Dashboard on initial load for ${vp.name}, got ${JSON.stringify(startupDashboard)}`);
+      }
+      if (startupDashboard.hasVisualFlow) {
+        throw new Error(`Unexpected Visual Flow content on Dashboard for ${vp.name}`);
+      }
+      if (startupDashboard.bookCards !== 0 || startupDashboard.hasContinueBtn) {
+        throw new Error(`Expected empty library and no Continue Reading CTA on startup for ${vp.name}`);
+      }
+      if (
+        startupDashboard.hubScroll > startupDashboard.innerWidth ||
+        startupDashboard.docScroll > startupDashboard.innerWidth
+      ) {
+        throw new Error(`Initial Dashboard overflow on ${vp.name}: ${JSON.stringify(startupDashboard)}`);
+      }
+
+      await page.setInputFiles('.rsvp-hub-file-input', {
+        name: 'mobile-fixture.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from(FIXTURE_TEXT, 'utf8'),
+      });
+      await page.waitForFunction(() => {
+        const hub = document.querySelector('.rsvp-hub-view');
+        const pivot = document.querySelector('.rsvp-viewport__cell--pivot');
+        return Boolean(
+          hub &&
+          !hub.classList.contains('is-active') &&
+          window.getComputedStyle(hub).display === 'none' &&
+          pivot &&
+          pivot.textContent &&
+          pivot.textContent.trim().length > 0
+        );
+      }, { timeout: 15000 });
+      await page.waitForTimeout(200);
 
       // 1. Assert no horizontal window scrolling
       const docOverflow = await page.evaluate(() => {

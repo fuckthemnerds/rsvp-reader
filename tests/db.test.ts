@@ -257,24 +257,50 @@ describe("SQLite Library Storage", () => {
 		expect(backupJson).toContain("anno-2");
 	});
 
-	it("saves annotations on SAMPLE_BOOK after saving SAMPLE_BOOK", async () => {
-		const { SAMPLE_BOOK } = await import("../src/data/sample-book");
-		await saveBook(SAMPLE_BOOK);
+	it("saves annotations on a plain-text book after saving the book", async () => {
+		const textBook: DocumentBook = {
+			id: "foliate:textbook000000000000000000000001",
+			title: "Plain Text Notes Fixture",
+			author: "Fixture Author",
+			format: "text",
+			byteSize: 128,
+			virtualLocations: 1,
+			chapters: [
+				{
+					id: "ch-1",
+					title: "Chapter 1",
+					locator: { kind: "cfi", cfi: "/6/2" },
+					paragraphs: [
+						{
+							text: "Rapid presentation keeps gaze anchored.",
+							locator: { kind: "cfi", cfi: "/6/2" },
+						},
+					],
+				},
+			],
+			paragraphs: [
+				{
+					text: "Rapid presentation keeps gaze anchored.",
+					locator: { kind: "cfi", cfi: "/6/2" },
+				},
+			],
+		};
+		await saveBook(textBook);
 		const anno: Annotation = {
-			id: "anno-sample",
-			bookId: SAMPLE_BOOK.id,
+			id: "anno-text-book",
+			bookId: textBook.id,
 			startToken: 0,
 			endToken: 1,
-			locator: { kind: "cfi", cfi: "/1/1" },
+			locator: { kind: "cfi", cfi: "/6/2" },
 			color: "yellow",
-			selectedText: "The Project Gutenberg",
+			selectedText: "Rapid presentation",
 			createdAt: Date.now(),
 			updatedAt: Date.now(),
 		};
 		await expect(saveAnnotation(anno)).resolves.not.toThrow();
-		const active = await getAnnotationsForBook(SAMPLE_BOOK.id);
+		const active = await getAnnotationsForBook(textBook.id);
 		expect(active).toHaveLength(1);
-		expect(active[0]?.id).toBe("anno-sample");
+		expect(active[0]?.id).toBe("anno-text-book");
 	});
 
 	it("rejects annotation on non-existent book due to foreign key constraint", async () => {

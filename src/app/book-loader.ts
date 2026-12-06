@@ -1,4 +1,3 @@
-import { SAMPLE_BOOK } from "../data/sample-book";
 import { buildChunks, findChunkIndexForToken } from "../engine/chunk";
 import type { PlayerState } from "../engine/player";
 import { tokenizeParagraphs } from "../engine/tokenize";
@@ -74,7 +73,7 @@ export interface BookLoader {
 		book: StoredBookRecord | DocumentBook,
 		resumeTokenIndex?: number,
 	): Promise<void>;
-	handleFileImport(file: File): Promise<void>;
+	handleFileImport(file: File): Promise<boolean>;
 	handleRawFileImport(input: SharedFileImportInput): Promise<boolean>;
 	handleClipUrl(url: string): Promise<boolean>;
 }
@@ -247,9 +246,9 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 		}
 	}
 
-	async function handleFileImport(file: File): Promise<void> {
+	async function handleFileImport(file: File): Promise<boolean> {
 		const buffer = await file.arrayBuffer();
-		await handleRawFileImport({
+		return handleRawFileImport({
 			bytes: new Uint8Array(buffer),
 			filename: file.name,
 			mime: file.type || "application/octet-stream",
@@ -306,6 +305,8 @@ export async function startupApp(
 		readonly onImportRawFile?: (
 			input: SharedFileImportInput,
 		) => Promise<boolean>;
+		readonly onSharedContentLoaded?: () => void;
+		readonly onComplete?: () => void;
 	},
 ): Promise<void> {
 	try {
@@ -313,10 +314,6 @@ export async function startupApp(
 		await migrateLegacyDataToSqlite(driver);
 		await initializeSyncFromStorage(syncEngine);
 		await onBeforeLoadBook?.();
-		const existingSample = await getBook(SAMPLE_BOOK.id);
-		if (!existingSample) {
-			await saveBook(SAMPLE_BOOK);
-		}
 		const books = await listBooks();
 		const first = books[0];
 		if (first) {
@@ -324,38 +321,35 @@ export async function startupApp(
 			if (full) {
 				await loadBook(full);
 			}
-		} else {
-			await loadBook(SAMPLE_BOOK);
 		}
 	} catch {
-		try {
-			const existingSample = await getBook(SAMPLE_BOOK.id);
-			if (!existingSample) {
-				await saveBook(SAMPLE_BOOK);
-			}
-		} catch {
-			// ignore
-		}
-		await loadBook(SAMPLE_BOOK);
+		// Leave library empty on startup failure rather than seeding sample content
 	}
 
 	const initialIntent = await getInitialSharedIntent();
 	if (initialIntent) {
-		await handleSharedIntentPayload(initialIntent, {
+		const handled = await handleSharedIntentPayload(initialIntent, {
 			onBook: async (book) => {
 				await saveBook(book);
 				await loadBook(book);
 			},
 			onImportBytes: options?.onImportRawFile ?? (async () => false),
 		});
-		return;
+		if (handled) {
+			options?.onSharedContentLoaded?.();
+			return;
+		}
 	}
 
 	const shared = await handleSharedIntake();
 	if (shared?.ok) {
 		await saveBook(shared.book);
 		await loadBook(shared.book);
+		options?.onSharedContentLoaded?.();
+		return;
 	}
+
+	options?.onComplete?.();
 }
 
 export async function syncBookNotes(
@@ -626,8 +620,9 @@ export function createAppHubView(
 		},
 		...(options.onDeleteBook ? { onDeleteBook: options.onDeleteBook } : {}),
 		onImportFile: async (f) => {
-			await options.bookLoader.handleFileImport(f);
-			options.onOpenReader();
+			if (await options.bookLoader.handleFileImport(f)) {
+				options.onOpenReader();
+			}
 		},
 		onClipUrl: async (u) => {
 			if (await options.bookLoader.handleClipUrl(u)) options.onOpenReader();
@@ -644,6 +639,7 @@ export function attachControls(
 	options: {
 		togglePlay: () => void;
 		isPlaying?: () => boolean;
+		isReaderActive?: () => boolean;
 		stepWpm: (d: -1 | 1) => void;
 		next: () => void;
 		prev: () => void;
@@ -681,5 +677,8 @@ export function attachControls(
 		onQuickHighlight: options.onQuickHighlight,
 		onQuickNote: options.onQuickNote,
 		onEscape: options.onEscape,
+		...(options.isReaderActive
+			? { isReaderActive: options.isReaderActive }
+			: {}),
 	});
 }

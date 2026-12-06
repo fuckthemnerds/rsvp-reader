@@ -289,4 +289,126 @@ describe("Legacy IndexedDB and localStorage to SQLite Migration", () => {
 		);
 		expect(settings[0]?.value).toBe("1");
 	});
+
+	it("skips legacy sample-primer book, progress, annotations, and analytics sessions", async () => {
+		const validBookId = "foliate:33333333333333333333333333333333";
+
+		(globalThis as unknown as { indexedDB: unknown }).indexedDB =
+			createMockIndexedDB({
+				books: [
+					{
+						id: "sample-primer",
+						title: "The Visual Flow: Principles of Rapid Reading",
+						author: "Cognitive Reading Institute",
+						format: "text",
+						byteSize: 1000,
+						virtualLocations: 1,
+						paragraphs: [],
+						addedAt: 1000,
+						lastReadAt: 2000,
+					},
+					{
+						id: validBookId,
+						title: "User Book",
+						author: "User Author",
+						format: "epub",
+						byteSize: 2000,
+						virtualLocations: 2,
+						paragraphs: [],
+						addedAt: 1100,
+						lastReadAt: 2100,
+					},
+				],
+				progress: [
+					{
+						bookId: "sample-primer",
+						chunkIndex: 1,
+						tokenIndex: 3,
+						locator: { kind: "cfi", cfi: "/6/2" },
+						wpm: 300,
+						lastReadAt: 2000,
+					},
+					{
+						bookId: validBookId,
+						chunkIndex: 2,
+						tokenIndex: 6,
+						locator: { kind: "cfi", cfi: "/6/4" },
+						wpm: 340,
+						lastReadAt: 2100,
+					},
+				],
+				annotations: [
+					{
+						id: "anno-primer",
+						bookId: "sample-primer",
+						startToken: 0,
+						endToken: 1,
+						locator: { kind: "cfi", cfi: "/6/2" },
+						color: "yellow",
+						selectedText: "Sample",
+						createdAt: 1000,
+						updatedAt: 1000,
+					},
+					{
+						id: "anno-user",
+						bookId: validBookId,
+						startToken: 0,
+						endToken: 1,
+						locator: { kind: "cfi", cfi: "/6/4" },
+						color: "green",
+						selectedText: "User",
+						createdAt: 1100,
+						updatedAt: 1100,
+					},
+				],
+			});
+
+		const mockSessions = [
+			{
+				id: "session-primer",
+				bookId: "sample-primer",
+				startedAt: 1000,
+				durationSeconds: 30,
+				wordsRead: 150,
+				wpm: 300,
+			},
+			{
+				id: "session-user",
+				bookId: validBookId,
+				startedAt: 2000,
+				durationSeconds: 60,
+				wordsRead: 340,
+				wpm: 340,
+			},
+		];
+
+		(globalThis as unknown as { localStorage: unknown }).localStorage = {
+			getItem: (key: string) =>
+				key === "rsvp-reader-analytics" ? JSON.stringify(mockSessions) : null,
+			setItem: () => {},
+			removeItem: () => {},
+			clear: () => {},
+		};
+
+		const result = await migrateLegacyDataToSqlite(driver);
+		expect(result).toEqual({
+			books: 1,
+			progress: 1,
+			annotations: 1,
+			sessions: 1,
+		});
+
+		expect(await driver.select("SELECT id FROM books;")).toEqual([
+			{ id: validBookId },
+		]);
+		expect(await driver.select("SELECT book_id FROM progress;")).toEqual([
+			{ book_id: validBookId },
+		]);
+		expect(await driver.select("SELECT id FROM annotations;")).toEqual([
+			{ id: "anno-user" },
+		]);
+		expect(
+			await driver.select("SELECT id, book_id FROM analytics_sessions;"),
+		).toEqual([{ id: "session-user", book_id: validBookId }]);
+	});
 });
