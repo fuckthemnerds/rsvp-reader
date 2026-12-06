@@ -1,8 +1,8 @@
 /**
  * Table of Contents panel for the navigation sidebar.
  *
- * Entries come from (in order): multi-chapter books (EPUB spine / PDF
- * bookmarks), PDF page fallback, markdown-style headings, or a single chapter.
+ * Shows real chapters/bookmarks (EPUB spine, PDF outline bookmarks, or
+ * markdown-style headings) plus a compact "Go to page" jump bar for PDFs.
  * All token lookups are O(T) maps built once per `update`.
  */
 
@@ -36,37 +36,23 @@ export interface TocPanelHandle {
 	getEntries(): readonly TocEntry[];
 }
 
-const SNIPPET_MAX = 48;
+interface PdfPageIndex {
+	readonly firstByPage: Map<number, number>;
+	readonly pages: number[];
+	tokenForPage(page: number): number | undefined;
+}
 
 function percentForToken(tokenIndex: number, total: number): number {
 	if (total <= 0) return 0;
 	return Math.min(100, Math.max(0, Math.round((tokenIndex / total) * 100)));
 }
 
-function snippet(text: string): string {
-	const clean = text.replace(/\s+/g, " ").trim();
-	return clean.length > SNIPPET_MAX
-		? `${clean.slice(0, SNIPPET_MAX - 1)}…`
-		: clean;
-}
-
-export function buildTocEntries(
-	chapters: readonly Chapter[],
-	paragraphs: readonly Paragraph[],
-	tokens: readonly Token[],
-): TocEntry[] {
-	const firstByCfi = new Map<string, number>();
+function buildPdfPageIndex(tokens: readonly Token[]): PdfPageIndex {
 	const firstByPage = new Map<number, number>();
-	const firstByWeb = new Map<string, number>();
 	for (const token of tokens) {
 		const loc = token.locator;
-		if (loc.kind === "cfi") {
-			if (!firstByCfi.has(loc.cfi)) firstByCfi.set(loc.cfi, token.index);
-		} else if (loc.kind === "pdf") {
-			if (!firstByPage.has(loc.page)) firstByPage.set(loc.page, token.index);
-		} else {
-			const key = `${loc.url}:${loc.charOffset}`;
-			if (!firstByWeb.has(key)) firstByWeb.set(key, token.index);
+		if (loc.kind === "pdf" && !firstByPage.has(loc.page)) {
+			firstByPage.set(loc.page, token.index);
 		}
 	}
 	const pages = Array.from(firstByPage.keys()).sort((a, b) => a - b);
@@ -83,16 +69,39 @@ export function buildTocEntries(
 			if (p !== undefined && p >= page) {
 				found = mid;
 				hi = mid - 1;
-			} else lo = mid + 1;
+			} else {
+				lo = mid + 1;
+			}
 		}
 		const key = found >= 0 ? pages[found] : pages[pages.length - 1];
 		return key === undefined ? undefined : firstByPage.get(key);
 	};
 
+	return { firstByPage, pages, tokenForPage };
+}
+
+export function buildTocEntries(
+	chapters: readonly Chapter[],
+	paragraphs: readonly Paragraph[],
+	tokens: readonly Token[],
+): TocEntry[] {
+	const firstByCfi = new Map<string, number>();
+	const firstByWeb = new Map<string, number>();
+	for (const token of tokens) {
+		const loc = token.locator;
+		if (loc.kind === "cfi") {
+			if (!firstByCfi.has(loc.cfi)) firstByCfi.set(loc.cfi, token.index);
+		} else if (loc.kind === "web-clip") {
+			const key = `${loc.url}:${loc.charOffset}`;
+			if (!firstByWeb.has(key)) firstByWeb.set(key, token.index);
+		}
+	}
+	const pdfIndex = buildPdfPageIndex(tokens);
+
 	const resolve = (loc: SourceLocator | undefined): number | undefined => {
 		if (!loc) return undefined;
 		if (loc.kind === "cfi") return firstByCfi.get(loc.cfi);
-		if (loc.kind === "pdf") return tokenForPage(loc.page);
+		if (loc.kind === "pdf") return pdfIndex.tokenForPage(loc.page);
 		return firstByWeb.get(`${loc.url}:${loc.charOffset}`);
 	};
 
@@ -121,27 +130,6 @@ export function buildTocEntries(
 		});
 	}
 
-	if (pages.length > 1) {
-		const firstTextByPage = new Map<number, string>();
-		for (const p of paragraphs) {
-			if (p.locator.kind === "pdf" && !firstTextByPage.has(p.locator.page)) {
-				firstTextByPage.set(p.locator.page, p.text);
-			}
-		}
-		return pages.map((page) => {
-			const tokenIndex = firstByPage.get(page) ?? 0;
-			const text = snippet(firstTextByPage.get(page) ?? "");
-			return {
-				id: `page-${page}`,
-				title: text.length > 0 ? text : `Page ${page}`,
-				meta: `p. ${page}`,
-				level: 0,
-				tokenIndex,
-				percent: percentForToken(tokenIndex, total),
-			};
-		});
-	}
-
 	const headings: TocEntry[] = [];
 	for (const p of paragraphs) {
 		const m = /^(#{1,3})\s+(.+)$/.exec(p.text);
@@ -159,19 +147,6 @@ export function buildTocEntries(
 	}
 	if (headings.length >= 2) return headings;
 
-	const only = chapters[0];
-	if (only && total > 0) {
-		return [
-			{
-				id: only.id || "chapter-0",
-				title: only.title.trim() || "Start",
-				meta: "0%",
-				level: 0,
-				tokenIndex: 0,
-				percent: 0,
-			},
-		];
-	}
 	return [];
 }
 
@@ -182,10 +157,33 @@ export function createTocPanel(
 	const root = doc.createElement("div");
 	root.className = "rsvp-toc-panel";
 
+	const pageJump = doc.createElement("div");
+	pageJump.className = "rsvp-toc-page-jump";
+	pageJump.style.display = "none";
+
+	const pageLabel = doc.createElement("span");
+	pageLabel.className = "rsvp-toc-page-label";
+	pageLabel.textContent = "Page";
+
+	const pageInput = doc.createElement("input");
+	pageInput.type = "number";
+	pageInput.className = "rsvp-toc-page-input";
+	pageInput.setAttribute("aria-label", "Go to page");
+
+	const pageTotal = doc.createElement("span");
+	pageTotal.className = "rsvp-toc-page-total";
+
+	const pageGoBtn = doc.createElement("button");
+	pageGoBtn.type = "button";
+	pageGoBtn.className = "rsvp-toc-page-go";
+	pageGoBtn.textContent = "Go";
+
+	pageJump.append(pageLabel, pageInput, pageTotal, pageGoBtn);
+
 	const filter = doc.createElement("input");
 	filter.type = "search";
 	filter.className = "rsvp-toc-filter";
-	filter.placeholder = "Filter chapters or pages…";
+	filter.placeholder = "Filter chapters…";
 	filter.setAttribute("aria-label", "Filter table of contents");
 	filter.style.display = "none";
 
@@ -197,11 +195,38 @@ export function createTocPanel(
 	empty.className = "rsvp-toc-empty";
 	empty.textContent = "No table of contents available for this book.";
 
-	root.append(filter, list, empty);
+	root.append(pageJump, filter, list, empty);
 
 	let entries: TocEntry[] = [];
 	let buttons: HTMLButtonElement[] = [];
 	let currentToken = 0;
+	let pdfIndex: PdfPageIndex = {
+		firstByPage: new Map(),
+		pages: [],
+		tokenForPage: () => undefined,
+	};
+
+	function handlePageJump(): void {
+		const pages = pdfIndex.pages;
+		const minPage = pages[0];
+		const maxPage = pages[pages.length - 1];
+		if (minPage === undefined || maxPage === undefined) return;
+		const parsed = Number.parseInt(pageInput.value, 10);
+		if (!Number.isFinite(parsed)) return;
+		const clamped = Math.min(maxPage, Math.max(minPage, parsed));
+		const tokenIndex = pdfIndex.tokenForPage(clamped);
+		if (tokenIndex !== undefined) {
+			options.onJump(tokenIndex);
+		}
+	}
+
+	pageGoBtn.addEventListener("click", handlePageJump);
+	pageInput.addEventListener("keydown", (e) => {
+		if (e.key === "Enter") {
+			e.preventDefault();
+			handlePageJump();
+		}
+	});
 
 	function applyActive(): void {
 		let activeIdx = -1;
@@ -257,6 +282,10 @@ export function createTocPanel(
 		list.replaceChildren(...buttons);
 		list.style.display = entries.length > 0 ? "" : "none";
 		empty.style.display = entries.length > 0 ? "none" : "";
+		empty.textContent =
+			pdfIndex.pages.length > 1 && entries.length === 0
+				? "No bookmarks in this PDF. Jump to a page above, or re-import if the PDF has bookmarks."
+				: "No table of contents available for this book.";
 		filter.style.display = entries.length > 8 ? "" : "none";
 		applyActive();
 	}
@@ -268,8 +297,27 @@ export function createTocPanel(
 		element: root,
 		update(u: TocPanelUpdate): void {
 			entries = buildTocEntries(u.chapters, u.paragraphs, u.tokens);
+			pdfIndex = buildPdfPageIndex(u.tokens);
 			currentToken = u.currentTokenIndex;
 			filter.value = "";
+			const minPage = pdfIndex.pages[0];
+			const maxPage = pdfIndex.pages[pdfIndex.pages.length - 1];
+			if (
+				pdfIndex.pages.length > 1 &&
+				minPage !== undefined &&
+				maxPage !== undefined
+			) {
+				pageJump.style.display = "";
+				pageInput.min = String(minPage);
+				pageInput.max = String(maxPage);
+				pageInput.placeholder = String(minPage);
+				pageInput.value = "";
+				pageTotal.textContent = `/ ${maxPage}`;
+			} else {
+				pageJump.style.display = "none";
+				pageInput.value = "";
+				pageTotal.textContent = "";
+			}
 			renderList();
 		},
 		setCurrentTokenIndex(tokenIndex: number): void {

@@ -68,28 +68,57 @@ describe("toc panel", () => {
 		expect(entries[1]?.tokenIndex).toBe(8);
 	});
 
-	it("falls back to per-page entries for single-chapter PDFs", () => {
-		const pdfParas: Paragraph[] = [1, 2].map((page) => ({
-			text: `Heading for page ${page}`,
+	it("omits per-page fallback rows for bookmark-less PDFs and provides go-to-page jump", () => {
+		const pdfParas: Paragraph[] = [1, 2, 3].map((page) => ({
+			text: `Body text on page ${page}`,
 			locator: { kind: "pdf", page, charOffset: 0 },
 		}));
-		const entries = buildTocEntries(
-			[
-				{
-					id: "pdf",
-					title: "Doc",
-					paragraphs: pdfParas,
-					locator: { kind: "pdf", page: 1, charOffset: 0 },
-				},
-			],
-			pdfParas,
-			tokenizeParagraphs(pdfParas),
+		const toks = tokenizeParagraphs(pdfParas);
+		const singleChapter: Chapter[] = [
+			{
+				id: "pdf",
+				title: "Doc",
+				paragraphs: pdfParas,
+				locator: { kind: "pdf", page: 1, charOffset: 0 },
+			},
+		];
+
+		expect(buildTocEntries(singleChapter, pdfParas, toks)).toEqual([]);
+
+		const onJump = vi.fn();
+		const panel = createTocPanel(document, { onJump });
+		panel.update({
+			chapters: singleChapter,
+			paragraphs: pdfParas,
+			tokens: toks,
+			currentTokenIndex: 0,
+		});
+
+		expect(panel.element.querySelectorAll(".rsvp-toc-item").length).toBe(0);
+		const jumpBar = panel.element.querySelector<HTMLElement>(
+			".rsvp-toc-page-jump",
 		);
-		expect(entries.map((e) => e.title)).toEqual([
-			"Heading for page 1",
-			"Heading for page 2",
-		]);
-		expect(entries[0]?.meta).toBe("p. 1");
+		expect(jumpBar?.style.display).toBe("");
+		expect(
+			panel.element.querySelector(".rsvp-toc-page-total")?.textContent,
+		).toBe("/ 3");
+
+		const input = panel.element.querySelector<HTMLInputElement>(
+			".rsvp-toc-page-input",
+		);
+		const goBtn =
+			panel.element.querySelector<HTMLButtonElement>(".rsvp-toc-page-go");
+		if (input) input.value = "2";
+		goBtn?.click();
+		expect(onJump).toHaveBeenLastCalledWith(5);
+
+		if (input) {
+			input.value = "3";
+			input.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+			);
+		}
+		expect(onJump).toHaveBeenLastCalledWith(10);
 	});
 
 	it("filters long lists", () => {
@@ -120,8 +149,9 @@ describe("toc panel", () => {
 		expect(panel.element.querySelectorAll(".rsvp-toc-item").length).toBe(1);
 	});
 
-	it("shows empty state and builds a large PDF TOC quickly", () => {
-		const panel = createTocPanel(document, { onJump: vi.fn() });
+	it("shows empty state and handles a large 300-page PDF quickly", () => {
+		const onJump = vi.fn();
+		const panel = createTocPanel(document, { onJump });
 		expect(
 			(panel.element.querySelector(".rsvp-toc-empty") as HTMLElement).style
 				.display,
@@ -132,8 +162,25 @@ describe("toc panel", () => {
 		}));
 		const toks = tokenizeParagraphs(big);
 		const start = performance.now();
-		const entries = buildTocEntries([], big, toks);
+		panel.update({
+			chapters: [],
+			paragraphs: big,
+			tokens: toks,
+			currentTokenIndex: 0,
+		});
 		expect(performance.now() - start).toBeLessThan(500);
-		expect(entries.length).toBe(300);
+		expect(panel.getEntries().length).toBe(0);
+		expect(
+			panel.element.querySelector(".rsvp-toc-page-total")?.textContent,
+		).toBe("/ 300");
+
+		const input = panel.element.querySelector<HTMLInputElement>(
+			".rsvp-toc-page-input",
+		);
+		if (input) input.value = "150";
+		panel.element
+			.querySelector<HTMLButtonElement>(".rsvp-toc-page-go")
+			?.click();
+		expect(onJump).toHaveBeenCalledTimes(1);
 	});
 });
