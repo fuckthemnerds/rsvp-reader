@@ -171,6 +171,44 @@ describe("toc panel", () => {
 		]);
 	});
 
+	it("preserves bare Arabic-numbered chapters while skipping trailing page-number headers", () => {
+		const pdfParas: Paragraph[] = [
+			{ text: "Rozdział 1", locator: { kind: "pdf", page: 49, charOffset: 0 } },
+			{
+				text: "Historia i tradycja",
+				locator: { kind: "pdf", page: 49, charOffset: 11 },
+			},
+			{
+				text: "Rozdział 1 50",
+				locator: { kind: "pdf", page: 50, charOffset: 0 },
+			},
+			{
+				text: "Rozdział 2",
+				locator: { kind: "pdf", page: 203, charOffset: 0 },
+			},
+			{
+				text: "Kształtowanie praw",
+				locator: { kind: "pdf", page: 203, charOffset: 11 },
+			},
+		];
+		const entries = buildTocEntries(
+			[
+				{
+					id: "pdf",
+					title: "Doc",
+					paragraphs: pdfParas,
+					locator: { kind: "pdf", page: 1, charOffset: 0 },
+				},
+			],
+			pdfParas,
+			tokenizeParagraphs(pdfParas),
+		);
+		expect(entries.map((e) => [e.title, e.meta])).toEqual([
+			["Rozdział 1 — Historia i tradycja", "p. 49"],
+			["Rozdział 2 — Kształtowanie praw", "p. 203"],
+		]);
+	});
+
 	it("filters long lists", () => {
 		const many: Paragraph[] = Array.from({ length: 12 }, (_, i) => ({
 			text: `w${i} x`,

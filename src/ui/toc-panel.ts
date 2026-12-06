@@ -198,7 +198,8 @@ function detectHeadingEntries(
 
 		const page = p.locator.kind === "pdf" ? p.locator.page : -1;
 		if (page >= 0 && (tocPages.has(page) || seenPages.has(page))) continue;
-		if (/\s\d{1,4}$/.test(text)) continue;
+		const isBareNumbered = BARE_NUMBERED.test(text);
+		if (!isBareNumbered && /\s\d{1,4}$/.test(text)) continue;
 
 		const nm = NUMBERED_CHAPTER.exec(text);
 		const sm = nm ? null : STANDALONE_SECTION.exec(text);
@@ -211,10 +212,7 @@ function detectHeadingEntries(
 		if (!labelKey || seenLabels.has(labelKey)) continue;
 
 		let title = text;
-		if (
-			(nm && BARE_NUMBERED.test(text)) ||
-			(sm && BARE_STANDALONE.test(text))
-		) {
+		if ((nm && isBareNumbered) || (sm && BARE_STANDALONE.test(text))) {
 			const next = paragraphs[i + 1];
 			if (
 				next &&
