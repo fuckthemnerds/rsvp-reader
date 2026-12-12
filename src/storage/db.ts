@@ -532,14 +532,55 @@ export async function exportBackup(): Promise<string> {
 	return JSON.stringify(payload, null, 2);
 }
 
+function isValidBookId(id: unknown): id is string {
+	return (
+		typeof id === "string" &&
+		id.length > 0 &&
+		!id.includes("/") &&
+		!id.includes("\\") &&
+		!id.includes("..") &&
+		!id.includes("\0")
+	);
+}
+
+function isValidLocator(loc: unknown): loc is SourceLocator {
+	if (!loc || typeof loc !== "object") return false;
+	const o = loc as Record<string, unknown>;
+	if (o.kind === "cfi") {
+		return typeof o.cfi === "string";
+	}
+	if (o.kind === "pdf") {
+		return (
+			typeof o.page === "number" &&
+			Number.isFinite(o.page) &&
+			typeof o.charOffset === "number" &&
+			Number.isFinite(o.charOffset)
+		);
+	}
+	if (o.kind === "web-clip") {
+		return (
+			typeof o.url === "string" &&
+			typeof o.charOffset === "number" &&
+			Number.isFinite(o.charOffset)
+		);
+	}
+	return false;
+}
+
+function isValidParagraph(p: unknown): boolean {
+	if (!p || typeof p !== "object") return false;
+	const o = p as Record<string, unknown>;
+	return typeof o.text === "string" && isValidLocator(o.locator);
+}
+
 function isValidBook(b: unknown): b is StoredBookRecord {
 	if (!b || typeof b !== "object") return false;
 	const o = b as Record<string, unknown>;
 	return (
-		typeof o.id === "string" &&
-		o.id.length > 0 &&
+		isValidBookId(o.id) &&
 		typeof o.title === "string" &&
 		Array.isArray(o.paragraphs) &&
+		o.paragraphs.every(isValidParagraph) &&
 		typeof o.format === "string"
 	);
 }
@@ -548,10 +589,16 @@ function isValidProgress(p: unknown): p is ReadingProgressRecord {
 	if (!p || typeof p !== "object") return false;
 	const o = p as Record<string, unknown>;
 	return (
-		typeof o.bookId === "string" &&
-		o.bookId.length > 0 &&
+		isValidBookId(o.bookId) &&
 		typeof o.chunkIndex === "number" &&
-		typeof o.wpm === "number"
+		Number.isFinite(o.chunkIndex) &&
+		(o.tokenIndex === undefined ||
+			(typeof o.tokenIndex === "number" && Number.isFinite(o.tokenIndex))) &&
+		isValidLocator(o.locator) &&
+		typeof o.wpm === "number" &&
+		Number.isFinite(o.wpm) &&
+		typeof o.lastReadAt === "number" &&
+		Number.isFinite(o.lastReadAt)
 	);
 }
 
@@ -560,10 +607,21 @@ function isValidAnnotation(a: unknown): a is Annotation {
 	const o = a as Record<string, unknown>;
 	return (
 		typeof o.id === "string" &&
-		typeof o.bookId === "string" &&
+		o.id.length > 0 &&
+		isValidBookId(o.bookId) &&
 		typeof o.startToken === "number" &&
+		Number.isFinite(o.startToken) &&
 		typeof o.endToken === "number" &&
-		typeof o.color === "string"
+		Number.isFinite(o.endToken) &&
+		isValidLocator(o.locator) &&
+		typeof o.color === "string" &&
+		typeof o.selectedText === "string" &&
+		typeof o.createdAt === "number" &&
+		Number.isFinite(o.createdAt) &&
+		typeof o.updatedAt === "number" &&
+		Number.isFinite(o.updatedAt) &&
+		(o.deletedAt === undefined ||
+			(typeof o.deletedAt === "number" && Number.isFinite(o.deletedAt)))
 	);
 }
 

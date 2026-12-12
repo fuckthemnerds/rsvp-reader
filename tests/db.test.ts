@@ -425,4 +425,78 @@ describe("SQLite Library Storage", () => {
 		expect(recovered).toBe(flakyDriver);
 		await backing.close();
 	});
+
+	it("rejects malformed backup records (missing locator, bad bookId, non-finite numbers) before touching DB", async () => {
+		const missingLocatorBackup = JSON.stringify({
+			version: 2,
+			books: [
+				{
+					...sampleBook,
+					paragraphs: [{ text: "hello world" }],
+				},
+			],
+		});
+		await expect(importBackup(missingLocatorBackup)).rejects.toThrow(
+			"malformed book record",
+		);
+
+		const badBookIdBackup = JSON.stringify({
+			version: 2,
+			books: [{ ...sampleBook, id: "../evil" }],
+		});
+		await expect(importBackup(badBookIdBackup)).rejects.toThrow(
+			"malformed book record",
+		);
+
+		const badProgressBackup = JSON.stringify({
+			version: 2,
+			books: [sampleBook],
+			progress: [
+				{
+					bookId: sampleBook.id,
+					chunkIndex: 0,
+					wpm: 300,
+					lastReadAt: 1000,
+				},
+			],
+		});
+		await expect(importBackup(badProgressBackup)).rejects.toThrow(
+			"malformed progress record",
+		);
+		expect(await listBooks()).toHaveLength(0);
+	});
+
+	it("rolls back a failed migration inside a transaction so retry succeeds cleanly", async () => {
+		const { NodeSqliteDriver } = await import("../src/storage/driver");
+		const { runMigrations } = await import("../src/storage/migrations");
+		const backing = new NodeSqliteDriver(":memory:");
+		let failV2 = true;
+
+		const flakyMigrationDriver: SqlDriver = {
+			async execute(query, bindValues) {
+				if (
+					failV2 &&
+					query.includes("ALTER TABLE") &&
+					query.includes("paragraph_count")
+				) {
+					failV2 = false;
+					throw new Error("simulated power loss");
+				}
+				return backing.execute(query, bindValues);
+			},
+			async select(query, bindValues) {
+				return backing.select(query, bindValues);
+			},
+			async close() {
+				return backing.close();
+			},
+		};
+
+		await expect(runMigrations(flakyMigrationDriver)).rejects.toThrow(
+			"simulated power loss",
+		);
+		// Retry should succeed without duplicate column errors
+		await expect(runMigrations(flakyMigrationDriver)).resolves.toBeUndefined();
+		await backing.close();
+	});
 });

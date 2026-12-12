@@ -148,13 +148,24 @@ export async function runMigrations(driver: SqlDriver): Promise<void> {
 
 	for (const migration of MIGRATIONS) {
 		if (!appliedVersions.has(migration.version)) {
-			for (const statement of migration.statements) {
-				await driver.execute(statement);
+			await driver.execute("BEGIN TRANSACTION;");
+			try {
+				for (const statement of migration.statements) {
+					await driver.execute(statement);
+				}
+				await driver.execute(
+					"INSERT OR IGNORE INTO _migrations (version, name, applied_at) VALUES (?, ?, ?);",
+					[migration.version, migration.name, Date.now()],
+				);
+				await driver.execute("COMMIT;");
+			} catch (err) {
+				try {
+					await driver.execute("ROLLBACK;");
+				} catch {
+					// Ignore rollback failure
+				}
+				throw err;
 			}
-			await driver.execute(
-				"INSERT OR IGNORE INTO _migrations (version, name, applied_at) VALUES (?, ?, ?);",
-				[migration.version, migration.name, Date.now()],
-			);
 		}
 	}
 
