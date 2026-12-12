@@ -77,7 +77,7 @@ git tag -a v0.2.0 -m "Release v0.2.0"
 git push origin main --tags
 ```
 
-Pushing a `v*` tag triggers `.github/workflows/release.yml`, which publishes the Linux tarball, `.deb`, `.AppImage`, and `SHA256SUMS.txt` and updates `nix/release.json` with the new Nix SRI hash.
+Pushing a `v*` tag triggers `.github/workflows/release.yml`, which publishes the Linux tarball, `.deb`, `.AppImage`, Android ARM64 `.apk` (`rsvp-reader-v<version>-android-arm64.apk`), and `SHA256SUMS.txt`, and updates `nix/release.json` with the new Nix SRI hash. For persistent Android APK signing across releases, configure optional repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` (otherwise an ephemeral signing key is generated).
 
 ### 3. Linux Packages (`.deb` and `.AppImage`)
 

@@ -9,13 +9,14 @@ permissions:
   contents: write
 
 jobs:
-  release-linux:
-    name: Build & Publish Linux Release
+  build-linux:
+    name: Build Linux Release
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sri_hash: ${{ steps.package.outputs.sri_hash }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Extract and verify version
         id: version
@@ -69,33 +70,176 @@ jobs:
           NO_STRIP: "true"
         run: npx tauri build
 
-      - name: Package release assets and compute Nix SRI hash
+      - name: Package Linux assets and compute Nix SRI hash
         id: package
         run: |
           VERSION="${{ steps.version.outputs.version }}"
           TARBALL="rsvp-reader-v${VERSION}-x86_64-linux.tar.gz"
 
-          rm -rf stage release-assets
+          rm -rf stage linux-assets
           mkdir -p stage/bin \
             stage/share/icons/hicolor/32x32/apps \
             stage/share/icons/hicolor/128x128/apps \
             stage/share/icons/hicolor/256x256/apps \
-            release-assets
+            linux-assets
 
           install -m755 src-tauri/target/release/rsvp-reader stage/bin/rsvp-reader
           install -m644 src-tauri/icons/32x32.png stage/share/icons/hicolor/32x32/apps/rsvp-reader.png
           install -m644 src-tauri/icons/128x128.png stage/share/icons/hicolor/128x128/apps/rsvp-reader.png
           install -m644 src-tauri/icons/128x128@2x.png stage/share/icons/hicolor/256x256/apps/rsvp-reader.png
 
-          tar -czf "release-assets/${TARBALL}" -C stage .
-          cp src-tauri/target/release/bundle/deb/*.deb release-assets/
-          cp src-tauri/target/release/bundle/appimage/*.AppImage release-assets/
+          tar -czf "linux-assets/${TARBALL}" -C stage .
+          cp src-tauri/target/release/bundle/deb/*.deb linux-assets/
+          cp src-tauri/target/release/bundle/appimage/*.AppImage linux-assets/
 
-          (cd release-assets && sha256sum * > SHA256SUMS.txt)
-
-          SRI_HASH="sha256-$(openssl dgst -sha256 -binary "release-assets/${TARBALL}" | openssl base64 -A)"
+          SRI_HASH="sha256-$(openssl dgst -sha256 -binary "linux-assets/${TARBALL}" | openssl base64 -A)"
           echo "sri_hash=${SRI_HASH}" >> "$GITHUB_OUTPUT"
           echo "Computed Nix SRI hash: ${SRI_HASH}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-assets
+          path: linux-assets/
+
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract and verify version
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag version ($VERSION) does not match package.json ($PKG_VERSION)"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Configure Android SDK and NDK
+        run: |
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_ROOT:-}}"
+          if [ -z "$NDK_DIR" ] && [ -n "${ANDROID_HOME:-}" ]; then
+            NDK_DIR=$(ls -d "$ANDROID_HOME/ndk/"* 2>/dev/null | sort -V | tail -n1 || true)
+          fi
+          test -d "${ANDROID_HOME:-}"
+          test -d "$NDK_DIR"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm run android:init
+      - run: npm run android:patch
+
+      - name: Build Android ARM64 APK
+        run: npx tauri android build --apk --target aarch64
+
+      - name: Align, sign, and verify Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' | sort | head -n1)
+          if [ -z "$RAW_APK" ]; then
+            echo "No APK found under src-tauri/gen/android/app/build/outputs/apk"
+            exit 1
+          fi
+          echo "Found raw APK: $RAW_APK"
+
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n1)
+          test -x "$BUILD_TOOLS/zipalign"
+          test -x "$BUILD_TOOLS/apksigner"
+
+          rm -rf android-assets
+          mkdir -p android-assets
+          OUT_APK="android-assets/rsvp-reader-v${VERSION}-android-arm64.apk"
+
+          "$BUILD_TOOLS/zipalign" -p -f -v 4 "$RAW_APK" aligned.apk
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+            KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
+            KEY_ALIAS="$ANDROID_KEY_ALIAS"
+            KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          else
+            echo "ANDROID_KEYSTORE_BASE64 not set; generating ephemeral release keystore"
+            keytool -genkeypair -v \
+              -keystore release.keystore \
+              -alias rsvp-reader \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=RSVP Reader, O=rsvp-reader, C=US"
+            KS_PASS="android"
+            KEY_ALIAS="rsvp-reader"
+            KEY_PASS="android"
+          fi
+
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks release.keystore \
+            --ks-pass "pass:$KS_PASS" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass "pass:$KEY_PASS" \
+            --out "$OUT_APK" \
+            aligned.apk
+
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$OUT_APK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-assets
+          path: android-assets/
+
+  publish:
+    name: Publish GitHub Release & Update Nix Hash
+    needs: [build-linux, build-android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-assets
+          path: release-assets
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-assets
+          path: release-assets
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          ls -la release-assets/
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -106,8 +250,8 @@ jobs:
       - name: Update nix/release.json on main
         continue-on-error: true
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          SRI_HASH="${{ steps.package.outputs.sri_hash }}"
+          VERSION="${{ needs.build-linux.outputs.version }}"
+          SRI_HASH="${{ needs.build-linux.outputs.sri_hash }}"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
