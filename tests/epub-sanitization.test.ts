@@ -33,4 +33,22 @@ describe("epub HTML sanitization", () => {
 		expect(out).toContain("Hello");
 		expect(out).toContain("<b>");
 	});
+
+	it("unzipEpubSafe rejects archives exceeding entry count or uncompressed size limits", async () => {
+		const { zipSync, strToU8 } = await import("fflate");
+		const { unzipEpubSafe } = await import("../src/ingest/epub");
+
+		const zipBytes = zipSync({
+			"a.txt": strToU8("hello"),
+			"b.txt": strToU8("world!"),
+		});
+
+		expect(() => unzipEpubSafe(zipBytes, { maxEntries: 1 })).toThrow(
+			"maximum entry count",
+		);
+		expect(() => unzipEpubSafe(zipBytes, { maxBytes: 8 })).toThrow(
+			"maximum uncompressed size",
+		);
+		expect(Object.keys(unzipEpubSafe(zipBytes))).toEqual(["a.txt", "b.txt"]);
+	});
 });

@@ -171,6 +171,19 @@ describe("pdf spatial normalizer", () => {
 			"C3R1 C3R2",
 		]);
 	});
+
+	it("detects narrow ~18pt gutter on a 612pt 2-column page", () => {
+		const narrowGutter = [
+			{ text: "R1", x: 318, y: 100, width: 240, height: 12, fontSize: 12 },
+			{ text: "L1", x: 50, y: 100, width: 250, height: 12, fontSize: 12 },
+			{ text: "R2", x: 318, y: 116, width: 240, height: 12, fontSize: 12 },
+			{ text: "L2", x: 50, y: 116, width: 250, height: 12, fontSize: 12 },
+		];
+		const assigned = assignColumns(narrowGutter, 612);
+		expect(assigned.columns).toBe(2);
+		const lines = groupLines(assigned.items, 14);
+		expect(lines.map((l) => l.text)).toEqual(["L1", "L2", "R1", "R2"]);
+	});
 });
 
 describe("scanned page detector", () => {

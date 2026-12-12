@@ -63,9 +63,52 @@ export function createEpubLoaderFromFiles(
 	};
 }
 
+export const MAX_EPUB_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024;
+export const MAX_EPUB_ENTRIES = 10_000;
+
+export function unzipEpubSafe(
+	bytes: Uint8Array,
+	limits?: { maxBytes?: number; maxEntries?: number },
+): Record<string, Uint8Array> {
+	const maxBytes = limits?.maxBytes ?? MAX_EPUB_UNCOMPRESSED_BYTES;
+	const maxEntries = limits?.maxEntries ?? MAX_EPUB_ENTRIES;
+	let entryCount = 0;
+	let declaredBytes = 0;
+
+	const files = unzipSync(bytes, {
+		filter(file) {
+			entryCount += 1;
+			if (entryCount > maxEntries) {
+				throw new Error(
+					`EPUB archive exceeds maximum entry count (${maxEntries})`,
+				);
+			}
+			declaredBytes += file.originalSize;
+			if (declaredBytes > maxBytes) {
+				throw new Error(
+					`EPUB archive exceeds maximum uncompressed size (${maxBytes} bytes)`,
+				);
+			}
+			return true;
+		},
+	});
+
+	let actualBytes = 0;
+	for (const data of Object.values(files)) {
+		actualBytes += data.byteLength;
+		if (actualBytes > maxBytes) {
+			throw new Error(
+				`EPUB archive exceeds maximum uncompressed size (${maxBytes} bytes)`,
+			);
+		}
+	}
+
+	return files;
+}
+
 /** Create an in-memory EpubLoader using fflate. */
 export function createFflateEpubLoader(bytes: Uint8Array): EpubLoader {
-	return createEpubLoaderFromFiles(unzipSync(bytes));
+	return createEpubLoaderFromFiles(unzipEpubSafe(bytes));
 }
 
 export interface EpubIngestOptions {

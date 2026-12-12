@@ -172,4 +172,70 @@ describe("worker client", () => {
 			]);
 		}
 	});
+
+	it("resets dead worker on error so subsequent imports spawn a fresh worker", async () => {
+		let spawnCount = 0;
+		class FlakyOnceWorker {
+			onmessage: ((e: MessageEvent) => void) | null = null;
+			onerror: ((e: ErrorEvent) => void) | null = null;
+			terminated = false;
+			constructor() {
+				spawnCount += 1;
+			}
+			postMessage(msg: unknown): void {
+				const m = msg as { id: number };
+				queueMicrotask(() => {
+					if (spawnCount === 1) {
+						this.onerror?.({ message: "worker crashed" } as ErrorEvent);
+						return;
+					}
+					this.onmessage?.({
+						data: {
+							id: m.id,
+							type: "result",
+							result: {
+								ok: true,
+								book: {
+									id: "foliate:recovered",
+									title: "Recovered",
+									author: "a",
+									chapters: [],
+									paragraphs: [
+										{ text: "ok", locator: { kind: "cfi", cfi: "" } },
+									],
+									format: "text",
+									byteSize: 2,
+									virtualLocations: 1,
+								},
+							},
+						},
+					} as MessageEvent);
+				});
+			}
+			terminate(): void {
+				this.terminated = true;
+			}
+		}
+
+		vi.stubGlobal("Worker", FlakyOnceWorker);
+		terminateIngestWorker();
+
+		const { ingestInWorker } = await import("../../src/ingest/worker-client");
+		const first = await ingestInWorker({
+			bytes: new Uint8Array([1, 2]),
+			md5Hex: "a",
+			mime: "text/plain",
+			filename: "a.txt",
+		});
+		expect(first.ok).toBe(false);
+
+		const second = await ingestInWorker({
+			bytes: new Uint8Array([1, 2]),
+			md5Hex: "b",
+			mime: "text/plain",
+			filename: "b.txt",
+		});
+		expect(second.ok).toBe(true);
+		expect(spawnCount).toBe(2);
+	});
 });

@@ -1,8 +1,8 @@
 /// <reference lib="webworker" />
 
-import { unzipSync } from "fflate";
 import * as pdfjsLib from "pdfjs-dist";
 import { hashDocument } from "../utils/md5";
+import { unzipEpubSafe } from "./epub";
 import type { IngestInput, IngestResult } from "./index";
 import { ingest } from "./index";
 
@@ -60,7 +60,7 @@ self.onmessage = async (event: MessageEvent<IngestRequest | Md5Request>) => {
 			(typeof DOMParser === "undefined" || typeof XMLSerializer === "undefined")
 		) {
 			try {
-				const files = unzipSync(msg.input.bytes);
+				const files = unzipEpubSafe(msg.input.bytes);
 				const response: IngestResponse = {
 					id: msg.id,
 					type: "epub-unzipped",

@@ -62,6 +62,8 @@ function getWorker(): Worker {
 			}
 		};
 		worker.onerror = (err: ErrorEvent) => {
+			worker?.terminate();
+			worker = undefined;
 			for (const entry of pendingIngest.values()) {
 				entry.resolve({
 					ok: false,

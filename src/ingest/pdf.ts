@@ -127,7 +127,7 @@ export function assignColumns(
 	pageWidth: number,
 ): { items: PdfTextItem[]; columns: number; columnGroups: PdfTextItem[][] } {
 	if (items.length === 0) return { items: [], columns: 1, columnGroups: [] };
-	const threshold = pageWidth * 0.05;
+	const threshold = pageWidth * 0.01;
 
 	const intervals = items
 		.map((it) => {
