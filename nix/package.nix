@@ -21,7 +21,7 @@
 }: let
   frontend = buildNpmPackage {
     pname = "rsvp-reader-frontend";
-    version = "0.1.0";
+    version = "0.1.1";
     src = ../.;
 
     npmDeps = importNpmLock {
@@ -46,7 +46,7 @@
 in
   rustPlatform.buildRustPackage {
     pname = "rsvp-reader";
-    version = "0.1.0";
+    version = "0.1.1";
     src = ../.;
 
     cargoRoot = "src-tauri";
