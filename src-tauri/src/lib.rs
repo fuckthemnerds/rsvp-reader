@@ -88,7 +88,6 @@ pub fn run() {
             .level(log::LevelFilter::Info)
             .build())
         .plugin(tauri_plugin_sql::Builder::default().build())
-        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(share_intent::init())
         .invoke_handler(tauri::generate_handler![
@@ -117,9 +116,76 @@ pub fn run() {
         .expect("error while building tauri application");
 }
 
+pub fn is_disallowed_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+                || v4.is_unspecified()
+                || v4.is_multicast()
+                || is_cgnat
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_disallowed_ip(std::net::IpAddr::V4(mapped));
+            }
+            let seg0 = v6.segments()[0];
+            let is_ula = (seg0 & 0xfe00) == 0xfc00;
+            let is_unicast_link_local = (seg0 & 0xffc0) == 0xfe80;
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || is_ula
+                || is_unicast_link_local
+        }
+    }
+}
+
+pub fn validate_public_url(url: &reqwest::Url) -> Result<(), String> {
+    match url.scheme() {
+        "http" | "https" => {}
+        scheme => return Err(format!("Blocked URL scheme: {}", scheme)),
+    }
+    let host = url
+        .host_str()
+        .ok_or_else(|| "Blocked URL: missing host".to_string())?;
+    let host_trimmed = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = host_trimmed.parse::<std::net::IpAddr>() {
+        if is_disallowed_ip(ip) {
+            return Err(format!("Blocked private or local IP address: {}", ip));
+        }
+        return Ok(());
+    }
+    let lower = host_trimmed.trim_end_matches('.').to_ascii_lowercase();
+    if lower.is_empty()
+        || lower == "localhost"
+        || lower.ends_with(".localhost")
+        || lower.ends_with(".local")
+        || lower.ends_with(".internal")
+        || lower == "ip6-localhost"
+        || lower == "ip6-loopback"
+    {
+        return Err(format!("Blocked local host: {}", host));
+    }
+    Ok(())
+}
+
 pub fn curl_fetch_args(url: &str) -> Vec<String> {
     vec![
         "-fsL".to_string(),
+        "--proto".to_string(),
+        "=http,https".to_string(),
+        "--proto-redir".to_string(),
+        "=http,https".to_string(),
+        "--max-redirs".to_string(),
+        "10".to_string(),
+        "--max-filesize".to_string(),
+        "10485760".to_string(),
         "--max-time".to_string(),
         "15".to_string(),
         "-H".to_string(),
@@ -172,19 +238,40 @@ async fn fetch_via_curl(url: &str) -> Result<String, String> {
 pub fn build_http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
-        .redirect(reqwest::redirect::Policy::limited(10))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 10 {
+                return attempt.error("Too many redirects");
+            }
+            if let Err(msg) = validate_public_url(attempt.url()) {
+                return attempt.error(msg);
+            }
+            attempt.follow()
+        }))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))
 }
 
-#[tauri::command]
-async fn fetch_url(url: String) -> Result<String, String> {
+async fn fetch_url_internal(url: String, enforce_public_host: bool) -> Result<String, String> {
     let mut normalized = url.trim().to_string();
     if !normalized.starts_with("http://") && !normalized.starts_with("https://") {
         normalized = format!("https://{}", normalized);
     }
 
-    let client = build_http_client()?;
+    if enforce_public_host {
+        let parsed = reqwest::Url::parse(&normalized)
+            .map_err(|e| format!("Invalid URL: {}", e))?;
+        validate_public_url(&parsed)?;
+    }
+
+    let client = if enforce_public_host {
+        build_http_client()?
+    } else {
+        reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::limited(10))
+            .build()
+            .map_err(|e| format!("Failed to create HTTP client: {}", e))?
+    };
 
     let req_res = client
         .get(&normalized)
@@ -204,6 +291,12 @@ async fn fetch_url(url: String) -> Result<String, String> {
         .header("Sec-Fetch-User", "?1")
         .send()
         .await;
+
+    if let Err(ref e) = req_res {
+        if enforce_public_host && (e.is_redirect() || e.to_string().contains("Blocked")) {
+            return Err(format!("Request blocked: {}", e));
+        }
+    }
 
     let need_fallback = match &req_res {
         Ok(r) => r.status() == reqwest::StatusCode::FORBIDDEN || !r.status().is_success(),
@@ -231,6 +324,11 @@ async fn fetch_url(url: String) -> Result<String, String> {
     }
 
     fetch_response_text(response).await
+}
+
+#[tauri::command]
+async fn fetch_url(url: String) -> Result<String, String> {
+    fetch_url_internal(url, true).await
 }
 
 #[tauri::command]
@@ -286,46 +384,76 @@ pub static SYNC_ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
 static NVIDIA_DETECTED: OnceLock<bool> = OnceLock::new();
 
 pub fn canonical_sync_path(path: &str) -> Result<PathBuf, String> {
-    // Best-effort canonicalization that works for not-yet-existing files.
-    let requested = Path::new(path);
-    let canonical_requested = if let Ok(c) = requested.canonicalize() {
-        c
-    } else if let Some(parent) = requested.parent() {
-        if let Ok(pc) = parent.canonicalize() {
-            if let Some(name) = requested.file_name() {
-                pc.join(name)
-            } else {
-                pc
-            }
-        } else {
-            requested.to_path_buf()
-        }
-    } else {
-        requested.to_path_buf()
-    };
-
     let guard = SYNC_ROOT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(root) = guard.as_ref() {
-        let canonical_root = root.canonicalize().unwrap_or_else(|_| root.clone());
-        if !canonical_requested.starts_with(&canonical_root) {
-            return Err(format!(
-                "Path outside sync root: {}",
-                canonical_requested.display()
-            ));
+    let root = guard
+        .as_ref()
+        .ok_or_else(|| "Sync root is not configured".to_string())?
+        .clone();
+    drop(guard);
+
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|e| format!("Failed to canonicalize sync root: {}", e))?;
+
+    enum TailComp {
+        Normal(std::ffi::OsString),
+        CurDir,
+        ParentDir,
+        Invalid,
+    }
+    let requested = Path::new(path);
+    let mut existing = requested.to_path_buf();
+    let mut tail: Vec<TailComp> = Vec::new();
+    while !existing.exists() {
+        let comp = match existing.components().next_back() {
+            Some(std::path::Component::Normal(s)) => TailComp::Normal(s.to_os_string()),
+            Some(std::path::Component::CurDir) => TailComp::CurDir,
+            Some(std::path::Component::ParentDir) => TailComp::ParentDir,
+            Some(std::path::Component::RootDir | std::path::Component::Prefix(_)) => TailComp::Invalid,
+            None => break,
+        };
+        tail.push(comp);
+        if !existing.pop() {
+            break;
         }
     }
-    drop(guard);
-    Ok(canonical_requested)
+
+    let mut resolved = existing
+        .canonicalize()
+        .map_err(|e| format!("Failed to canonicalize sync path ancestor: {}", e))?;
+
+    for comp in tail.into_iter().rev() {
+        match comp {
+            TailComp::Normal(seg) => resolved.push(seg),
+            TailComp::CurDir => {}
+            TailComp::ParentDir => {
+                if !resolved.pop() {
+                    return Err("Path traversal outside root".to_string());
+                }
+            }
+            TailComp::Invalid => {
+                return Err("Invalid path component in sync path".to_string());
+            }
+        }
+    }
+
+    if !resolved.starts_with(&canonical_root) {
+        return Err(format!("Path outside sync root: {}", resolved.display()));
+    }
+    Ok(resolved)
 }
 
 #[tauri::command]
 fn set_sync_root(path: String) -> Result<(), String> {
-    if path.trim().is_empty() {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
         let mut guard = SYNC_ROOT.lock().unwrap_or_else(|e| e.into_inner());
         *guard = None;
         return Ok(());
     }
-    let canonical = Path::new(&path)
+    fs::create_dir_all(trimmed)
+        .map_err(|e| format!("Failed to create sync root directory: {}", e))?;
+    let canonical = Path::new(trimmed)
         .canonicalize()
         .map_err(|e| format!("Failed to canonicalize sync root: {}", e))?;
     let mut guard = SYNC_ROOT.lock().unwrap_or_else(|e| e.into_inner());
@@ -649,10 +777,14 @@ mod tests {
     use super::*;
     use std::io::Write;
 
+    static TEST_SYNC_ROOT_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn test_sync_read_write_delete() {
+        let _sync_guard = TEST_SYNC_ROOT_LOCK.lock().unwrap();
         let temp_dir = std::env::temp_dir().join("rsvp_sync_test");
         let _ = fs::create_dir_all(&temp_dir);
+        set_sync_root(temp_dir.to_string_lossy().to_string()).unwrap();
         let test_file = temp_dir.join("test_state.json");
         let test_path = test_file.to_string_lossy().to_string();
 
@@ -664,13 +796,16 @@ mod tests {
         assert!(list.contains(&"test_state.json".to_string()));
 
         assert!(sync_delete(test_path).is_ok());
+        let _ = set_sync_root(String::new());
         let _ = fs::remove_dir_all(&temp_dir);
     }
 
     #[test]
     fn test_atomic_sync_write_and_list_filter() {
+        let _sync_guard = TEST_SYNC_ROOT_LOCK.lock().unwrap();
         let temp_dir = std::env::temp_dir().join("rsvp_atomic_test");
         let _ = fs::create_dir_all(&temp_dir);
+        set_sync_root(temp_dir.to_string_lossy().to_string()).unwrap();
 
         let book_md5 = "e2fc714c4727ee9395f324cd2e7f331f";
         let book_file = temp_dir.join(format!("{}.json", book_md5));
@@ -702,7 +837,30 @@ mod tests {
         assert!(!list.contains(&"readme.txt".to_string()));
 
         // Cleanup
+        let _ = set_sync_root(String::new());
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_sync_root_fail_closed_and_blocks_traversal() {
+        let _sync_guard = TEST_SYNC_ROOT_LOCK.lock().unwrap();
+        set_sync_root(String::new()).unwrap();
+        assert!(canonical_sync_path("/tmp/anything.json").is_err());
+
+        let base = std::env::temp_dir().join(format!("rsvp_guard_test_{}", uuid::Uuid::new_v4()));
+        let sync_dir = base.join("sync_folder");
+        // set_sync_root should create the missing directory
+        set_sync_root(sync_dir.to_string_lossy().to_string()).unwrap();
+        assert!(sync_dir.is_dir());
+
+        let valid = sync_dir.join("nested").join("book.json");
+        assert!(canonical_sync_path(&valid.to_string_lossy()).is_ok());
+
+        let traversal = sync_dir.join("missing_sub").join("..").join("..").join("evil.json");
+        assert!(canonical_sync_path(&traversal.to_string_lossy()).is_err());
+
+        let _ = set_sync_root(String::new());
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -834,6 +992,26 @@ mod tests {
     fn test_curl_args_include_fail_flag() {
         let args = curl_fetch_args("https://example.com");
         assert!(args.iter().any(|a| a == "-f" || a == "-fsL"));
+        assert!(args.windows(2).any(|w| w[0] == "--proto" && w[1] == "=http,https"));
+        assert!(args.windows(2).any(|w| w[0] == "--proto-redir" && w[1] == "=http,https"));
+        assert!(args.windows(2).any(|w| w[0] == "--max-redirs" && w[1] == "10"));
+        assert!(args.windows(2).any(|w| w[0] == "--max-filesize" && w[1] == "10485760"));
+    }
+
+    #[test]
+    fn test_fetch_url_blocks_ssrf_hosts() {
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        for target in [
+            "http://127.0.0.1:8080/secret",
+            "http://localhost/admin",
+            "http://router.local/config",
+            "http://192.168.1.1/",
+            "http://[::1]:11434/api/tags",
+            "file:///etc/passwd",
+        ] {
+            let res = rt.block_on(fetch_url(target.to_string()));
+            assert!(res.is_err(), "expected SSRF target {} to be blocked", target);
+        }
     }
 
     #[test]
@@ -873,7 +1051,7 @@ mod tests {
 
         let url = format!("http://{}/large", addr);
         let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-        let result = rt.block_on(fetch_url(url));
+        let result = rt.block_on(fetch_url_internal(url, false));
         let _ = server.join();
 
         assert!(result.unwrap_err().contains("limit"));
@@ -904,7 +1082,7 @@ mod tests {
 
         let url = format!("http://{}/missing", addr);
         let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-        let res = rt.block_on(fetch_url(url));
+        let res = rt.block_on(fetch_url_internal(url, false));
         let _ = server.join();
 
         assert!(res.is_err(), "expected 404 to return Err, got: {:?}", res);
