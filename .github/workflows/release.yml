@@ -23,8 +23,19 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           PKG_VERSION="$(node -p "require('./package.json').version")"
-          if [ "$VERSION" != "$PKG_VERSION" ]; then
-            echo "Tag version ($VERSION) does not match package.json ($PKG_VERSION)"
+          TAURI_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n1)"
+          NIX_VERSIONS="$(sed -n 's/^[[:space:]]*version = "\(.*\)";/\1/p' nix/package.nix)"
+          for V_LABEL in "package.json:$PKG_VERSION" "src-tauri/tauri.conf.json:$TAURI_VERSION" "src-tauri/Cargo.toml:$CARGO_VERSION"; do
+            NAME="${V_LABEL%%:*}"
+            VAL="${V_LABEL#*:}"
+            if [ "$VERSION" != "$VAL" ]; then
+              echo "Tag version ($VERSION) does not match $NAME ($VAL)"
+              exit 1
+            fi
+          done
+          if [ -z "$NIX_VERSIONS" ] || echo "$NIX_VERSIONS" | grep -qv "^${VERSION}$"; then
+            echo "Tag version ($VERSION) does not match nix/package.nix ($NIX_VERSIONS)"
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -112,8 +123,19 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           PKG_VERSION="$(node -p "require('./package.json').version")"
-          if [ "$VERSION" != "$PKG_VERSION" ]; then
-            echo "Tag version ($VERSION) does not match package.json ($PKG_VERSION)"
+          TAURI_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n1)"
+          NIX_VERSIONS="$(sed -n 's/^[[:space:]]*version = "\(.*\)";/\1/p' nix/package.nix)"
+          for V_LABEL in "package.json:$PKG_VERSION" "src-tauri/tauri.conf.json:$TAURI_VERSION" "src-tauri/Cargo.toml:$CARGO_VERSION"; do
+            NAME="${V_LABEL%%:*}"
+            VAL="${V_LABEL#*:}"
+            if [ "$VERSION" != "$VAL" ]; then
+              echo "Tag version ($VERSION) does not match $NAME ($VAL)"
+              exit 1
+            fi
+          done
+          if [ -z "$NIX_VERSIONS" ] || echo "$NIX_VERSIONS" | grep -qv "^${VERSION}$"; then
+            echo "Tag version ($VERSION) does not match nix/package.nix ($NIX_VERSIONS)"
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -192,26 +214,14 @@ jobs:
 
           "$BUILD_TOOLS/zipalign" -p -f -v 4 "$RAW_APK" aligned.apk
 
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
-            KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
-            KEY_ALIAS="$ANDROID_KEY_ALIAS"
-            KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
-          else
-            echo "ANDROID_KEYSTORE_BASE64 not set; generating ephemeral release keystore"
-            keytool -genkeypair -v \
-              -keystore release.keystore \
-              -alias rsvp-reader \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass android \
-              -keypass android \
-              -dname "CN=RSVP Reader, O=rsvp-reader, C=US"
-            KS_PASS="android"
-            KEY_ALIAS="rsvp-reader"
-            KEY_PASS="android"
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+            echo "ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS secrets are required for release signing"
+            exit 1
           fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+          KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
+          KEY_ALIAS="$ANDROID_KEY_ALIAS"
+          KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
 
           "$BUILD_TOOLS/apksigner" sign \
             --ks release.keystore \
