@@ -757,6 +757,65 @@ describe("Syncthing Conflict Detection & Resolution", () => {
 				expect(interactiveFiles[stateConflictName]).toBeDefined();
 				expect(interactiveFiles[notesConflictName]).toBeDefined();
 			});
+
+			it("preserves newer canonical <md5>.json state and canonical <md5>.notes.json entries during merge", async () => {
+				const canonicalNewerState: SyncState = {
+					...localState,
+					tokenIndex: 900,
+					lastModified: 5000,
+				};
+				const canonicalOnlyNote: Annotation = {
+					id: "note-canonical-only",
+					bookId: `foliate:${md5}`,
+					startToken: 50,
+					endToken: 60,
+					locator: { kind: "cfi", cfi: "/6/10" },
+					color: "green",
+					selectedText: "Canonical text",
+					createdAt: 4000,
+					updatedAt: 4000,
+				};
+				const { transport, writtenFiles } = createMockTransport({
+					[`${md5}.json`]: JSON.stringify(canonicalNewerState),
+					[`${md5}.notes.json`]: JSON.stringify({
+						bookId: `foliate:${md5}`,
+						version: 1,
+						lastModified: 4000,
+						annotations: [canonicalOnlyNote],
+					}),
+					[stateConflictName]: JSON.stringify(remoteConflictState), // lastModified: 2000
+					[notesConflictName]: JSON.stringify({
+						bookId: `foliate:${md5}`,
+						version: 1,
+						lastModified: 2000,
+						annotations: [remoteConflictAnnotation],
+					}),
+				});
+
+				const mergedState = await resolveStateConflicts(
+					`foliate:${md5}`,
+					localState, // lastModified: 1000
+					[stateConflictName],
+					transport,
+				);
+				expect(mergedState.tokenIndex).toBe(900);
+				expect(
+					(JSON.parse(writtenFiles[`${md5}.json`] ?? "{}") as SyncState)
+						.tokenIndex,
+				).toBe(900);
+
+				const mergedNotes = await resolveNotesConflicts(
+					`foliate:${md5}`,
+					localAnnotations,
+					[notesConflictName],
+					transport,
+				);
+				expect(mergedNotes.map((a) => a.id)).toEqual([
+					"note-local",
+					"note-remote",
+					"note-canonical-only",
+				]);
+			});
 		});
 	});
 });

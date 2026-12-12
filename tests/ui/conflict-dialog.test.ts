@@ -188,17 +188,22 @@ describe("Carbon Conflict Dialog", () => {
 		expect(document.querySelector(".rsvp-conflict-modal")).toBeNull();
 	});
 
-	it("closes and triggers onCancel on Escape key press", () => {
+	it("blocks Escape key press so accidental Esc cannot close or keep-local", () => {
 		const onCancel = vi.fn();
-		const _handle = createConflictDialog(document, {
+		const onResolve = vi.fn();
+		const handle = createConflictDialog(document, {
 			...sampleOptions,
+			onResolve,
 			onCancel,
 		});
 
 		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
-		expect(onCancel).toHaveBeenCalled();
-		expect(document.querySelector(".rsvp-conflict-modal")).toBeNull();
+		expect(onCancel).not.toHaveBeenCalled();
+		expect(onResolve).not.toHaveBeenCalled();
+		expect(document.querySelector(".rsvp-conflict-modal")).not.toBeNull();
+
+		handle.close();
 	});
 
 	it("resolves promise via showConflictDialog", async () => {

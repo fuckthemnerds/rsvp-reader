@@ -320,12 +320,13 @@ export function createConflictDialog(
 		if (ev.key === "Escape") {
 			ev.preventDefault();
 			ev.stopPropagation();
-			cleanupDom();
-			options.onCancel?.();
 		}
 	}
 
 	if (hasNativeModal) {
+		modalEl.addEventListener("cancel", (ev) => {
+			ev.preventDefault();
+		});
 		modalEl.addEventListener("close", () => {
 			const rv = modalEl.returnValue;
 			modalEl.returnValue = "";
@@ -333,8 +334,6 @@ export function createConflictDialog(
 			if (programmaticClose) return;
 			if (isConflictChoice(rv)) {
 				void options.onResolve(rv);
-			} else {
-				options.onCancel?.();
 			}
 		});
 		modalEl.showModal();
@@ -378,20 +377,12 @@ export function showConflictDialog(
 			createConflictDialog(targetOrOptions as HTMLElement | Document, {
 				...maybeOptions,
 				onResolve: (choice) => resolve(choice),
-				onCancel: () => {
-					maybeOptions.onCancel?.();
-					resolve("keep-local");
-				},
 			});
 		} else {
 			const opts = targetOrOptions as Omit<ConflictDialogOptions, "onResolve">;
 			createConflictDialog({
 				...opts,
 				onResolve: (choice) => resolve(choice),
-				onCancel: () => {
-					opts.onCancel?.();
-					resolve("keep-local");
-				},
 			});
 		}
 	});

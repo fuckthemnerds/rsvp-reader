@@ -9,7 +9,9 @@
 import type { Annotation } from "../storage/db";
 import {
 	type BookNotesSyncState,
+	isValidAnnotationEntry,
 	mergeAnnotations,
+	readBookNotesResult,
 	writeBookNotes,
 } from "./notes";
 import type { SyncState, SyncTransportImpl } from "./types";
@@ -203,12 +205,22 @@ export async function getPendingConflict(
  * Returns the winning SyncState.
  */
 export async function resolveStateConflicts(
-	_bookId: string,
+	bookId: string,
 	currentState: SyncState,
 	conflictFilenames: string[],
 	transport: SyncTransportImpl,
 ): Promise<SyncState> {
 	let winner = currentState;
+
+	const canonical = await transport.read(bookId);
+	if (
+		canonical.ok &&
+		typeof canonical.state.lastModified === "number" &&
+		Number.isFinite(canonical.state.lastModified) &&
+		canonical.state.lastModified > winner.lastModified
+	) {
+		winner = canonical.state;
+	}
 
 	for (const filename of conflictFilenames) {
 		try {
@@ -233,7 +245,7 @@ export async function resolveStateConflicts(
 		}
 	}
 
-	if (winner !== currentState) {
+	if (!canonical.ok || winner !== canonical.state) {
 		const writeRes = await transport.write(winner);
 		if (!writeRes.ok) {
 			throw new Error(
@@ -255,8 +267,9 @@ export async function resolveStateConflicts(
 
 /**
  * Resolve notes conflict files for a book using bidirectional annotation merging.
- * Reads each conflict file, merges annotations with existing notes, deletes conflict file,
- * writes merged state to `<md5>.notes.json`, and returns the merged annotations.
+ * Reads the canonical `<md5>.notes.json` and each conflict file, merges all annotations
+ * with local notes, writes merged state to `<md5>.notes.json`, deletes conflict files,
+ * and returns the merged annotations.
  */
 export async function resolveNotesConflicts(
 	bookId: string,
@@ -264,7 +277,22 @@ export async function resolveNotesConflicts(
 	conflictFilenames: string[],
 	transport: SyncTransportImpl,
 ): Promise<Annotation[]> {
-	let winnerAnnotations = [...currentAnnotations];
+	let winnerAnnotations = [...currentAnnotations].filter(
+		isValidAnnotationEntry,
+	);
+
+	const canonicalRes = await readBookNotesResult(bookId, transport);
+	if (!canonicalRes.ok && canonicalRes.kind !== "not-found") {
+		throw new Error(
+			`Cannot merge notes conflict: canonical notes file unreadable (${canonicalRes.kind}): ${canonicalRes.reason}`,
+		);
+	}
+	if (canonicalRes.ok && canonicalRes.state.annotations.length > 0) {
+		winnerAnnotations = mergeAnnotations(
+			winnerAnnotations,
+			canonicalRes.state.annotations,
+		);
+	}
 
 	for (const filename of conflictFilenames) {
 		try {

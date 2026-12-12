@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Annotation } from "../../src/storage/db";
 import {
 	type BookNotesSyncState,
@@ -118,5 +118,64 @@ describe("Notes Sync & LWW Merge", () => {
 		const readBack = await readBookNotes("foliate:test", mockTransport);
 		expect(readBack).not.toBeNull();
 		expect(readBack?.annotations).toHaveLength(1);
+	});
+
+	it("aborts without overwriting when remote notes file is unreadable or corrupt, and skips null entries", async () => {
+		const writeRaw = vi.fn(async () => {});
+		const ioErrorTransport: SyncTransportImpl = {
+			read: async () => ({
+				ok: false,
+				error: { kind: "not-found", bookId: "" },
+			}),
+			write: async () => ({
+				ok: false,
+				error: { kind: "not-found", bookId: "" },
+			}),
+			delete: async () => {},
+			list: async () => [],
+			readRaw: async () => {
+				throw new Error("EACCES: permission denied");
+			},
+			writeRaw,
+		};
+
+		const ioRes = await syncNotesWithRemote(
+			"foliate:test",
+			[baseAnno],
+			ioErrorTransport,
+		);
+		expect(ioRes.updatedRemote).toBe(false);
+		expect(writeRaw).not.toHaveBeenCalled();
+
+		const corruptTransport: SyncTransportImpl = {
+			...ioErrorTransport,
+			readRaw: async () => "{not valid json",
+		};
+		const corruptRes = await syncNotesWithRemote(
+			"foliate:test",
+			[baseAnno],
+			corruptTransport,
+		);
+		expect(corruptRes.updatedRemote).toBe(false);
+		expect(writeRaw).not.toHaveBeenCalled();
+
+		const nullEntryTransport: SyncTransportImpl = {
+			...ioErrorTransport,
+			readRaw: async () =>
+				JSON.stringify({
+					bookId: "foliate:test",
+					version: 1,
+					lastModified: 2000,
+					annotations: [null, baseAnno],
+				}),
+		};
+		const validRes = await syncNotesWithRemote(
+			"foliate:test",
+			[],
+			nullEntryTransport,
+		);
+		expect(validRes.updatedRemote).toBe(true);
+		expect(validRes.merged).toHaveLength(1);
+		expect(validRes.merged[0]?.id).toBe("a1");
 	});
 });

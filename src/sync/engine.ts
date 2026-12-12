@@ -46,6 +46,7 @@ export class SyncEngine {
 	private pendingSync = new Map<string, ReturnType<typeof setTimeout>>();
 	private lastKnownState = new Map<string, SyncState>();
 	private latestState = new Map<string, SyncState>();
+	private saveQueues = new Map<string, Promise<void>>();
 	private syncStatus: "idle" | "syncing" | "success" | "error" = "idle";
 	private lastError: SyncError | null = null;
 	private lastFailedState: SyncState | null = null;
@@ -104,8 +105,24 @@ export class SyncEngine {
 		return result;
 	}
 
-	/** Save sync state for a book (with conflict detection). */
-	async save(state: SyncState): Promise<SyncResult> {
+	/** Save sync state for a book (serialized per book, with conflict detection). */
+	save(state: SyncState): Promise<SyncResult> {
+		const prev = this.saveQueues.get(state.bookId) ?? Promise.resolve();
+		const next = prev.catch(() => {}).then(() => this.saveInternal(state));
+		const tail = next.then(
+			() => undefined,
+			() => undefined,
+		);
+		this.saveQueues.set(state.bookId, tail);
+		void tail.then(() => {
+			if (this.saveQueues.get(state.bookId) === tail) {
+				this.saveQueues.delete(state.bookId);
+			}
+		});
+		return next;
+	}
+
+	private async saveInternal(state: SyncState): Promise<SyncResult> {
 		if (!this.isConfigured()) {
 			return {
 				ok: false,
@@ -173,7 +190,12 @@ export class SyncEngine {
 				this.pendingSync.delete(id);
 			}
 			const state = this.latestState.get(id) ?? this.lastKnownState.get(id);
-			if (state) await this.save(state);
+			if (state) {
+				await this.save(state);
+			} else {
+				const pendingQueue = this.saveQueues.get(id);
+				if (pendingQueue) await pendingQueue;
+			}
 		}
 		if (!bookId) this.pendingSync.clear();
 	}

@@ -4,6 +4,7 @@ import {
 	createSyncEngine,
 	isSyncStateOversize,
 	type SyncState,
+	type SyncTransportImpl,
 	setMockInvoke,
 } from "../src/sync/index";
 
@@ -294,5 +295,60 @@ describe("SyncEngine", () => {
 		engine.queueSave(state);
 		await engine.flush("foliate:testbook");
 		expect(memFiles.size).toBe(0);
+	});
+
+	it("serializes concurrent saves per book so an older slow save cannot overwrite a newer one", async () => {
+		const holder: { stored: SyncState | null; release?: () => void } = {
+			stored: null,
+		};
+		let readCount = 0;
+
+		const slowTransport: SyncTransportImpl = {
+			read: async (bookId) => {
+				readCount += 1;
+				if (readCount === 1) {
+					await new Promise<void>((resolve) => {
+						holder.release = resolve;
+					});
+				}
+				return holder.stored
+					? { ok: true, state: holder.stored }
+					: { ok: false, error: { kind: "not-found", bookId } };
+			},
+			write: async (state) => {
+				holder.stored = state;
+				return { ok: true, state };
+			},
+			delete: async () => {},
+			list: async () => [],
+		};
+
+		const engine = createSyncEngine({
+			transport: { kind: "local", path: "/mock/sync" },
+			transportImpl: slowTransport,
+		});
+
+		const olderState: SyncState = {
+			bookId: "foliate:racebook",
+			tokenIndex: 100,
+			locator: { kind: "cfi", cfi: "/6/2" },
+			wpm: 300,
+			bookmarks: [],
+			lastModified: 1000,
+			version: 1,
+		};
+		const newerState: SyncState = {
+			...olderState,
+			tokenIndex: 500,
+			lastModified: 2000,
+		};
+
+		const p1 = engine.save(olderState);
+		const p2 = engine.save(newerState);
+		await new Promise<void>((r) => setTimeout(r, 10));
+		holder.release?.();
+
+		await Promise.all([p1, p2]);
+		expect(holder.stored?.tokenIndex).toBe(500);
 	});
 });

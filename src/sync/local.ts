@@ -162,8 +162,16 @@ export class LocalSyncTransport implements SyncTransportImpl {
 			return await invoke<string>("sync_read", {
 				path: `${this.basePath}/${filename}`,
 			});
-		} catch {
-			return null;
+		} catch (err) {
+			const msg = String(err);
+			if (
+				msg.includes("not found") ||
+				msg.includes("ENOENT") ||
+				msg.includes("No such file")
+			) {
+				return null;
+			}
+			throw err;
 		}
 	}
 
@@ -213,11 +221,7 @@ export class LocalSyncTransport implements SyncTransportImpl {
 export async function syncRootWithBackend(path: string): Promise<void> {
 	const invoke = await getInvoke();
 	if (!invoke) return;
-	try {
-		await invoke("set_sync_root", { path: path.trim() });
-	} catch {
-		// Non-fatal if path does not exist yet or backend rejects
-	}
+	await invoke("set_sync_root", { path: path.trim() });
 }
 
 /** Create a LocalSyncTransport from a Tauri fs path. */
