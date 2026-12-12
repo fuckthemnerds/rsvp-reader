@@ -28,11 +28,21 @@
         androidHome = "${androidSdk}";
         androidNdkHome = "${androidSdk}/ndk/26.1.10909125";
         javaHome = "${pkgsUnfree.jdk}";
+        release = builtins.fromJSON (builtins.readFile ./nix/release.json);
+        hasPrebuilt = (builtins.hasAttr system release.hashes) && (release.hashes.${system} != "");
       in {
-        packages = {
-          rsvp-reader = pkgs.callPackage ./nix/package.nix {};
-          default = self.packages.${system}.rsvp-reader;
-        };
+        packages =
+          {
+            rsvp-reader-src = pkgs.callPackage ./nix/package.nix {};
+            rsvp-reader =
+              if hasPrebuilt
+              then self.packages.${system}.rsvp-reader-bin
+              else self.packages.${system}.rsvp-reader-src;
+            default = self.packages.${system}.rsvp-reader;
+          }
+          // pkgs.lib.optionalAttrs hasPrebuilt {
+            rsvp-reader-bin = pkgs.callPackage ./nix/package-bin.nix {};
+          };
 
         apps.default = {
           type = "app";

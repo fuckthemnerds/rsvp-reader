@@ -46,13 +46,19 @@ cd src-tauri && cargo test     # Rust unit tests (do not nest nix-shell)
 
 ## Building Binaries
 
-### 1. Reproducible Nix Binary Package (Linux)
+### 1. Reproducible Nix Package (Linux)
 
-Build the wrapped binary (with GSettings schemas, WebKitGTK, GST/GLib runtime libs, `curl`, `.desktop` entry, and icons) directly via Nix:
+On `x86_64-linux`, the default flake package (`rsvp-reader` / `default`) uses the prebuilt GitHub Release binary (`rsvp-reader-bin`, patched with `autoPatchelfHook` and `wrapGAppsHook3`) so `nix flake update` does not recompile Rust or Vite from scratch:
 
 ```bash
 nix build
 ./result/bin/rsvp-reader
+```
+
+To build from source instead:
+
+```bash
+nix build .#rsvp-reader-src
 ```
 
 Or run without installing:
@@ -61,7 +67,19 @@ Or run without installing:
 nix run github:fuckthemnerds/rsvp-reader
 ```
 
-### 2. Linux Packages (`.deb` and `.AppImage`)
+### 2. Cutting a Release
+
+```bash
+node scripts/bump-version.mjs 0.2.0
+git add package.json src-tauri/Cargo.toml src-tauri/tauri.conf.json nix/package.nix
+git commit -m "chore(release): bump version to 0.2.0"
+git tag -a v0.2.0 -m "Release v0.2.0"
+git push origin main --tags
+```
+
+Pushing a `v*` tag triggers `.github/workflows/release.yml`, which publishes the Linux tarball, `.deb`, `.AppImage`, and `SHA256SUMS.txt` and updates `nix/release.json` with the new Nix SRI hash.
+
+### 3. Linux Packages (`.deb` and `.AppImage`)
 
 Inside `nix-shell shell.nix` (or `nix develop`):
 
@@ -80,7 +98,7 @@ npm run build:tauri
 # Output: src-tauri/target/release/rsvp-reader
 ```
 
-### 3. Android (`.apk` / `.aab`)
+### 4. Android (`.apk` / `.aab`)
 
 Requires an Android SDK (API 34+), NDK (r26+), JDK 17+, and Rust Android targets (`nix develop` provides Android SDK/NDK tooling on nixpkgs; add Android Rust cross-targets via rustup/fenix/ci). See [docs/android-build.md](docs/android-build.md) and [docs/android-syncthing.md](docs/android-syncthing.md) for full details:
 

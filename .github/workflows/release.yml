@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-linux:
+    name: Build & Publish Linux Release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract and verify version
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag version ($VERSION) does not match package.json ($PKG_VERSION)"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Install Linux Tauri/GTK dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libsqlite3-dev \
+            libdbus-1-dev \
+            patchelf \
+            pkg-config \
+            build-essential \
+            curl \
+            file
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - run: npm ci
+
+      - name: Build frontend
+        run: |
+          npm run build
+          test ! -f dist/sql-wasm.wasm
+
+      - name: Build Tauri release binary and bundles
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          NO_STRIP: "true"
+        run: npx tauri build
+
+      - name: Package release assets and compute Nix SRI hash
+        id: package
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          TARBALL="rsvp-reader-v${VERSION}-x86_64-linux.tar.gz"
+
+          rm -rf stage release-assets
+          mkdir -p stage/bin \
+            stage/share/icons/hicolor/32x32/apps \
+            stage/share/icons/hicolor/128x128/apps \
+            stage/share/icons/hicolor/256x256/apps \
+            release-assets
+
+          install -m755 src-tauri/target/release/rsvp-reader stage/bin/rsvp-reader
+          install -m644 src-tauri/icons/32x32.png stage/share/icons/hicolor/32x32/apps/rsvp-reader.png
+          install -m644 src-tauri/icons/128x128.png stage/share/icons/hicolor/128x128/apps/rsvp-reader.png
+          install -m644 src-tauri/icons/128x128@2x.png stage/share/icons/hicolor/256x256/apps/rsvp-reader.png
+
+          tar -czf "release-assets/${TARBALL}" -C stage .
+          cp src-tauri/target/release/bundle/deb/*.deb release-assets/
+          cp src-tauri/target/release/bundle/appimage/*.AppImage release-assets/
+
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+
+          SRI_HASH="sha256-$(openssl dgst -sha256 -binary "release-assets/${TARBALL}" | openssl base64 -A)"
+          echo "sri_hash=${SRI_HASH}" >> "$GITHUB_OUTPUT"
+          echo "Computed Nix SRI hash: ${SRI_HASH}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+
+      - name: Update nix/release.json on main
+        continue-on-error: true
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          SRI_HASH="${{ steps.package.outputs.sri_hash }}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git fetch origin main
+          git checkout -B main origin/main
+
+          node -e '
+            const fs = require("node:fs");
+            const data = {
+              version: process.argv[1],
+              hashes: { "x86_64-linux": process.argv[2] },
+            };
+            fs.writeFileSync("nix/release.json", JSON.stringify(data, null, 2) + "\n");
+          ' "$VERSION" "$SRI_HASH"
+
+          if ! git diff --quiet nix/release.json; then
+            git add nix/release.json
+            git commit -m "chore(release): update prebuilt binary hash for v${VERSION}"
+            git push origin main
+          fi
