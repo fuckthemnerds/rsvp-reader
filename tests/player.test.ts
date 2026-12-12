@@ -772,6 +772,25 @@ describe("subscriptions and teardown", () => {
 		expect(states[states.length - 1]?.playing).toBe(true);
 		expect(clock.pendingCount()).toBe(0);
 	});
+
+	it("createRealClock fires scheduled callbacks and cleans up handles", async () => {
+		const { createRealClock } = await import("../src/engine/player");
+		const clock = createRealClock();
+		let fired = false;
+		let cancelledFired = false;
+
+		clock.schedule(() => {
+			fired = true;
+		}, 10);
+		const cancelId = clock.schedule(() => {
+			cancelledFired = true;
+		}, 10);
+		clock.cancel(cancelId);
+
+		await new Promise((resolve) => setTimeout(resolve, 40));
+		expect(fired).toBe(true);
+		expect(cancelledFired).toBe(false);
+	});
 });
 
 /** Advances the shared manual clock two frames through a live player. */

@@ -38,6 +38,8 @@ export interface Token {
 	readonly syllableCount: number;
 	/** Punctuation class immediately trailing this token. */
 	readonly punctuation: PunctuationKind;
+	/** Literal trailing punctuation mark (e.g. `.`, `,`, `?`) if present. */
+	readonly trailingPunctuation?: string;
 	/** A line break follows this token (hard break inside a paragraph). */
 	readonly endsLine: boolean;
 	/** This token is the last one in its paragraph. */

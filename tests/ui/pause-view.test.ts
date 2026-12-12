@@ -587,4 +587,21 @@ describe("createPauseView", () => {
 
 		handle.destroy();
 	});
+
+	it("caps rendered paragraphs on lookup miss and updates atomically with setDocument", () => {
+		const { player } = createMockPlayer();
+		const handle = createPauseView(player, mockViewport);
+
+		const manyParagraphs = Array.from({ length: 100 }, (_, i) => ({
+			text: `Paragraph ${i}`,
+			locator: { kind: "cfi" as const, cfi: `/6/${i}` },
+		}));
+		handle.setDocument(manyParagraphs, chunks);
+		handle.open();
+
+		const rendered = handle.element.querySelectorAll(".rsvp-context-paragraph");
+		expect(rendered.length).toBeLessThanOrEqual(5);
+
+		handle.destroy();
+	});
 });

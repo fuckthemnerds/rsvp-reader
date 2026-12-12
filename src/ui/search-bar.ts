@@ -41,6 +41,8 @@ export function createSearchBar(
 	let openState = false;
 	let regexEnabled = false;
 	let searchError: string | undefined;
+	let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+	let regexDirty = false;
 
 	const container = doc.createElement("div");
 	container.className = "rsvp-search-bar";
@@ -157,7 +159,16 @@ export function createSearchBar(
 		options.onMatchChange?.(match);
 	}
 
+	function clearDebounce(): void {
+		if (debounceTimer !== null) {
+			clearTimeout(debounceTimer);
+			debounceTimer = null;
+		}
+	}
+
 	function runSearch(jumpOnMatch: boolean): void {
+		clearDebounce();
+		regexDirty = false;
 		const result = searchIndex.search(input.value, { regex: regexEnabled });
 		matches = result.matches;
 		truncated = result.truncated;
@@ -168,11 +179,12 @@ export function createSearchBar(
 	}
 
 	function setRegex(enabled: boolean): void {
+		clearDebounce();
 		regexEnabled = enabled;
 		regexBtn.setAttribute("aria-pressed", String(regexEnabled));
 		regexBtn.classList.toggle("is-active", regexEnabled);
 		input.placeholder = regexEnabled
-			? "Regex search\u2026"
+			? "Regex search (Enter to run)\u2026"
 			: "Search in book\u2026";
 		if (input.value.trim().length > 0) {
 			runSearch(true);
@@ -200,6 +212,7 @@ export function createSearchBar(
 
 	function close(): void {
 		if (!openState) return;
+		clearDebounce();
 		openState = false;
 		container.classList.remove("is-open");
 		if (doc.activeElement === input) {
@@ -210,6 +223,8 @@ export function createSearchBar(
 	}
 
 	function setTokens(tokens: readonly Token[]): void {
+		clearDebounce();
+		regexDirty = false;
 		searchIndex = createBookSearchIndex(tokens);
 		matches = [];
 		truncated = false;
@@ -221,7 +236,27 @@ export function createSearchBar(
 	}
 
 	input.addEventListener("input", () => {
-		runSearch(true);
+		if (regexEnabled) {
+			regexDirty = true;
+			if (input.value.trim().length === 0) {
+				matches = [];
+				truncated = false;
+				searchError = undefined;
+				activeMatchIndex = -1;
+				updateUi();
+				options.onMatchChange?.(null);
+			}
+			return;
+		}
+		clearDebounce();
+		if (input.value.trim().length === 0) {
+			runSearch(false);
+			return;
+		}
+		debounceTimer = setTimeout(() => {
+			debounceTimer = null;
+			runSearch(true);
+		}, 120);
 	});
 
 	input.addEventListener("keydown", (e: KeyboardEvent) => {
@@ -240,6 +275,14 @@ export function createSearchBar(
 		if (e.key === "Enter") {
 			e.preventDefault();
 			e.stopPropagation();
+			if (regexEnabled && regexDirty) {
+				runSearch(true);
+				return;
+			}
+			if (!regexEnabled && debounceTimer !== null) {
+				runSearch(true);
+				return;
+			}
 			if (e.shiftKey) {
 				step(-1);
 			} else if (matches.length > 0) {
@@ -275,6 +318,7 @@ export function createSearchBar(
 		getActiveMatch: () =>
 			activeMatchIndex >= 0 ? (matches[activeMatchIndex] ?? null) : null,
 		destroy: () => {
+			clearDebounce();
 			container.remove();
 		},
 	};

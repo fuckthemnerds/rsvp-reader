@@ -43,7 +43,7 @@ export interface NotesPanelOptions {
 		note?: string;
 		selectedText: string;
 	}) => Promise<void> | void;
-	readonly onEdit?: (annotation: Annotation) => void;
+	readonly onEdit?: (annotation: Annotation) => Promise<void> | void;
 	readonly onDelete?: (annotation: Annotation) => void;
 	readonly onExport?: () => void;
 	readonly onRequestAddNote?: () => void;
@@ -391,16 +391,23 @@ export function createNotesPanel(
 				cancelBtn.setAttribute("data-action", "cancel-edit");
 				cancelBtn.textContent = "Cancel";
 
-				saveBtn.addEventListener("click", () => {
-					const nextText = textarea.value.trim();
-					options.onEdit?.({
-						...anno,
-						...(nextText.length > 0 ? { note: nextText } : {}),
-						color: editColor,
-						updatedAt: Date.now(),
-					});
-					editingAnnoId = null;
-					render();
+				saveBtn.addEventListener("click", async () => {
+					saveBtn.disabled = true;
+					try {
+						const nextText = textarea.value.trim();
+						const { note: _oldNote, ...baseAnno } = anno;
+						await options.onEdit?.({
+							...baseAnno,
+							...(nextText.length > 0 ? { note: nextText } : {}),
+							color: editColor,
+							updatedAt: Date.now(),
+						});
+						editingAnnoId = null;
+						render();
+					} catch (err) {
+						console.error("Failed to save edited annotation:", err);
+						saveBtn.disabled = false;
+					}
 				});
 
 				cancelBtn.addEventListener("click", () => {

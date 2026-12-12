@@ -1,6 +1,97 @@
 import type { Token } from "./types";
 
 export const MAX_SEARCH_MATCHES = 10_000;
+export const MAX_REGEX_PATTERN_LENGTH = 200;
+
+export function hasNestedQuantifiers(pattern: string): boolean {
+	let inCharClass = false;
+	let escaped = false;
+	const groupStack: Array<{ hasQuantifierInside: boolean }> = [];
+	let lastClosedGroupHadQuantifier: boolean | null = null;
+
+	const markEnclosingGroups = () => {
+		for (const frame of groupStack) {
+			frame.hasQuantifierInside = true;
+		}
+	};
+
+	const isQuantifierAt = (
+		idx: number,
+	): { isQuant: boolean; endIdx: number } => {
+		const ch = pattern[idx];
+		if (ch === "*" || ch === "+" || ch === "?") {
+			const next = pattern[idx + 1];
+			return {
+				isQuant: true,
+				endIdx: next === "?" || next === "+" ? idx + 1 : idx,
+			};
+		}
+		if (ch === "{") {
+			const closeIdx = pattern.indexOf("}", idx + 1);
+			if (closeIdx > idx + 1) {
+				const inner = pattern.slice(idx + 1, closeIdx);
+				if (/^\d+(,\d*)?$/.test(inner)) {
+					const next = pattern[closeIdx + 1];
+					return {
+						isQuant: true,
+						endIdx: next === "?" || next === "+" ? closeIdx + 1 : closeIdx,
+					};
+				}
+			}
+		}
+		return { isQuant: false, endIdx: idx };
+	};
+
+	for (let i = 0; i < pattern.length; i += 1) {
+		const ch = pattern[i];
+		if (escaped) {
+			escaped = false;
+			lastClosedGroupHadQuantifier = null;
+			continue;
+		}
+		if (ch === "\\") {
+			escaped = true;
+			lastClosedGroupHadQuantifier = null;
+			continue;
+		}
+		if (inCharClass) {
+			if (ch === "]") {
+				inCharClass = false;
+			}
+			continue;
+		}
+		if (ch === "[") {
+			inCharClass = true;
+			lastClosedGroupHadQuantifier = null;
+			continue;
+		}
+		if (ch === "(") {
+			groupStack.push({ hasQuantifierInside: false });
+			lastClosedGroupHadQuantifier = null;
+			continue;
+		}
+		if (ch === ")") {
+			const frame = groupStack.pop();
+			lastClosedGroupHadQuantifier = frame ? frame.hasQuantifierInside : false;
+			continue;
+		}
+
+		const q = isQuantifierAt(i);
+		if (q.isQuant) {
+			if (lastClosedGroupHadQuantifier === true) {
+				return true;
+			}
+			markEnclosingGroups();
+			lastClosedGroupHadQuantifier = null;
+			i = q.endIdx;
+			continue;
+		}
+
+		lastClosedGroupHadQuantifier = null;
+	}
+
+	return false;
+}
 
 export interface BookSearchMatch {
 	readonly startTokenIndex: number;
@@ -72,7 +163,9 @@ export function createBookSearchIndex(
 				tokenIndices[i] = i;
 				continue;
 			}
-			const lower = token.text.toLowerCase();
+			const lower =
+				token.text.toLowerCase() +
+				(token.trailingPunctuation ?? "").toLowerCase();
 			parts[i] = lower;
 			tokenStarts[i] = offset;
 			tokenIndices[i] = token.index;
@@ -108,6 +201,20 @@ export function createBookSearchIndex(
 				const pattern = query.trim();
 				if (pattern.length === 0) {
 					return { matches: [], truncated: false };
+				}
+				if (pattern.length > MAX_REGEX_PATTERN_LENGTH) {
+					return {
+						matches: [],
+						truncated: false,
+						error: `Regular expression exceeds ${MAX_REGEX_PATTERN_LENGTH} characters`,
+					};
+				}
+				if (hasNestedQuantifiers(pattern)) {
+					return {
+						matches: [],
+						truncated: false,
+						error: "Unsafe regular expression (nested quantifiers)",
+					};
 				}
 
 				let re: RegExp;

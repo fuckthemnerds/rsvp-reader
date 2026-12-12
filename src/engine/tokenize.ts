@@ -149,12 +149,13 @@ const punctuationFromMark = (mark: string): PunctuationKind | undefined => {
 const classifyFromSource = (
 	source: string,
 	from: number,
-): PunctuationKind | undefined => {
+): { readonly kind: PunctuationKind; readonly mark: string } | undefined => {
 	let i = from;
 	while (i < source.length && isClosingChar(source.charAt(i))) i += 1;
 	const char = source.charAt(i);
 	if (char === "") return undefined;
-	return punctuationFromMark(char);
+	const kind = punctuationFromMark(char);
+	return kind ? { kind, mark: char } : undefined;
 };
 
 /**
@@ -300,16 +301,24 @@ export function tokenizeParagraphs(
 			// word, so it must not produce an empty token.
 			if (stripped.body === "") continue;
 
+			const sourceClassified =
+				stripped.mark === undefined
+					? classifyFromSource(paragraph.text, unit.end)
+					: undefined;
 			const punctuation: PunctuationKind =
 				punctuationFromMark(stripped.mark ?? "") ??
-				classifyFromSource(paragraph.text, unit.end) ??
+				sourceClassified?.kind ??
 				"none";
+			const trailingMark = stripped.mark ?? sourceClassified?.mark;
 
 			local.push({
 				text: stripped.body,
 				charLength: [...stripped.body].length,
 				syllableCount: estimateSyllables(stripped.body),
 				punctuation,
+				...(trailingMark !== undefined
+					? { trailingPunctuation: trailingMark }
+					: {}),
 				endsLine:
 					next !== undefined &&
 					containsLineBreak(paragraph.text.slice(unit.end, next.start)),

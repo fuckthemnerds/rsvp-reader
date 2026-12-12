@@ -1,6 +1,4 @@
-import { buildChunks, findChunkIndexForToken } from "../engine/chunk";
 import type { PlayerState } from "../engine/player";
-import { tokenizeParagraphs } from "../engine/tokenize";
 import type { Chunk, SourceLocator } from "../engine/types";
 import type { Chapter, Paragraph } from "../ingest/types";
 import { hashDocumentInWorker, ingestInWorker } from "../ingest/worker-client";
@@ -162,15 +160,9 @@ export function createBookLoader(context: BookLoaderContext): BookLoader {
 					if (remote.state.lastModified > localLastRead) {
 						targetTokenIndex = remote.state.tokenIndex;
 						currentWpm = remote.state.wpm;
-						const tokens = tokenizeParagraphs(book.paragraphs);
-						const tempChunks = buildChunks(tokens, wordsPerChunk);
-						const chunkIndex = findChunkIndexForToken(
-							tempChunks,
-							targetTokenIndex,
-						);
 						await saveProgress({
 							bookId: book.id,
-							chunkIndex,
+							chunkIndex: 0,
 							tokenIndex: targetTokenIndex,
 							locator: remote.state.locator,
 							wpm: remote.state.wpm,

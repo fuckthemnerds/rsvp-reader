@@ -22,6 +22,10 @@ export interface PauseViewHandle {
 	isAutoMode(): boolean;
 	setParagraphs(paragraphs: readonly StructuredParagraphInput[]): void;
 	setChunks(chunks: readonly Chunk[]): void;
+	setDocument(
+		paragraphs: readonly StructuredParagraphInput[],
+		chunks: readonly Chunk[],
+	): void;
 	setAnnotations(annotations: readonly Annotation[]): void;
 	setOnAddAnnotation(
 		cb: (
@@ -453,10 +457,38 @@ export function createPauseView(
 				}
 			}
 		}
+		if (activeParagraphIndex !== lastAnchorParagraphIndex) {
+			lastAnchorParagraphIndex = activeParagraphIndex;
+			windowBefore = 2;
+			windowAfter = 2;
+		}
+		let sliceStart = 0;
+		let sliceEnd = paragraphs.length;
 		if (activeParagraphIndex >= 0 && paragraphs.length > 6) {
-			const start = Math.max(0, activeParagraphIndex - 2);
-			const end = Math.min(paragraphs.length, activeParagraphIndex + 3);
-			renderedParagraphs = paragraphs.slice(start, end);
+			sliceStart = Math.max(0, activeParagraphIndex - windowBefore);
+			sliceEnd = Math.min(
+				paragraphs.length,
+				activeParagraphIndex + windowAfter + 1,
+			);
+			renderedParagraphs = paragraphs.slice(sliceStart, sliceEnd);
+		} else if (activeParagraphIndex < 0 && paragraphs.length > 5) {
+			sliceStart = 0;
+			sliceEnd = 5;
+			renderedParagraphs = paragraphs.slice(0, 5);
+		}
+
+		if (sliceStart > 0) {
+			const earlierBtn = doc.createElement("button");
+			earlierBtn.type = "button";
+			earlierBtn.className =
+				"rsvp-pause-expand-btn rsvp-pause-expand-btn--earlier";
+			earlierBtn.textContent = "Show earlier paragraphs";
+			earlierBtn.addEventListener("click", (ev) => {
+				ev.stopPropagation();
+				windowBefore += 8;
+				render(currentPlayer.getState());
+			});
+			content.append(earlierBtn);
 		}
 
 		for (const paragraph of renderedParagraphs) {
@@ -534,6 +566,19 @@ export function createPauseView(
 			}
 
 			content.append(paragraphElement);
+		}
+
+		if (sliceEnd < paragraphs.length) {
+			const moreBtn = doc.createElement("button");
+			moreBtn.type = "button";
+			moreBtn.className = "rsvp-pause-expand-btn rsvp-pause-expand-btn--more";
+			moreBtn.textContent = "Show more paragraphs";
+			moreBtn.addEventListener("click", (ev) => {
+				ev.stopPropagation();
+				windowAfter += 8;
+				render(currentPlayer.getState());
+			});
+			content.append(moreBtn);
 		}
 
 		if (activeElementToScroll) {
@@ -892,15 +937,36 @@ export function createPauseView(
 
 	subscribe(currentPlayer);
 
+	let lastAnchorParagraphIndex = -1;
+	let windowBefore = 2;
+	let windowAfter = 2;
+
 	const setParagraphsImpl = (value: readonly StructuredParagraphInput[]) => {
 		paragraphs = normalizeParagraphs(value);
 		mapsDirty = true;
+		windowBefore = 2;
+		windowAfter = 2;
 		if (open) render(currentPlayer.getState());
 	};
 
 	const setChunksImpl = (value: readonly Chunk[]) => {
 		chunks = [...value];
 		mapsDirty = true;
+		windowBefore = 2;
+		windowAfter = 2;
+		if (open) render(currentPlayer.getState());
+	};
+
+	const setDocumentImpl = (
+		nextParagraphs: readonly StructuredParagraphInput[],
+		nextChunks: readonly Chunk[],
+	) => {
+		paragraphs = normalizeParagraphs(nextParagraphs);
+		chunks = [...nextChunks];
+		mapsDirty = true;
+		lastAnchorParagraphIndex = -1;
+		windowBefore = 2;
+		windowAfter = 2;
 		if (open) render(currentPlayer.getState());
 	};
 
@@ -917,6 +983,7 @@ export function createPauseView(
 		isAutoMode: () => autoMode,
 		setParagraphs: setParagraphsImpl,
 		setChunks: setChunksImpl,
+		setDocument: setDocumentImpl,
 		setAnnotations: (annos: readonly Annotation[]) => {
 			annotations = [...annos];
 			if (open) render(currentPlayer.getState());

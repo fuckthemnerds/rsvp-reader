@@ -152,6 +152,35 @@ describe("createBookSearchIndex", () => {
 		expect(invalid.matches).toEqual([]);
 		expect(invalid.truncated).toBe(false);
 		expect(invalid.error).toBeTruthy();
+
+		const nested = index.search("(a+)+b", { regex: true });
+		expect(nested.matches).toEqual([]);
+		expect(nested.error).toContain("nested quantifiers");
+
+		const tooLong = index.search("a".repeat(201), { regex: true });
+		expect(tooLong.matches).toEqual([]);
+		expect(tooLong.error).toContain("exceeds");
+	});
+
+	it("matches trailing punctuation produced by the real tokenizer", async () => {
+		const { tokenizeParagraphs } = await import("../src/engine/tokenize");
+		const tokens = tokenizeParagraphs([
+			{
+				text: "Hello world. Next sentence!",
+				locator: { kind: "cfi", cfi: "/6/2" },
+			},
+		]);
+		const index = createBookSearchIndex(tokens);
+
+		const withPeriod = index.search("world.");
+		expect(withPeriod.matches).toEqual([
+			{ startTokenIndex: 1, endTokenIndex: 1 },
+		]);
+
+		const periodOnly = index.search(".");
+		expect(periodOnly.matches).toEqual([
+			{ startTokenIndex: 1, endTokenIndex: 1 },
+		]);
 	});
 });
 

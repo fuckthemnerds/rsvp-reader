@@ -903,4 +903,53 @@ describe("createNotesPanel", () => {
 		panel.update([]);
 		expect(panel.element.querySelector(".rsvp-notes-empty")).not.toBeNull();
 	});
+
+	it("clears note text when edited to empty and keeps editor open if onEdit rejects", async () => {
+		const onJump = vi.fn();
+		const onEdit = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("DB write failed"))
+			.mockResolvedValueOnce(undefined);
+
+		const panel = createNotesPanel(document, {
+			annotations: sampleAnnotations,
+			onJump,
+			onEdit,
+		});
+
+		const editBtn = panel.element.querySelector<HTMLButtonElement>(
+			'[data-action="edit"]',
+		);
+		editBtn?.click();
+
+		const textarea = panel.element.querySelector<HTMLTextAreaElement>(
+			".rsvp-notes-edit__textarea",
+		);
+		const saveBtn = panel.element.querySelector<HTMLButtonElement>(
+			'[data-action="save-edit"]',
+		);
+		expect(textarea && saveBtn).toBeTruthy();
+		if (!textarea || !saveBtn) return;
+
+		textarea.value = "";
+		saveBtn.click();
+		await new Promise((r) => setTimeout(r, 0));
+
+		// First call rejected: editor remains open and Save button is re-enabled
+		expect(
+			panel.element.querySelector(".rsvp-notes-edit__textarea"),
+		).not.toBeNull();
+		expect(saveBtn.disabled).toBe(false);
+
+		// Second call succeeds: note property is omitted (cleared)
+		saveBtn.click();
+		await new Promise((r) => setTimeout(r, 0));
+
+		expect(onEdit).toHaveBeenCalledTimes(2);
+		const savedArg = onEdit.mock.calls[1]?.[0] as { note?: string };
+		expect("note" in savedArg).toBe(false);
+		expect(
+			panel.element.querySelector(".rsvp-notes-edit__textarea"),
+		).toBeNull();
+	});
 });

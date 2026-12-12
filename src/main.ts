@@ -114,6 +114,7 @@ function getCachedTokens(
 		return cached.tokens;
 	}
 	const tokens = tokenizeParagraphs(bookParagraphs);
+	tokenCache.clear();
 	tokenCache.set(bookId, { paragraphs: bookParagraphs, tokens });
 	return tokens;
 }
@@ -136,11 +137,11 @@ async function flushPendingProgress(options?: {
 		return;
 	}
 	pendingProgressPayload = null;
-	lastPersistedKey = `${payload.bookId}:${payload.tokenIndex}:${payload.wpm}`;
+	const key = `${payload.bookId}:${payload.tokenIndex}:${payload.wpm}`;
 	const write = progressPersistence
 		.catch(() => {})
-		.then(() =>
-			persistReadingProgress(
+		.then(async () => {
+			await persistReadingProgress(
 				payload.bookId,
 				payload.chunkIndex,
 				payload.tokenIndex,
@@ -149,10 +150,11 @@ async function flushPendingProgress(options?: {
 				bookAnnotations,
 				syncEngine,
 				options,
-			),
-		);
+			);
+			lastPersistedKey = key;
+		});
 	progressPersistence = write.catch(() => {});
-	await progressPersistence;
+	await write;
 }
 
 function scheduleProgressWrite(payload: PendingProgressPayload): void {
@@ -172,7 +174,10 @@ function scheduleProgressWrite(payload: PendingProgressPayload): void {
 
 const settingSaveTimers = new Map<
 	keyof ReaderSettings,
-	ReturnType<typeof setTimeout>
+	{
+		timer: ReturnType<typeof setTimeout>;
+		value: ReaderSettings[keyof ReaderSettings];
+	}
 >();
 
 function saveSettingDebounced<K extends keyof ReaderSettings>(
@@ -182,15 +187,56 @@ function saveSettingDebounced<K extends keyof ReaderSettings>(
 ): void {
 	const existing = settingSaveTimers.get(key);
 	if (existing !== undefined) {
-		clearTimeout(existing);
+		clearTimeout(existing.timer);
 	}
-	settingSaveTimers.set(
-		key,
-		setTimeout(() => {
+	settingSaveTimers.set(key, {
+		value,
+		timer: setTimeout(() => {
 			settingSaveTimers.delete(key);
 			void saveReaderSetting(key, value);
 		}, delayMs),
-	);
+	});
+}
+
+async function flushPendingSettings(): Promise<void> {
+	const entries = Array.from(settingSaveTimers.entries());
+	settingSaveTimers.clear();
+	for (const [key, entry] of entries) {
+		clearTimeout(entry.timer);
+		await saveReaderSetting(
+			key,
+			entry.value as ReaderSettings[typeof key],
+		).catch(() => {});
+	}
+}
+
+let playbackCheckpointTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopPlaybackCheckpoint(): void {
+	if (playbackCheckpointTimer !== null) {
+		clearInterval(playbackCheckpointTimer);
+		playbackCheckpointTimer = null;
+	}
+}
+
+function startPlaybackCheckpoint(): void {
+	if (playbackCheckpointTimer !== null) return;
+	playbackCheckpointTimer = setInterval(() => {
+		const state = player?.getState();
+		if (!state?.playing || !state.chunk || currentBookId === "") return;
+		const tok = state.chunk.tokens[0];
+		const loc: SourceLocator = tok
+			? tok.locator
+			: { kind: "cfi" as const, cfi: "" };
+		pendingProgressPayload = {
+			bookId: currentBookId,
+			chunkIndex: state.chunkIndex,
+			tokenIndex: tok?.index ?? 0,
+			locator: loc,
+			wpm: state.wpm,
+		};
+		void flushPendingProgress({ syncNotes: false });
+	}, 20_000);
 }
 
 export const syncEngine = createSyncEngine();
@@ -359,6 +405,7 @@ function render(state: PlayerState): void {
 			? tok.locator
 			: { kind: "cfi" as const, cfi: "" };
 		if (!state.playing && !isRebuilding) {
+			stopPlaybackCheckpoint();
 			sessionTracker.end(currentBookId, state, state.chunk);
 			const payload: PendingProgressPayload = {
 				bookId: currentBookId,
@@ -373,14 +420,18 @@ function render(state: PlayerState): void {
 			} else {
 				scheduleProgressWrite(payload);
 			}
-		} else if (state.playing && !sessionTracker.isTracking()) {
-			sessionTracker.start(state, state.chunk);
+		} else if (state.playing) {
+			startPlaybackCheckpoint();
+			if (!sessionTracker.isTracking()) {
+				sessionTracker.start(state, state.chunk);
+			}
 		}
 	}
 }
 
 function rebuild(initialTokenIndex = 0): void {
 	isRebuilding = true;
+	stopPlaybackCheckpoint();
 	try {
 		player?.destroy();
 		viewport.element.dataset.chunkWords = String(wordsPerChunk);
@@ -398,8 +449,7 @@ function rebuild(initialTokenIndex = 0): void {
 		if (initialTokenIndex > 0)
 			player.seek(findChunkIndexForToken(chunks, initialTokenIndex));
 		pauseView?.setPlayer(player);
-		pauseView?.setParagraphs(paragraphs);
-		pauseView?.setChunks(chunks);
+		pauseView?.setDocument(paragraphs, chunks);
 		render(player.getState());
 	} finally {
 		isRebuilding = false;
@@ -482,15 +532,7 @@ const bookLoader: BookLoader = createBookLoader({
 		});
 	},
 	onBookLoaded: (loaded) => {
-		if (loaded.bookId !== currentBookId) {
-			void flushPendingProgress({ syncNotes: false });
-		} else {
-			if (progressWriteTimer !== null) {
-				clearTimeout(progressWriteTimer);
-				progressWriteTimer = null;
-			}
-			pendingProgressPayload = null;
-		}
+		void flushPendingProgress({ syncNotes: false });
 		lastPersistedKey = "";
 		wasPlaying = false;
 		currentBookId = loaded.bookId;
@@ -530,6 +572,7 @@ export const getCurrentBookId = (): string => currentBookId;
 export const getActiveView = (): "hub" | "reader" => activeView;
 
 function clearActiveBook(): void {
+	stopPlaybackCheckpoint();
 	if (progressWriteTimer !== null) {
 		clearTimeout(progressWriteTimer);
 		progressWriteTimer = null;
@@ -679,11 +722,15 @@ doc.addEventListener("visibilitychange", () => {
 	if (doc.visibilityState !== "visible") onBlur();
 });
 window.addEventListener("beforeunload", () => {
+	stopPlaybackCheckpoint();
+	void flushPendingSettings();
 	void flushPendingProgress({ syncNotes: false });
 	void syncEngine.flush();
 });
 
 void registerCloseFlushHandler(async () => {
+	stopPlaybackCheckpoint();
+	await flushPendingSettings();
 	await flushPendingProgress({ syncNotes: false });
 	await syncEngine.flush();
 	if (currentBookId) {
@@ -695,8 +742,7 @@ rebuild();
 if (player === undefined) throw new Error("player failed to initialize");
 
 pauseView = createPauseView(player, viewport);
-pauseView.setParagraphs(paragraphs);
-pauseView.setChunks(chunks);
+pauseView.setDocument(paragraphs, chunks);
 pauseView.setAnnotations(bookAnnotations);
 pauseView.setOnAddAnnotation(addAnnotation);
 pauseView.setOnAutoModeChange?.((enabled) => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Token } from "../../src/engine/types";
 import { createSearchBar } from "../../src/ui/search-bar";
 
@@ -17,6 +17,14 @@ function makeTokens(words: readonly string[]): Token[] {
 }
 
 describe("createSearchBar", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it("opens, focuses input, searches from current token, and steps with wrap-around", () => {
 		let currentToken = 3;
 		const onJump = vi.fn();
@@ -57,6 +65,7 @@ describe("createSearchBar", () => {
 
 		input.value = "alpha";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
+		vi.advanceTimersByTime(150);
 
 		expect(count.textContent).toBe("2 / 3");
 		expect(onJump).toHaveBeenLastCalledWith(4);
@@ -99,6 +108,7 @@ describe("createSearchBar", () => {
 
 		input.value = "one";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
+		vi.advanceTimersByTime(150);
 
 		input.dispatchEvent(
 			new KeyboardEvent("keydown", {
@@ -154,6 +164,7 @@ describe("createSearchBar", () => {
 
 		input.value = "missing";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
+		vi.advanceTimersByTime(150);
 
 		expect(count.textContent).toBe("0 / 0");
 		expect(count.classList.contains("is-empty")).toBe(true);
@@ -189,6 +200,7 @@ describe("createSearchBar", () => {
 
 		input.value = "\\d+\\.\\d+";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
+		vi.advanceTimersByTime(150);
 		expect(count.textContent).toBe("0 / 0");
 
 		regexBtn.click();
@@ -203,6 +215,11 @@ describe("createSearchBar", () => {
 
 		input.value = "(unclosed";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
+		// Regex mode does not execute on keystroke
+		expect(count.textContent).toBe("1 / 2");
+		input.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+		);
 		expect(count.textContent).toBe("Invalid regex");
 		expect(count.classList.contains("is-empty")).toBe(true);
 		expect(nextBtn.disabled).toBe(true);

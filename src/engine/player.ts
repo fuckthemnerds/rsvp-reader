@@ -440,7 +440,13 @@ export function createRealClock(): PlayerClock {
 		schedule: (fn, delayMs) => {
 			const id = nextId;
 			nextId += 1;
-			handles.set(id, globalThis.setTimeout(fn, delayMs));
+			handles.set(
+				id,
+				globalThis.setTimeout(() => {
+					handles.delete(id);
+					fn();
+				}, delayMs),
+			);
 			return id;
 		},
 		cancel: (handle) => {
