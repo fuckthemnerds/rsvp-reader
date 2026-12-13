@@ -86,4 +86,4 @@ adb shell am start -a android.intent.action.VIEW \
 
 The Nix desktop development shell (`shell.nix`) provides pinned Node/npm, Biome, Rust/Cargo host toolchain, and Linux GTK/WebKitGTK libraries without Android SDK/NDK or `rustup`. Consequently:
 - Host Rust unit tests (`cd src-tauri && cargo test`), TypeScript/Vitest intent & patch-script suites (`tests/android-intent.test.ts`), and Playwright desktop/mobile E2E checks run locally in `nix-shell shell.nix`.
-- Android NDK target compilation (`cargo check --lib --target aarch64-linux-android`) is configured in `.github/workflows/ci.yml` (`android-check`), and full `.apk`/`.aab` assembly requires an Android SDK/NDK environment.
+- Android NDK target compilation (`cargo check --lib --target aarch64-linux-android`) and full `.apk`/`.aab` assembly run locally in an Android SDK/NDK environment (`nix develop`, or a separately installed SDK/NDK); there is no CI workflow — verification runs during development, and `.github/workflows/release.yml` performs the full Android build on `v*` tags.

@@ -75,11 +75,10 @@ jobs:
           npm run build
           test ! -f dist/sql-wasm.wasm
 
-      - name: Build Tauri release binary and bundles
+      - name: Build Tauri release binary
         env:
-          APPIMAGE_EXTRACT_AND_RUN: "1"
           NO_STRIP: "true"
-        run: npx tauri build
+        run: npx tauri build --no-bundle
 
       - name: Package Linux assets and compute Nix SRI hash
         id: package
@@ -100,8 +99,6 @@ jobs:
           install -m644 src-tauri/icons/128x128@2x.png stage/share/icons/hicolor/256x256/apps/rsvp-reader.png
 
           tar -czf "linux-assets/${TARBALL}" -C stage .
-          cp src-tauri/target/release/bundle/deb/*.deb linux-assets/
-          cp src-tauri/target/release/bundle/appimage/*.AppImage linux-assets/
 
           SRI_HASH="sha256-$(openssl dgst -sha256 -binary "linux-assets/${TARBALL}" | openssl base64 -A)"
           echo "sri_hash=${SRI_HASH}" >> "$GITHUB_OUTPUT"
