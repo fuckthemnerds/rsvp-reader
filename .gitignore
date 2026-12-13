@@ -2,6 +2,7 @@
 node_modules/
 
 # build output
+release-out/
 dist/
 dist-ssr/
 *.local

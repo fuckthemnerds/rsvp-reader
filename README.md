@@ -71,13 +71,17 @@ nix run github:fuckthemnerds/rsvp-reader
 
 ```bash
 node scripts/bump-version.mjs 0.2.0
-git add package.json src-tauri/Cargo.toml src-tauri/tauri.conf.json nix/package.nix
+export ANDROID_KEYSTORE_PATH=/path/to/release.keystore ANDROID_KEYSTORE_PASSWORD=... ANDROID_KEY_ALIAS=...
+npm run release        # Linux + Android; or: npm run release:linux / npm run release:android
+git add package.json src-tauri/Cargo.toml src-tauri/tauri.conf.json nix/package.nix nix/release.json
 git commit -m "chore(release): bump version to 0.2.0"
 git tag -a v0.2.0 -m "Release v0.2.0"
 git push origin main --tags
 ```
 
-Pushing a `v*` tag triggers `.github/workflows/release.yml` (the only workflow; there is no continuous CI), which publishes the Linux tarball (the prebuilt binary the Nix package fetches), Android ARM64 `.apk` (`rsvp-reader-v<version>-android-arm64.apk`), and `SHA256SUMS.txt`, and updates `nix/release.json` with the new Nix SRI hash. The tag version must match `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `nix/package.nix`. Android release signing requires repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS` (`ANDROID_KEY_PASSWORD` is optional and falls back to the keystore password); the release fails without them.
+Releases are built locally — this repo has no GitHub Actions workflows. `npm run release` (see `scripts/build-release.mjs`) verifies the version matches across `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `nix/package.nix`, then writes to `release-out/`: the Linux tarball `rsvp-reader-v<version>-x86_64-linux.tar.gz` (the prebuilt binary the Nix package fetches; its SRI hash is written to `nix/release.json`), the signed Android ARM64 `.apk` (`rsvp-reader-v<version>-android-arm64.apk`), and `SHA256SUMS.txt`. Afterwards, create the GitHub Release for `v<version>` in the web UI and upload `release-out/*` as assets.
+
+Android signing is local: set `ANDROID_KEYSTORE_PATH` (or `ANDROID_KEYSTORE_BASE64`), `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS` (`ANDROID_KEY_PASSWORD` is optional and falls back to the keystore password); the Android build fails without them. `npm run release:linux` needs no Android SDK or signing env.
 
 Dependency updates follow the [update policy](docs/update-policy.md): a monthly, locally verified batch (no Dependabot version PRs), immediate bumps for security alerts, and deliberate major-version updates for the pinned toolchain.
 

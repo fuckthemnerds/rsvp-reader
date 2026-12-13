@@ -66,12 +66,12 @@ One logical change per commit — the spec's whole value is machine-readable his
 
 ## CI & release
 
-There is no continuous CI workflow (`.github/workflows/ci.yml` was removed); `.github/workflows/release.yml` is the only workflow and runs on `v*` tags:
+There are no GitHub Actions workflows (`.github/workflows/` was removed); verification and releases run locally via `scripts/build-release.mjs` (`npm run release`, outputs to gitignored `release-out/`):
 
-- The tag version (`v<version>`) must match `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `nix/package.nix`; the release fails otherwise.
-- `build-linux` builds the frontend and Tauri binary, packages `rsvp-reader-v<version>-x86_64-linux.tar.gz` (the prebuilt binary the Nix package fetches), and computes its Nix SRI hash.
-- `build-android` builds and signs the ARM64 APK (`rsvp-reader-v<version>-android-arm64.apk`). Repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS` are required; `ANDROID_KEY_PASSWORD` falls back to the keystore password.
-- `publish` attaches the tarball, APK, and `SHA256SUMS.txt` to the GitHub Release and, best-effort (`continue-on-error`), commits the new hash to `nix/release.json` on `main`.
+- The script fails unless the version matches across `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `nix/package.nix`.
+- Linux (`--linux` / `release:linux`): builds frontend + Tauri binary (`build:tauri`, `--no-bundle`), packages `rsvp-reader-v<version>-x86_64-linux.tar.gz` (the prebuilt binary the Nix package fetches), and writes its SRI hash to `nix/release.json` — commit that file with the release.
+- Android (`--android` / `release:android`): re-execs inside `nix develop` for the SDK if needed, runs `android:init` when `src-tauri/gen/android/` is absent plus `android:patch`, builds the ARM64 APK (3 retries for Maven 429s), then zipaligns and signs (`rsvp-reader-v<version>-android-arm64.apk`). Signing env is local: `ANDROID_KEYSTORE_PATH` (or `ANDROID_KEYSTORE_BASE64`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`; `ANDROID_KEY_PASSWORD` falls back to the keystore password. No signing env = hard failure, never a silent unsigned APK.
+- Publish manually: push `main` + tag `v<version>`, create the GitHub Release, and upload `release-out/*` (tarball, APK, `SHA256SUMS.txt`).
 - `.deb`/`.AppImage` bundles are not published; `tauri.conf.json` still lists them as local `npx tauri build` targets.
 
 ---
