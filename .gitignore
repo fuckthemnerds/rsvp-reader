@@ -30,3 +30,6 @@ blob-report/
 # logs
 *.log
 npm-debug.log*
+
+# nested target dir created by cargo-ndk during Android builds
+src-tauri/src-tauri/
