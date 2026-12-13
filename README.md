@@ -77,7 +77,9 @@ git tag -a v0.2.0 -m "Release v0.2.0"
 git push origin main --tags
 ```
 
-Pushing a `v*` tag triggers `.github/workflows/release.yml`, which publishes the Linux tarball (the prebuilt binary the Nix package fetches), Android ARM64 `.apk` (`rsvp-reader-v<version>-android-arm64.apk`), and `SHA256SUMS.txt`, and updates `nix/release.json` with the new Nix SRI hash. For persistent Android APK signing across releases, configure optional repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` (otherwise an ephemeral signing key is generated).
+Pushing a `v*` tag triggers `.github/workflows/release.yml` (the only workflow; there is no continuous CI), which publishes the Linux tarball (the prebuilt binary the Nix package fetches), Android ARM64 `.apk` (`rsvp-reader-v<version>-android-arm64.apk`), and `SHA256SUMS.txt`, and updates `nix/release.json` with the new Nix SRI hash. The tag version must match `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `nix/package.nix`. Android release signing requires repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS` (`ANDROID_KEY_PASSWORD` is optional and falls back to the keystore password); the release fails without them.
+
+Dependency updates follow the [update policy](docs/update-policy.md): a monthly, locally verified batch (no Dependabot version PRs), immediate bumps for security alerts, and deliberate major-version updates for the pinned toolchain.
 
 ### 3. Linux Binary (standalone, no bundling)
 
@@ -90,7 +92,7 @@ npm run build:tauri
 
 ### 4. Android (`.apk` / `.aab`)
 
-Requires an Android SDK (API 34+), NDK (r26+), JDK 17+, and Rust Android targets (`nix develop` provides Android SDK/NDK tooling on nixpkgs; add Android Rust cross-targets via rustup/fenix/ci). See [docs/android-build.md](docs/android-build.md) and [docs/android-syncthing.md](docs/android-syncthing.md) for full details:
+Requires an Android SDK (compile/target API 34+, minSdk 24), NDK (r26+), JDK 17+, and Rust Android targets (`nix develop` provides Android SDK/NDK/JDK tooling on nixpkgs; add Android Rust cross-targets via rustup/fenix/ci). See [docs/android-build.md](docs/android-build.md) and [docs/android-syncthing.md](docs/android-syncthing.md) for full details:
 
 ```bash
 npm run android:init

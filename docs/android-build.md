@@ -18,6 +18,7 @@ An Android-capable build host (local workstation with Android Studio / SDK or CI
    ```bash
    export ANDROID_HOME="$HOME/Android/Sdk"
    export NDK_HOME="$ANDROID_HOME/ndk/<ndk-version>"
+   export ANDROID_NDK_HOME="$NDK_HOME"   # `nix develop` exports this one for you
    ```
 
 ---
@@ -84,6 +85,6 @@ adb shell am start -a android.intent.action.VIEW \
 
 ## 5. Host Verification Scope Note
 
-The Nix desktop development shell (`shell.nix`) provides pinned Node/npm, Biome, Rust/Cargo host toolchain, and Linux GTK/WebKitGTK libraries without Android SDK/NDK or `rustup`. Consequently:
+The Nix desktop development shell (`shell.nix`) provides pinned Node/npm, Biome, Rust/Cargo host toolchain, and Linux GTK/WebKitGTK libraries without Android SDK/NDK or `rustup`; the flake dev shell (`nix develop`) additionally provides the Android SDK, NDK, JDK, and `android-tools`. Consequently:
 - Host Rust unit tests (`cd src-tauri && cargo test`), TypeScript/Vitest intent & patch-script suites (`tests/android-intent.test.ts`), and Playwright desktop/mobile E2E checks run locally in `nix-shell shell.nix`.
 - Android NDK target compilation (`cargo check --lib --target aarch64-linux-android`) and full `.apk`/`.aab` assembly run locally in an Android SDK/NDK environment (`nix develop`, or a separately installed SDK/NDK); there is no CI workflow — verification runs during development, and `.github/workflows/release.yml` performs the full Android build on `v*` tags.

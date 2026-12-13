@@ -3,11 +3,11 @@
 Cross-platform RSVP (Rapid Serial Visual Presentation) speed reader: Linux Wayland (AMD + NVIDIA)
 and Android (Tauri v2). One codebase.
 
-**Status: Brownfield implementation. All 26 roadmap phases completed, Vitest + Rust + Playwright suites passing, Nix-based Rust/Cargo + Node toolchain available.**
+**Status: Working implementation. Vitest + Rust + Playwright suites passing; Nix-based Rust/Cargo + Node toolchain available.**
 Tooling pinned (`typescript@7.0.2`, `vite@8.3.4`, `vitest@5.0.5`, `@biomejs/biome@2.6.3`). Full application code implemented
 across `src/` (engine, UI, ingest, storage, sync, scraper) and verified against Playwright jitter/mobile and Vitest/Cargo suites.
-Everything below is the locked product/architecture spec handed down by the user (updated through Phase 26). Treat it as the
-source of truth, not as suggestions to be re-litigated.
+Everything below is the locked product/architecture spec handed down by the user. Treat it as the source of truth, not as
+suggestions to be re-litigated.
 
 ---
 
@@ -29,8 +29,8 @@ All Node/npm/Cargo commands must run inside `nix-shell shell.nix` when not alrea
 | `npm run test:coverage` | Vitest run with v8 coverage thresholds (`engine`, `storage`, `sync`, `scraper`) |
 | `npm run test:watch` | Vitest watch |
 | `npm run test:rust` | Run `cargo test` inside `nix-shell shell.nix` (do NOT call from inside an outer `nix-shell`) |
-| `npm run test:jitter` | Playwright desktop anti-jitter + keyboard toggle E2E gate (`scripts/verify-rsvp.cjs`) |
-| `npm run test:mobile` | Playwright mobile responsive + anti-jitter E2E gate (`scripts/verify-mobile-rsvp.cjs`) |
+| `npm run test:jitter` | Playwright desktop anti-jitter + keyboard toggle E2E gate (`scripts/run-jitter-test.mjs` → `scripts/verify-rsvp.cjs`) |
+| `npm run test:mobile` | Playwright mobile responsive + anti-jitter E2E gate (`scripts/run-mobile-test.mjs` → `scripts/verify-mobile-rsvp.cjs`) |
 | `npm run android:init` | Initialize Tauri v2 Android Gradle project (`src-tauri/gen/android/`) |
 | `npm run android:patch` | Apply tracked `ShareIntentPlugin.kt`, `AndroidManifest.xml`, and ProGuard rules idempotently (`scripts/patch-android-project.mjs`) |
 | `npm run android:build` | Patch Android project and build APK/AAB (`npx tauri android build`) |
@@ -64,14 +64,26 @@ One logical change per commit — the spec's whole value is machine-readable his
 
 ---
 
+## CI & release
+
+There is no continuous CI workflow (`.github/workflows/ci.yml` was removed); `.github/workflows/release.yml` is the only workflow and runs on `v*` tags:
+
+- The tag version (`v<version>`) must match `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `nix/package.nix`; the release fails otherwise.
+- `build-linux` builds the frontend and Tauri binary, packages `rsvp-reader-v<version>-x86_64-linux.tar.gz` (the prebuilt binary the Nix package fetches), and computes its Nix SRI hash.
+- `build-android` builds and signs the ARM64 APK (`rsvp-reader-v<version>-android-arm64.apk`). Repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS` are required; `ANDROID_KEY_PASSWORD` falls back to the keystore password.
+- `publish` attaches the tarball, APK, and `SHA256SUMS.txt` to the GitHub Release and, best-effort (`continue-on-error`), commits the new hash to `nix/release.json` on `main`.
+- `.deb`/`.AppImage` bundles are not published; `tauri.conf.json` still lists them as local `npx tauri build` targets.
+
+---
+
 ## Stack decision (locked)
 
 **Tauri v2 + TypeScript + Vite.** Fork of `sami-29/speeedy` (MIT, TypeScript PWA) as the engine base.
 
 - Rust backend: Syncthing directory-scoped sync I/O (`sync_*` + `set_sync_root`), atomic export writer (`write_export_file`), native HTTP scraping (`fetch_url`), streaming 10 MB MD5 (`hash_file_md5`), GPU/Wayland diagnostics, Android Share Intents.
 - TS layer: `foliate-js` (EPUB), `PDF.js` + `Tesseract.js` (PDF), imperative DOM UI (Carbon v11 Gray 100 dark theme), RSVP viewport.
-- Target: Linux Wayland (AMD + NVIDIA) and Android via Tauri v2 only (browser/PWA target dropped in Phase 16).
-- Storage & Sync: SQLite (`tauri-plugin-sql` with WAL mode) replaces IndexedDB; Syncthing local folder is the sole sync transport (Phase 16).
+- Target: Linux Wayland (AMD + NVIDIA) and Android via Tauri v2 only (browser/PWA target dropped).
+- Storage & Sync: SQLite (`tauri-plugin-sql` with WAL mode) replaces IndexedDB; Syncthing local folder is the sole sync transport.
 - Flutter/Dart is the *secondary* path only. Do not start Flutter work unless the user reopens it.
 - Why not split-native (GTK4 + Compose): <20% code reuse and shared TS reading engine across Linux & Android.
 
@@ -82,7 +94,7 @@ Ember and Foliate are GPL-3.0 — study them for ideas, never copy code into thi
 
 ## Locked product decisions (do not change without the user)
 
-1. **Multi-word chunk geometry** — highlight is changeable; streamlined Phase 14 UI exposes `ORP` and `Bionic+ORP` (using phrase-center pivot on multi-word chunks).
+1. **Multi-word chunk geometry** — highlight is changeable; the streamlined UI exposes `ORP` and `Bionic+ORP` (using phrase-center pivot on multi-word chunks).
 2. **Chunk boundaries** — split early at punctuation and paragraph boundaries, always.
 3. **PDF ingestion** — selectable text primary path, OCR fallback for scanned pages.
 4. **Web scraping scope** — native URL/article extraction + direct text paste + Android Share Intent.
@@ -101,7 +113,7 @@ Ember and Foliate are GPL-3.0 — study them for ideas, never copy code into thi
   and the source locator (EPUB CFI **or** PDF char offset **or** web clip offset).
 
 ### Chunk builder
-- Engine supports `C ∈ {1,2,3,4,5,6,7}` words per chunk; the streamlined Phase 14 HUD exposes `1–4` words via the chunk-size popover picker (keyboard `[` / `]`).
+- Engine supports `C ∈ {1,2,3,4,5,6,7}` words per chunk; the streamlined HUD exposes `1–4` words via the chunk-size popover picker (keyboard `[` / `]`).
 - **Punctuation & paragraph stop is mandatory:** if token *i* ends a sentence (`. ! ? :`), a clause (`, ; —`),
   a line break, or a paragraph (`paragraphEnd`), the chunk closes right after token *i* even when it holds fewer than `C` words.
 - Max char width `L_max ≈ 28` chars (3-word chunk on a phone viewport) so long words never overflow.
@@ -118,7 +130,7 @@ For total trimmed char length `L`, zero-based pivot index `P`:
 | ≥14 | `⌊0.30 × L⌋` |
 
 Engine (`src/engine/orp.ts`) supports all five selectable modes (Basic ORP, Phrase-Center ORP, Bionic prefix `+200` weight on leading 35% of letters, Hybrid ORP+Bionic, Uniform Clean).
-In the streamlined Phase 14 UI (`controls-bar.ts`), users toggle between **ORP** (`orp`) and **Bionic+ORP** (`bionic`), with multi-word chunks using phrase-center pivot math while keeping the single pivot cell centered on the reticle.
+In the streamlined UI (`controls-bar.ts`), users toggle between **ORP** (`orp`) and **Bionic+ORP** (`bionic`), with multi-word chunks using phrase-center pivot math while keeping the single pivot cell centered on the reticle.
 
 ### Cadence controller
 ```
@@ -165,7 +177,7 @@ While actively reading (`body.is-reading`), chrome (`.top-bar`, `.controls-wrapp
 1. Direct URL paste bar → native Rust HTTP `fetch_url` (with `curl -fsL` fallback).
 2. Direct plain-text paste → HTML-escaped `<p>` ingestion without network calls.
 3. Android `ACTION_SEND` (`text/plain`, EPUB, PDF) & `ACTION_VIEW` (EPUB, PDF, text) intents via Kotlin `ShareIntentPlugin.kt` (`get_initial_shared_intent`, `get_initial_shared_text`, `read_shared_file`, runtime `shared-intent` event) + CLI `--shared-text` / `--share` / URL / file arguments. See [android-build.md](docs/android-build.md).
-*(Unwired iframe WebView clipper and browser-extension scaffolding were removed in Phase 25.)*
+*(The unwired iframe WebView clipper and browser-extension scaffolding were removed.)*
 
 ---
 
@@ -225,10 +237,10 @@ Offline-first font options: bundled **`iA Writer Quattro`** (SIL OFL 1.1, variab
 
 ## Local environment caveat
 
-Verified on this machine: `node v24.21.0`, `npm 11.19.0`, `bun 1.4.2`, `git 2.55.0`.
-System-wide `node`, `npm`, `npx`, `cargo`, `rustc`, and `tauri` are provided via `nix-shell shell.nix`:
+Verified on this machine: `node v24.22.3`, `npm 11.19.1`, `bun 1.4.5`, `git 2.56.1`.
+System-wide `node`, `npm`, `npx`, `cargo`, and `rustc` are provided via `nix-shell shell.nix` (the Tauri CLI comes from the npm devDependency via `npx tauri`):
 - Run TS/Node/Biome commands via `nix-shell shell.nix --run "npm run ..."`
 - Run Rust tests via `nix-shell shell.nix --run "cd src-tauri && cargo test"` (or `npm run test:rust` from a plain shell — **never** nest `nix-shell` inside `nix-shell`).
-- Playwright E2E uses system Chromium/Helium or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` (or Playwright's bundled Chromium in CI).
+- Playwright E2E uses system Chromium/Helium or `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, falling back to Playwright's bundled Chromium.
 
-Bun (`1.4.2`) also exists here. npm owns the lockfile; bun may run scripts, never install.
+Bun (`1.4.5`) also exists here. npm owns the lockfile; bun may run scripts, never install.
