@@ -1,3 +1,5 @@
+// Copyright (c) 2026 fuckthemnerds and the rsvp-reader contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Point git at the tracked `.githooks/` directory so a fresh clone self-installs
 // the commit-msg hook on `npm install`. Runs from `npm run prepare`.
 import { existsSync } from 'node:fs';

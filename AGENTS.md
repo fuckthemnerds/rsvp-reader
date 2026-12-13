@@ -87,7 +87,7 @@ There are no GitHub Actions workflows (`.github/workflows/` was removed); verifi
 - Flutter/Dart is the *secondary* path only. Do not start Flutter work unless the user reopens it.
 - Why not split-native (GTK4 + Compose): <20% code reuse and shared TS reading engine across Linux & Android.
 
-**Licensing hard rule: MIT/Apache deps only.** Speeedy, foliate-js, fflate, DOMPurify, PDF.js are safe; bundled font `iA Writer Quattro` is SIL OFL 1.1.
+**Licensing: application code is GPL-2.0-or-later (see `LICENSE` and `THIRD_PARTY_NOTICES.md` for the dependency audit).** Speeedy (MIT) is the engine base; bundled font `iA Writer Quattro` is SIL OFL 1.1.
 Ember and Foliate are GPL-3.0 — study them for ideas, never copy code into this tree.
 
 ---

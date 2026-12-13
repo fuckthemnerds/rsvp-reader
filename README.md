@@ -131,5 +131,6 @@ programs.rsvp-reader.enable = true;
 
 ## License
 
-- Application code: **MIT** ([package.json](package.json), [src-tauri/Cargo.toml](src-tauri/Cargo.toml))
+- Application code: **GNU General Public License v2.0 or later (`GPL-2.0-or-later`)** ([LICENSE](LICENSE), also declared in [package.json](package.json), [src-tauri/Cargo.toml](src-tauri/Cargo.toml), and the Nix packages)
+- Third-party components, audit findings, and distribution notes: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 - Bundled `iA Writer Quattro` fonts: **SIL Open Font License 1.1** ([public/fonts/OFL.txt](public/fonts/OFL.txt))

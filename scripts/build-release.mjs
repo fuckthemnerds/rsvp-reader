@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 fuckthemnerds and the rsvp-reader contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // Build release assets locally: Linux tarball (+ nix/release.json hash) and
 // signed Android ARM64 APK, plus SHA256SUMS.txt. Output: release-out/.
 // Upload release-out/* to a GitHub Release for tag v<version> manually.
@@ -87,6 +90,13 @@ if (wantLinux) {
   copyIcon("32x32.png", "32x32");
   copyIcon("128x128.png", "128x128");
   copyIcon("128x128@2x.png", "256x256");
+
+  // GPL compliance: ship license + third-party notices + font license with the binary.
+  const docDir = path.join(stage, "share/doc/rsvp-reader");
+  fs.mkdirSync(docDir, { recursive: true });
+  fs.copyFileSync(path.join(root, "LICENSE"), path.join(docDir, "LICENSE"));
+  fs.copyFileSync(path.join(root, "THIRD_PARTY_NOTICES.md"), path.join(docDir, "THIRD_PARTY_NOTICES.md"));
+  fs.copyFileSync(path.join(root, "public/fonts/OFL.txt"), path.join(docDir, "OFL.txt"));
 
   const tarball = `rsvp-reader-v${version}-x86_64-linux.tar.gz`;
   run("tar", ["-czf", path.join(outDir, tarball), "-C", stage, "."]);

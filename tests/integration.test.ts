@@ -1,3 +1,5 @@
+// Copyright (c) 2026 fuckthemnerds and the rsvp-reader contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
 /**
  * Phase 1 cross-module gate: the only place the real RSVP pipeline runs end to end.
  * Every engine module (tokenize, chunk, orp, cadence, wpm) was developed against its own

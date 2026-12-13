@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+// Copyright (c) 2026 fuckthemnerds and the rsvp-reader contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteAndSyncAnnotation } from "../../src/app/book-loader";
 import type { DocumentBook } from "../../src/ingest/types";

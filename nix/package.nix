@@ -1,3 +1,5 @@
+# Copyright (c) 2026 fuckthemnerds and the rsvp-reader contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
 {
   lib,
   buildNpmPackage,
@@ -127,7 +129,7 @@ in
     meta = {
       description = "Cross-platform RSVP speed reader for Linux Wayland and Android";
       homepage = "https://github.com/fuckthemnerds/rsvp-reader";
-      license = lib.licenses.mit;
+      license = lib.licenses.gpl2Plus;
       mainProgram = "rsvp-reader";
       platforms = lib.platforms.linux;
     };
