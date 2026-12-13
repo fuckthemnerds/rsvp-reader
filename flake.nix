@@ -69,6 +69,11 @@
               nodejs
               rustc
               cargo
+              # rustup is only the shim binary; the actual toolchain lives in
+              # ~/.rustup (one-time setup, see shellHook). Needed because the
+              # nixpkgs rustc ships no aarch64-linux-android stdlib, which
+              # `tauri android build` requires. Works on NixOS via nix-ld.
+              rustup
               pkg-config
               openssl
               webkitgtk_4_1
@@ -122,6 +127,15 @@
               export JAVA_HOME="${javaHome}"
               export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/tools:$ANDROID_NDK_HOME:$PATH"
               export RUSTUP_TOOLCHAIN="stable"
+              # One-time Android setup (re-run after ~/.rustup is wiped):
+              #   rustup toolchain install stable --target aarch64-linux-android
+              # Put the rustup toolchain first so `cargo`/`rustc` dispatch to
+              # it (with the Android target) instead of the nixpkgs rustc,
+              # which has no Android stdlib. The nixpkgs rustup package ships
+              # no ~/.cargo/bin proxies, hence the toolchains/ glob.
+              for rustup_bin in "$HOME"/.rustup/toolchains/stable-*/bin; do
+                [ -d "$rustup_bin" ] && export PATH="$rustup_bin:$PATH"
+              done
               export CARGO_TARGET_DIR="src-tauri/target"
               # PLAT-01: Hard floor tauri-bundler >= 2.10.0 (prevents GDK_BACKEND=x11 AppImage EGL_BAD_PARAMETER on AMD Mesa)
               export TAURI_BUNDLER_MIN_VERSION="2.10.0"
