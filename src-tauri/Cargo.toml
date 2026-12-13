@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.1.1"
+version = "1.2.0"
 description = "RSVP Reader - Cross-platform speed reader"
 authors = ["sisyphus"]
 license = "MIT"
