@@ -217,7 +217,12 @@ if (wantAndroid) {
   console.log(`Android APK: ${outApk}`);
 }
 
-// --- checksums over whatever assets were built ---
+// --- checksums over built assets plus any already in release-out/ ---
+// (a --linux/--android-only run must not drop the other asset's line)
+const assetPattern = /^rsvp-reader-v[^-]+-(x86_64-linux\.tar\.gz|android-arm64\.apk)$/;
+for (const f of fs.readdirSync(outDir)) {
+  if (assetPattern.test(f) && !assets.includes(f)) assets.push(f);
+}
 if (assets.length > 0) {
   const sums = assets
     .slice()
